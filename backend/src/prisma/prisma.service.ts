@@ -9,8 +9,14 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor(config: ConfigService) {
+    const configuredPoolMax = Number(config.get('DB_POOL_MAX') ?? 5);
+    const poolMax =
+      Number.isInteger(configuredPoolMax) && configuredPoolMax > 0
+        ? configuredPoolMax
+        : 5;
     const adapter = new PrismaPg({
       connectionString: config.get<string>('DATABASE_URL'),
+      max: poolMax,
     });
     super({ adapter });
   }

@@ -8,6 +8,8 @@ export default defineConfig({
     seed: 'tsx prisma/dummy.ts',
   },
   datasource: {
-    url: process.env['DATABASE_URL']!,
+    // Migrations run over the direct (non-pooled) Neon connection when
+    // DIRECT_URL is set; the app runtime still uses DATABASE_URL via PrismaPg.
+    url: process.env['DIRECT_URL'] ?? process.env['DATABASE_URL']!,
   },
 });

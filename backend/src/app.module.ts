@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import Joi from 'joi';
 import { AuthModule } from './auth/auth.module';
 import { RedisModule } from './redis/redis.module';
@@ -12,7 +12,9 @@ import { AttendanceModule } from './attendance/attendance.module';
 import { NotificationModule } from './notification/notification.module';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
-import { ScheduleModule } from '@nestjs/schedule';
+import { LoggerService } from './logger/logger.service';
+import { createRedisThrottlerStorage } from './common/throttler/fail-open-redis-throttler.storage';
+import { InternalModule } from './internal/internal.module';
 import { FirebaseModule } from './firebase/firebase.module';
 import { MarksModule } from './marks/marks.module';
 import { FeesModule } from './fees/fees.module';
@@ -34,6 +36,8 @@ import { SubjectsModule } from './subjects/subjects.module';
       envFilePath: '.env',
       validationSchema: Joi.object({
         DATABASE_URL: Joi.string().required(),
+        DIRECT_URL: Joi.string().optional(),
+        DB_POOL_MAX: Joi.number().integer().min(1).default(5),
         // A short or absent signing key silently weakens every JWT. The local
         // secret is 86 chars, so a floor of 32 costs nothing and catches a
         // truncated or placeholder value at boot rather than in production.
@@ -55,6 +59,8 @@ import { SubjectsModule } from './subjects/subjects.module';
         RAZORPAY_KEY_SECRET: Joi.string().required(),
         RAZORPAY_WEBHOOK_SECRET: Joi.string().optional(),
         CORS_ORIGINS: Joi.string().optional(),
+        CRON_AUDIENCE: Joi.string().optional(),
+        SCHEDULER_SA_EMAIL: Joi.string().optional(),
         CLIENT_ID: Joi.string().optional(),
         CLIENT_SECRET: Joi.string().optional(),
         REFRESH_TOKEN: Joi.string().optional(),
@@ -89,22 +95,28 @@ import { SubjectsModule } from './subjects/subjects.module';
         }, 'iana-timezone'),
       }),
     }),
-    ThrottlerModule.forRoot([
-      {
-        // 100 requests/minute is deliberately generous for normal app use.i
-        // Sensitive routes retain their tighter @Throttle() overrides.
-        //
-        // Uses Nest's default in-memory storage. The previous Redis-backed
-        // storage only bought cross-instance sharing, which a single-instance
-        // deploy does not need, while putting a Lua EVAL on every request and
-        // making the whole API fail if Redis was unreachable. If the API is
-        // ever scaled horizontally, switch `storage` back to a shared store.
-        ttl: 60_000,
-        limit: 100,
-        blockDuration: 60_000,
-      },
-    ]),
-    ScheduleModule.forRoot(),
+    ThrottlerModule.forRootAsync({
+      imports: [LoggerModule],
+      inject: [ConfigService, LoggerService],
+      useFactory: (config: ConfigService, logger: LoggerService) => ({
+        throttlers: [
+          {
+            // 100 requests/minute is deliberately generous for normal app use.
+            // Sensitive routes retain their tighter @Throttle() overrides.
+            ttl: 60_000,
+            limit: 100,
+            blockDuration: 60_000,
+          },
+        ],
+        // Shared Redis store so limits are enforced across Cloud Run
+        // instances. Redis outages fail open inside the storage wrapper.
+        storage: createRedisThrottlerStorage(
+          config.get<string>('REDIS_URL') as string,
+          logger,
+        ),
+      }),
+    }),
+    InternalModule,
     AuthModule,
     RedisModule,
     LoggerModule,

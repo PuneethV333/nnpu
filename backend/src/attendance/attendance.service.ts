@@ -25,8 +25,7 @@ import {
   assertSectionAccess,
   assertStudentsInSection,
 } from '@/common/utils/section-students.util';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { schoolTimeZone, zonedToday } from '@/common/utils/date.util';
+import { zonedToday } from '@/common/utils/date.util';
 
 /**
  * Budget for the attendance write transaction.
@@ -64,11 +63,10 @@ export class AttendanceService {
     });
   }
 
-  // 06:00 in the school's timezone; without it this ran at 11:30 IST on a UTC
-  // host. Shares `zonedToday()` with the reminder so both address the same
-  // `@db.Date` row — they must agree, since Attendance is unique on
-  // [studentId, date].
-  @Cron(CronExpression.EVERY_DAY_AT_6AM, { timeZone: schoolTimeZone() })
+  // Triggered by Cloud Scheduler via POST /v1/internal/attendance/seed. The
+  // scheduler job owns the 06:00 Asia/Kolkata schedule now; this method shares
+  // `zonedToday()` with the reminder so both address the same `@db.Date` row —
+  // they must agree, since Attendance is unique on [studentId, date].
   async seedDailyAttendance() {
     this.logger.log('[cron-seed-attendance] starting');
 

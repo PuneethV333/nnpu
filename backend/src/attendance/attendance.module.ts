@@ -18,5 +18,6 @@ import { FirebaseModule } from '@/firebase/firebase.module';
   ],
   controllers: [AttendanceController],
   providers: [AttendanceService, AttendanceReminderService],
+  exports: [AttendanceService, AttendanceReminderService],
 })
 export class AttendanceModule {}

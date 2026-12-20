@@ -149,6 +149,16 @@ SMTP_FROM=NNPU <noreply@nnp.edu>
 
 # CORS
 CORS_ORIGINS=http://localhost:3000
+
+# Neon optional direct URL for migrations only (prisma.config.ts prefers it)
+# DIRECT_URL=postgresql://user:pass@direct-host:5432/db
+
+# Max pg pool size per instance (default 5)
+DB_POOL_MAX=5
+
+# Cloud Run scheduler OIDC auth (optional locally; required for /v1/internal/*)
+CRON_AUDIENCE=https://your-service-url
+SCHEDULER_SA_EMAIL=scheduler-invoker@your-project.iam.gserviceaccount.com
 ```
 
 ## Database
@@ -198,15 +208,30 @@ npx prisma studio
 
 Swagger UI available at `/api` when running in development mode.
 
+## Internal scheduler endpoints
+
+In production the attendance jobs are not run inside the process. Cloud
+Scheduler calls the versioned internal routes with a Google OIDC bearer token
+(see `deploy/deploy.sh` and `deploy/README.md`):
+
+- `POST /v1/internal/attendance/seed` — seeds `NotMarked` attendance rows for
+  active students on a Working day (06:00 Asia/Kolkata).
+- `POST /v1/internal/attendance/remind` — creates `AttendancePending`
+  notifications and sends FCM pushes for sections not yet marked, idempotently
+  (09:30 Asia/Kolkata, Mon–Sat).
+
+Because the app uses URI versioning with default version `1`, the real deployed
+paths are `/v1/internal/...` (the controller path is `internal`). Both routes
+are excluded from throttling and Swagger, and are protected by
+`SchedulerAuthGuard` (`CRON_AUDIENCE` + `SCHEDULER_SA_EMAIL`) instead of
+`JwtAuthGuard`. They return `{ "ok": true }` on success.
+
 ## Deployment
 
-```bash
-# Build
-npm run build
-
-# Run
-node dist/main.js
-```
+Cloud Run deployment (GCP APIs, Secret Manager, service accounts, Cloud
+Scheduler jobs) is scripted in `deploy/deploy.sh`; see `deploy/README.md` for
+environment variables, first-deploy order, manual Scheduler testing, startup
+probe, and the separate `prisma migrate deploy` step (using `DIRECT_URL`).
 
 **Requirements**: PostgreSQL, Redis, Firebase credentials, Razorpay keys, SMTP server.
 

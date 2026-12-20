@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { FirebaseService } from '@/firebase/firebase.service';
-import { schoolTimeZone, zonedToday } from '@/common/utils/date.util';
+import { zonedToday } from '@/common/utils/date.util';
 
 @Injectable()
 export class AttendanceReminderService {
@@ -13,11 +12,10 @@ export class AttendanceReminderService {
     private readonly firebase: FirebaseService,
   ) {}
 
-  // 9:30 AM Mon-Sat in the *school's* timezone. Without the explicit
-  // timeZone this fired at 09:30 server time, which is 15:00 IST on a UTC host.
-  // Saturday is included because it is a working day (see the calendar fix);
-  // the AcademicCalendarDay check below still skips holidays.
-  @Cron('30 9 * * 1-6', { timeZone: schoolTimeZone() })
+  // Triggered by Cloud Scheduler via POST /v1/internal/attendance/remind. The
+  // scheduler job owns the 09:30 Mon-Sat Asia/Kolkata schedule now; the
+  // AcademicCalendarDay check below still skips holidays. Saturday is included
+  // because it is a working day.
   async remindPendingAttendance() {
     this.logger.log('[attendance-reminder] running');
 
@@ -61,8 +59,38 @@ export class AttendanceReminderService {
       return;
     }
 
+    // Idempotency: Cloud Scheduler can retry a request (or the endpoint can be
+    // invoked again after a timeout). Notification has no sectionId column, so
+    // today's AttendancePending notifications for these teachers are matched
+    // by section name in the body. Only sections not already notified today
+    // get a new notification and push.
+    const teacherIds = pending.map((s) => s.classTeacherId as string);
+    const dayEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+    const existingToday = await this.prisma.notification.findMany({
+      where: {
+        type: 'AttendancePending',
+        userId: { in: teacherIds },
+        createdAt: { gte: today, lt: dayEnd },
+      },
+      select: { userId: true, body: true },
+    });
+
+    const toNotify = pending.filter((s) => {
+      const teacherId = s.classTeacherId as string;
+      return !existingToday.some(
+        (n) => n.userId === teacherId && n.body.includes(s.name),
+      );
+    });
+
+    if (toNotify.length === 0) {
+      this.logger.log(
+        '[attendance-reminder] all pending sections already notified today',
+      );
+      return;
+    }
+
     await this.prisma.notification.createMany({
-      data: pending.map((s) => ({
+      data: toNotify.map((s) => ({
         userId: s.classTeacherId as string,
         type: 'AttendancePending',
         title: 'Attendance not taken',
@@ -71,9 +99,9 @@ export class AttendanceReminderService {
       })),
     });
 
-    const teacherIds = pending.map((s) => s.classTeacherId as string);
+    const notifyTeacherIds = toNotify.map((s) => s.classTeacherId as string);
     const deviceTokens = await this.prisma.deviceToken.findMany({
-      where: { userId: { in: teacherIds } },
+      where: { userId: { in: notifyTeacherIds } },
     });
 
     const tokensByTeacher = new Map<string, string[]>();
@@ -84,7 +112,7 @@ export class AttendanceReminderService {
     }
 
     const results = await Promise.all(
-      pending.map((s) => {
+      toNotify.map((s) => {
         const tokens = tokensByTeacher.get(s.classTeacherId as string) ?? [];
         return this.firebase.sendPush(
           tokens,
@@ -115,7 +143,7 @@ export class AttendanceReminderService {
     }
 
     this.logger.log(
-      `[attendance-reminder] notified ${pending.length} class teachers`,
+      `[attendance-reminder] notified ${toNotify.length} class teachers`,
     );
   }
 }
