@@ -118,7 +118,7 @@ const TimetableAdminScreen = () => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: tabBarClearance }}
+        contentContainerStyle={{ paddingBottom: tabBarClearance + 45 }}
       >
         {tab === 'periods' ? <PeriodsTab /> : null}
         {tab === 'sections' ? (

@@ -67,10 +67,27 @@ const YearSetupScreen = () => {
     [],
   );
 
+  const resetWizard = useCallback(() => {
+    const freshYear = getSchoolToday().year + 1;
+    resetMutation();
+    setStep(1);
+    setYear(freshYear);
+    setScienceSections(2);
+    setCommerceSections(2);
+    setCopyStaffing(true);
+    setHolidays(defaultFixedHolidays(freshYear));
+    setResult(null);
+    setSlotCounts({});
+    dirtyRef.current = false;
+    setDirty(false);
+    setResetSignal((value) => value + 1);
+  }, [resetMutation]);
+
   const leave = useCallback(() => {
+    resetWizard();
     if (router.canGoBack()) router.back();
     else router.replace('/home');
-  }, [router]);
+  }, [resetWizard, router]);
 
   const confirmLeave = useCallback((action: () => void) => {
     if (!dirtyRef.current) {
@@ -203,7 +220,7 @@ const YearSetupScreen = () => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: tabBarClearance }}
+       contentContainerStyle={{ paddingBottom: tabBarClearance + 45 }}
       >
         {step === 1 ? (
           <SetupConfigureStep
