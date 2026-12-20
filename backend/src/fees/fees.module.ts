@@ -5,9 +5,10 @@ import { LoggerModule } from '@/logger/logger.module';
 import { PrismaModule } from '@/prisma/prisma.module';
 import { RazorpayService } from './razorpay.service';
 import { AuthModule } from '@/auth/auth.module';
+import { NotificationModule } from '@/notification/notification.module';
 
 @Module({
-  imports: [LoggerModule, PrismaModule, AuthModule],
+  imports: [LoggerModule, PrismaModule, AuthModule, NotificationModule],
   controllers: [FeesController],
   providers: [FeesService, RazorpayService],
 })

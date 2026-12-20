@@ -173,14 +173,22 @@ export class OnboardingService {
       const sessionCode = authIdSessionSegment(section.session);
 
       const bucketKey = `nnpu-${puYear}-${streamCode}-${comboCode}-${joinYear2}-${langCode}-${sessionCode}`;
+      const prefix = `nnpu${puYear}${streamCode}${comboCode}${joinYear2}${langCode}${sessionCode}`;
+      const floor = await this.highestIssuedSerial(tx, prefix);
 
-      const seq = await tx.idSequence.upsert({
+      let seq = await tx.idSequence.upsert({
         where: { id: bucketKey },
-        create: { id: bucketKey, lastValue: 1 },
+        create: { id: bucketKey, lastValue: floor + 1 },
         update: { lastValue: { increment: 1 } },
       });
+      if (seq.lastValue <= floor) {
+        seq = await tx.idSequence.update({
+          where: { id: bucketKey },
+          data: { lastValue: floor + 1 },
+        });
+      }
       const serial = String(seq.lastValue).padStart(3, '0');
-      const authId = `nnpu${puYear}${streamCode}${comboCode}${joinYear2}${langCode}${sessionCode}${serial}`;
+      const authId = `${prefix}${serial}`;
 
       const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
@@ -413,7 +421,7 @@ export class OnboardingService {
     const endDate = new Date(dto.endDate);
 
     if (startDate >= endDate) {
-      throw new ConflictException('startDate must be before endDate');
+      throw new BadRequestException('startDate must be before endDate');
     }
 
     try {

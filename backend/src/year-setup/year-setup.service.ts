@@ -1,0 +1,570 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { DayType, Role, Stream } from '@/generated/prisma';
+import { PrismaService } from '@/prisma/prisma.service';
+import { RedisService } from '@/redis/redis.service';
+import { LoggerService } from '@/logger/logger.service';
+import {
+  ALL_SECTIONS_CACHE_KEY,
+  CALENDAR_CACHE_PREFIX,
+  TEACHER_SECTIONS_CACHE_PREFIX,
+} from '@/common/utils/cache-keys';
+import { toDayKey } from '@/common/utils/date.util';
+import {
+  SECTION_STREAM_PREFIX,
+  sectionName,
+  sectionSessionKey,
+} from '@/common/utils/section-session.util';
+import { SetupYearDto } from './dto/setup-year.dto';
+import {
+  SetupHolidayView,
+  SetupSectionSummary,
+  SetupYearResult,
+} from './types/year-setup.types';
+
+const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const WRITE_TIMEOUT_MS = 30_000;
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+export const defaultFixedHolidaysForYear = (
+  year: number,
+): SetupHolidayView[] => [
+  { date: `${year}-01-26`, label: 'Republic Day' },
+  { date: `${year}-08-15`, label: 'Independence Day' },
+  { date: `${year}-10-02`, label: 'Gandhi Jayanti' },
+];
+
+const parseDateOnly = (value: string): Date | null => {
+  const match = DATE_ONLY_PATTERN.exec(value);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(0, 0, 0, 0);
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return date;
+};
+
+const streamFromSession = (session: string): Stream | null => {
+  const prefix = session.split('-')[0];
+  const entry = (
+    Object.entries(SECTION_STREAM_PREFIX) as [Stream, string][]
+  ).find(([, value]) => value === prefix);
+  return entry ? entry[0] : null;
+};
+
+const isLeapYear = (year: number): boolean =>
+  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+
+const buildYearDays = (
+  year: number,
+  holidayByKey: Map<string, string>,
+): { date: Date; key: string; type: DayType; label: string | null }[] => {
+  const days: {
+    date: Date;
+    key: string;
+    type: DayType;
+    label: string | null;
+  }[] = [];
+  const cursor = new Date(Date.UTC(year, 0, 1));
+
+  while (cursor.getUTCFullYear() === year) {
+    const date = new Date(cursor);
+    const key = toDayKey(date);
+    const holidayLabel = holidayByKey.get(key);
+
+    if (holidayLabel !== undefined) {
+      days.push({ date, key, type: DayType.Holiday, label: holidayLabel });
+    } else if (date.getUTCDay() === 0) {
+      days.push({ date, key, type: DayType.Weekend, label: null });
+    } else {
+      days.push({ date, key, type: DayType.Working, label: null });
+    }
+
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+
+  return days;
+};
+
+const deriveAcademicYearBounds = (
+  year: number,
+  reference: { startDate: Date; endDate: Date } | null,
+): { label: string; startDate: Date; endDate: Date } => {
+  const label = `${year}-${String(year + 1).slice(-2)}`;
+
+  if (reference) {
+    const spanYears =
+      reference.endDate.getUTCFullYear() - reference.startDate.getUTCFullYear();
+    const startDate = new Date(
+      Date.UTC(
+        year,
+        reference.startDate.getUTCMonth(),
+        reference.startDate.getUTCDate(),
+      ),
+    );
+    const endDate = new Date(
+      Date.UTC(
+        year + spanYears,
+        reference.endDate.getUTCMonth(),
+        reference.endDate.getUTCDate(),
+      ),
+    );
+    return { label, startDate, endDate };
+  }
+
+  // Default PU academic year span (June 1 -> March 31 of next year).
+  return {
+    label,
+    startDate: new Date(Date.UTC(year, 5, 1)),
+    endDate: new Date(Date.UTC(year + 1, 2, 31)),
+  };
+};
+
+interface DesiredSection {
+  stream: Stream;
+  session: string;
+  name: string;
+}
+
+const buildDesiredSections = (
+  className: string,
+  scienceCount: number,
+  commerceCount: number,
+): DesiredSection[] => {
+  const result: DesiredSection[] = [];
+
+  for (let i = 0; i < scienceCount; i++) {
+    const session = sectionSessionKey(Stream.Science, LETTERS[i]);
+    result.push({
+      stream: Stream.Science,
+      session,
+      name: sectionName(className, session),
+    });
+  }
+
+  for (let i = 0; i < commerceCount; i++) {
+    const session = sectionSessionKey(Stream.Commerce, LETTERS[i]);
+    result.push({
+      stream: Stream.Commerce,
+      session,
+      name: sectionName(className, session),
+    });
+  }
+
+  return result;
+};
+
+@Injectable()
+export class YearSetupService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+    private readonly logger: LoggerService,
+  ) {}
+
+  private normalizeHolidays(dto: SetupYearDto): SetupHolidayView[] {
+    const raw = dto.holidays ?? defaultFixedHolidaysForYear(dto.year);
+    const errors: string[] = [];
+    const seen = new Map<string, number>();
+    const normalized: SetupHolidayView[] = [];
+
+    for (let index = 0; index < raw.length; index++) {
+      const entry = raw[index];
+      const at = `holidays[${index}]`;
+      const parsed = parseDateOnly(entry.date);
+
+      if (!parsed) {
+        errors.push(`${at}: "${entry.date}" is not a valid calendar date`);
+        continue;
+      }
+
+      const key = toDayKey(parsed);
+      if (parsed.getUTCFullYear() !== dto.year) {
+        errors.push(`${at}: date "${key}" is outside year ${dto.year}`);
+        continue;
+      }
+
+      const label = entry.label.trim();
+      if (!label) {
+        errors.push(`${at}: label must not be empty`);
+        continue;
+      }
+
+      const firstIndex = seen.get(key);
+      if (firstIndex !== undefined) {
+        errors.push(
+          `${at}: duplicate holiday date "${key}" (first at holidays[${firstIndex}])`,
+        );
+        continue;
+      }
+
+      seen.set(key, index);
+      normalized.push({ date: key, label });
+    }
+
+    if (errors.length > 0) {
+      throw new BadRequestException(errors.join('; '));
+    }
+
+    return normalized.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  private async invalidateCaches(): Promise<void> {
+    const tasks: Promise<unknown>[] = [
+      this.redis.del(ALL_SECTIONS_CACHE_KEY),
+      this.redis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX),
+      this.redis.delPattern(CALENDAR_CACHE_PREFIX),
+    ];
+
+    const settled = await Promise.allSettled(tasks);
+    for (const outcome of settled) {
+      if (outcome.status === 'rejected') {
+        const message =
+          outcome.reason instanceof Error
+            ? outcome.reason.message
+            : String(outcome.reason);
+        this.logger.warn(`[year-setup] cache invalidation failed: ${message}`);
+      }
+    }
+  }
+
+  async setupYear(dto: SetupYearDto): Promise<SetupYearResult> {
+    const copyStaffing = dto.copyStaffing ?? true;
+    const holidays = this.normalizeHolidays(dto);
+    const holidayByKey = new Map(holidays.map((h) => [h.date, h.label]));
+
+    const classOne = await this.prisma.class.findUnique({
+      where: { name: '1' },
+      select: { id: true, name: true },
+    });
+
+    if (!classOne) {
+      throw new BadRequestException(
+        'Class "1" (1st PUC) was not found. Seed classes before setting up a new year.',
+      );
+    }
+
+    const desiredSections = buildDesiredSections(
+      classOne.name,
+      dto.scienceSections,
+      dto.commerceSections,
+    );
+
+    const yearStartUtc = new Date(Date.UTC(dto.year, 0, 1));
+    const yearEndUtc = new Date(Date.UTC(dto.year, 11, 31));
+    const derivedLabel = `${dto.year}-${String(dto.year + 1).slice(-2)}`;
+
+    const allYearDays = buildYearDays(dto.year, holidayByKey);
+    const daysInYear = isLeapYear(dto.year) ? 366 : 365;
+
+    const txResult = await this.prisma.$transaction(
+      async (tx) => {
+        let academicYear = await tx.academicYear.findFirst({
+          where: {
+            OR: [
+              { label: derivedLabel },
+              {
+                startDate: {
+                  gte: yearStartUtc,
+                  lte: yearEndUtc,
+                },
+              },
+            ],
+          },
+          orderBy: { startDate: 'asc' },
+        });
+        let academicYearCreated = false;
+
+        if (!academicYear) {
+          const reference = await tx.academicYear.findFirst({
+            orderBy: { startDate: 'desc' },
+            select: { startDate: true, endDate: true },
+          });
+          const bounds = deriveAcademicYearBounds(dto.year, reference);
+          academicYear = await tx.academicYear.create({ data: bounds });
+          academicYearCreated = true;
+        }
+
+        const priorYearSections = await tx.section.findMany({
+          where: {
+            classId: classOne.id,
+            academicYearId: academicYear.id,
+          },
+          select: {
+            id: true,
+            name: true,
+            session: true,
+          },
+        });
+        const existingBySession = new Map(
+          priorYearSections.map((s) => [s.session, s]),
+        );
+
+        const sectionsToCreate = desiredSections.filter(
+          (item) => !existingBySession.has(item.session),
+        );
+
+        if (sectionsToCreate.length > 0) {
+          await tx.section.createMany({
+            data: sectionsToCreate.map((item) => ({
+              name: item.name,
+              classId: classOne.id,
+              session: item.session,
+              academicYearId: academicYear.id,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        const createdRows =
+          sectionsToCreate.length > 0
+            ? await tx.section.findMany({
+                where: {
+                  classId: classOne.id,
+                  academicYearId: academicYear.id,
+                  session: { in: sectionsToCreate.map((s) => s.session) },
+                },
+                select: {
+                  id: true,
+                  name: true,
+                  session: true,
+                },
+              })
+            : [];
+
+        const copiedBySectionId = new Map<
+          string,
+          { subjects: number; teachers: number }
+        >();
+
+        if (copyStaffing && createdRows.length > 0) {
+          const previousYear = await tx.academicYear.findFirst({
+            where: { startDate: { lt: academicYear.startDate } },
+            orderBy: { startDate: 'desc' },
+            select: { id: true },
+          });
+
+          if (previousYear) {
+            const sourceSections = await tx.section.findMany({
+              where: {
+                classId: classOne.id,
+                academicYearId: previousYear.id,
+                session: { in: createdRows.map((s) => s.session) },
+              },
+              select: {
+                session: true,
+                subjects: {
+                  select: {
+                    subjectId: true,
+                    teachers: {
+                      select: {
+                        teacher: {
+                          select: {
+                            id: true,
+                            role: true,
+                            isActive: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            });
+
+            const sourceBySession = new Map(
+              sourceSections.map((section) => [section.session, section]),
+            );
+
+            const subjectRowsToCreate: {
+              sectionId: string;
+              subjectId: string;
+            }[] = [];
+            const teacherIdsBySectionSubjectKey = new Map<string, string[]>();
+
+            for (const target of createdRows) {
+              const source = sourceBySession.get(target.session);
+              if (!source || source.subjects.length === 0) continue;
+
+              let teacherCount = 0;
+              for (const subj of source.subjects) {
+                subjectRowsToCreate.push({
+                  sectionId: target.id,
+                  subjectId: subj.subjectId,
+                });
+
+                const activeTeacherIds = [
+                  ...new Set(
+                    subj.teachers
+                      .filter(
+                        (entry) =>
+                          entry.teacher.role === Role.Teacher &&
+                          entry.teacher.isActive,
+                      )
+                      .map((entry) => entry.teacher.id),
+                  ),
+                ];
+
+                if (activeTeacherIds.length > 0) {
+                  teacherIdsBySectionSubjectKey.set(
+                    `${target.id}|${subj.subjectId}`,
+                    activeTeacherIds,
+                  );
+                  teacherCount += activeTeacherIds.length;
+                }
+              }
+
+              copiedBySectionId.set(target.id, {
+                subjects: source.subjects.length,
+                teachers: teacherCount,
+              });
+            }
+
+            if (subjectRowsToCreate.length > 0) {
+              await tx.sectionSubject.createMany({
+                data: subjectRowsToCreate,
+                skipDuplicates: true,
+              });
+
+              if (teacherIdsBySectionSubjectKey.size > 0) {
+                const createdSubjects = await tx.sectionSubject.findMany({
+                  where: {
+                    sectionId: { in: createdRows.map((s) => s.id) },
+                  },
+                  select: {
+                    id: true,
+                    sectionId: true,
+                    subjectId: true,
+                  },
+                });
+
+                const teacherRowsToCreate: {
+                  sectionSubjectId: string;
+                  teacherId: string;
+                }[] = [];
+
+                for (const row of createdSubjects) {
+                  const teacherIds = teacherIdsBySectionSubjectKey.get(
+                    `${row.sectionId}|${row.subjectId}`,
+                  );
+                  if (!teacherIds) continue;
+                  for (const teacherId of teacherIds) {
+                    teacherRowsToCreate.push({
+                      sectionSubjectId: row.id,
+                      teacherId,
+                    });
+                  }
+                }
+
+                if (teacherRowsToCreate.length > 0) {
+                  await tx.sectionSubjectTeacher.createMany({
+                    data: teacherRowsToCreate,
+                    skipDuplicates: true,
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        const existingCalendarRows = await tx.academicCalendarDay.findMany({
+          where: {
+            date: { gte: yearStartUtc, lte: yearEndUtc },
+          },
+          select: { date: true },
+        });
+        const existingDateKeys = new Set(
+          existingCalendarRows.map((row) => toDayKey(row.date)),
+        );
+
+        const missingDays = allYearDays.filter(
+          (day) => !existingDateKeys.has(day.key),
+        );
+
+        if (missingDays.length > 0) {
+          await tx.academicCalendarDay.createMany({
+            data: missingDays.map((day) => ({
+              date: day.date,
+              type: day.type,
+              label: day.label,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        const allSections = await tx.section.findMany({
+          where: { academicYearId: academicYear.id },
+          include: {
+            class: { select: { name: true } },
+            _count: {
+              select: {
+                subjects: true,
+                timetableSlots: true,
+              },
+            },
+          },
+          orderBy: [{ class: { name: 'asc' } }, { name: 'asc' }],
+        });
+
+        const createdIdSet = new Set(createdRows.map((row) => row.id));
+        const allSummaries: SetupSectionSummary[] = allSections.map((s) => {
+          const copied = copiedBySectionId.get(s.id);
+          return {
+            id: s.id,
+            name: s.name,
+            session: s.session,
+            className: s.class.name,
+            stream: streamFromSession(s.session),
+            subjectCount: s._count.subjects,
+            slotCount: s._count.timetableSlots,
+            ...(copied
+              ? {
+                  copiedSubjects: copied.subjects,
+                  copiedTeachers: copied.teachers,
+                }
+              : {}),
+          };
+        });
+
+        return {
+          academicYear: {
+            id: academicYear.id,
+            label: academicYear.label,
+            startDate: toDayKey(academicYear.startDate),
+            endDate: toDayKey(academicYear.endDate),
+            created: academicYearCreated,
+          },
+          calendar: {
+            year: dto.year,
+            created: missingDays.length,
+            existing: existingDateKeys.size,
+            daysInYear,
+            holidaysApplied: holidays,
+          },
+          createdSections: allSummaries.filter((s) => createdIdSet.has(s.id)),
+          existingSections: allSummaries.filter((s) => !createdIdSet.has(s.id)),
+          allSectionsForYear: allSummaries,
+        };
+      },
+      { timeout: WRITE_TIMEOUT_MS },
+    );
+
+    await this.invalidateCaches();
+
+    return txResult;
+  }
+}

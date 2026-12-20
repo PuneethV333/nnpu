@@ -4,6 +4,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { NotificationService } from './notification.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
+import { FirebaseService } from '@/firebase/firebase.service';
 
 describe('NotificationService', () => {
   let service: NotificationService;
@@ -19,8 +20,22 @@ describe('NotificationService', () => {
           provide: PrismaService,
           useValue: {
             auth: { findUnique: jest.fn() },
-            notification: { findMany: jest.fn(), updateMany: jest.fn() },
-            deviceToken: { upsert: jest.fn() },
+            notification: {
+              findMany: jest.fn(),
+              updateMany: jest.fn(),
+              createMany: jest.fn(),
+            },
+            deviceToken: {
+              upsert: jest.fn(),
+              findMany: jest.fn(),
+              deleteMany: jest.fn(),
+            },
+          },
+        },
+        {
+          provide: FirebaseService,
+          useValue: {
+            sendPush: jest.fn(),
           },
         },
         {

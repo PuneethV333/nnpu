@@ -17,6 +17,7 @@ import { FeesService } from './fees.service';
 import { RazorpayService } from './razorpay.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
+import { NotificationService } from '@/notification/notification.service';
 
 const INVOICE = {
   id: 'invoice-1',
@@ -148,6 +149,10 @@ describe('FeesService', () => {
         { provide: ConfigService, useValue: config },
         { provide: RazorpayService, useValue: razorpay },
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: NotificationService,
+          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
+        },
         {
           provide: LoggerService,
           useValue: {

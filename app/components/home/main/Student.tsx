@@ -9,7 +9,7 @@ import { useGetLatest } from "$/hooks/useAnnouncement";
 import { useGetNotifications } from "$/hooks/useNotifications";
 import { useGetMySummary } from "$/hooks/useAttendance";
 import { useGetTodaysTimeTable } from "$/hooks/useTimeTable";
-import { toISODate } from "$/libs/week";
+import { getSchoolToday } from "$/libs/schoolDate";
 import { getMonthRange } from "$/libs/getMonthRange";
 import { styles } from "$/style/Teacher";
 import type { DayType } from "$/types/calendar";
@@ -19,6 +19,7 @@ import AnnouncementsHeader from "../AnnouncementsHeader";
 import TimeTable from "../TimeTable";
 import ProgressCard from "@/components/attendance-page/ProgressCard";
 import { EmptyState } from "@/components/ui/Feedback";
+import { Banner } from "@/components/ui/Primitives";
 import { MONTH_LABELS } from "@/constants/months";
 import { DAY_CHIP_COLOR } from "@/constants/dayTypeColor";
 import {
@@ -33,7 +34,7 @@ const Student = () => {
   const { user } = useAuth();
 
   const today = new Date();
-  const todayISO = toISODate(today);
+  const todayISO = getSchoolToday().key;
   const { from: monthFrom, to: monthTo } = getMonthRange(
     today.getFullYear(),
     today.getMonth(),
@@ -48,8 +49,10 @@ const Student = () => {
     monthTo,
   );
 
-  const todayType: DayType | undefined = rangeQuery.data?.[0]?.type;
+  const todayRow = rangeQuery.data?.[0];
+  const todayType: DayType | undefined = todayRow?.type;
   const isWorkingDay = todayType === "Working";
+  const studentLanguage = user?.language ?? null;
 
   const announcements = announcementsQuery.data ?? [];
   const todaySlots = timetableQuery.data?.slots ?? [];
@@ -126,6 +129,17 @@ const Student = () => {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Today&apos;s Class</Text>
 
+          {todayRow && todayRow.type !== "Working" ? (
+            <View style={{ marginBottom: 12 }}>
+              <Banner
+                tone="warning"
+                title={`${todayRow.type}${
+                  todayRow.label ? `: ${todayRow.label}` : ""
+                }`}
+              />
+            </View>
+          ) : null}
+
           {timetableQuery.isLoading ? (
             <TimetableSkeleton />
           ) : timetableQuery.isError ? (
@@ -155,7 +169,11 @@ const Student = () => {
                   endTime={slot.endTime}
                   isBreak={slot.isBreak}
                   label={slot.label}
-                  options={slot.options}
+                  options={slot.options.filter(
+                    (opt) =>
+                      opt.language === null ||
+                      opt.language === studentLanguage,
+                  )}
                 />
               ))}
             </View>

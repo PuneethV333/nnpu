@@ -23,6 +23,7 @@ import { AnnouncementModule } from './announcement/announcement.module';
 import { TimeTableModule } from './time-table/time-table.module';
 import { TimetableAdminModule } from './time-table-admin/time-table-admin.module';
 import { CalendarAdminModule } from './calendar-admin/calendar-admin.module';
+import { YearSetupModule } from './year-setup/year-setup.module';
 import { EnrollmentModule } from './enrollment/enrollment.module';
 import { MailModule } from './mail/mail.module';
 import { UsersModule } from './users/users.module';
@@ -125,6 +126,7 @@ import { SubjectsModule } from './subjects/subjects.module';
     PrismaModule,
     CalendarModule,
     CalendarAdminModule,
+    YearSetupModule,
     AttendanceModule,
     NotificationModule,
     FirebaseModule,

@@ -14,7 +14,10 @@ export type QuickAction = {
     | "/(tabs)/marks"
     | "/(tabs)/fees"
     | "/(tabs)/announcements"
-    | "/(tabs)/school";
+    | "/(tabs)/school"
+    | "/(tabs)/timetable-admin"
+    | "/(tabs)/calendar-admin"
+    | "/(tabs)/year-setup";
 };
 
 const DEFAULT_ACTIONS: QuickAction[] = [

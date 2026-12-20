@@ -9,6 +9,7 @@ import { AttendanceService } from './attendance.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { RedisService } from '@/redis/redis.service';
+import { NotificationService } from '@/notification/notification.service';
 import { zonedToday } from '@/common/utils/date.util';
 import type { MarkAttendanceDto } from './dto/mark-attendance.dto';
 
@@ -54,6 +55,10 @@ describe('AttendanceService', () => {
             set: jest.fn(),
             delPattern: jest.fn(),
           },
+        },
+        {
+          provide: NotificationService,
+          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
         },
       ],
     }).compile();
@@ -359,7 +364,6 @@ describe('AttendanceService', () => {
         [{ where: Record<string, unknown> }]
       >;
       expect(findManyMock.mock.calls[0][0].where).toEqual({
-        sectionId: 'section-1',
         date: new Date(date),
         studentId: { in: ['current-student'] },
       });

@@ -13,7 +13,8 @@ import { CreateFeeStructureDto } from './dto/create-fee-structure.dto';
 import { UpdateFeeStructureDto } from './dto/update-fee-structure.dto';
 import { GenerateInvoicesDto } from './dto/generate-invoices.dto';
 import { RazorpayService } from './razorpay.service';
-import { Prisma, Role } from '@/generated/prisma';
+import { Prisma, Role, NotificationType } from '@/generated/prisma';
+import { NotificationService } from '@/notification/notification.service';
 import { ConfigService } from '@nestjs/config';
 import { HandleRazorpayWebhookDto } from './dto/handle-razorpay-webhook.dto';
 import { RecordManualPaymentDto } from './dto/record-manual-payment.dto';
@@ -29,6 +30,7 @@ export class FeesService {
     private readonly logger: LoggerService,
     private readonly razorpay: RazorpayService,
     private readonly prisma: PrismaService,
+    private readonly notifications: NotificationService,
   ) {}
 
   private async resolveUser(
@@ -204,6 +206,13 @@ export class FeesService {
       }
       throw err;
     }
+
+    void this.notifications.notifyUsers(
+      toInvoice.map((s) => s.id),
+      NotificationType.FeeDue,
+      'Fee Invoice Generated',
+      `A new fee invoice of ₹${totalAmount} is due on ${dto.dueDate}.`,
+    );
 
     return {
       message: `Invoices generated for ${toInvoice.length} students`,

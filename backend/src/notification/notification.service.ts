@@ -1,5 +1,7 @@
 import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
+import { FirebaseService } from '@/firebase/firebase.service';
+import { NotificationType } from '@/generated/prisma';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { RegisterDeviceDto } from './dto/register-device.dto';
 
@@ -8,6 +10,7 @@ export class NotificationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
+    private readonly firebase: FirebaseService,
   ) {}
 
   async getMyNotifications(authId: string) {
@@ -61,5 +64,51 @@ export class NotificationService {
     });
 
     return res;
+  }
+
+  /**
+   * Persist in-app notifications for the given users and dispatch FCM push
+   * messages to their registered device tokens. Never throws so a push failure
+   * cannot roll back or fail the caller's core business operation.
+   */
+  async notifyUsers(
+    userIds: string[],
+    type: NotificationType,
+    title: string,
+    body: string,
+  ): Promise<void> {
+    const uniqueUserIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueUserIds.length === 0) return;
+
+    try {
+      await this.prisma.notification.createMany({
+        data: uniqueUserIds.map((userId) => ({
+          userId,
+          type,
+          title,
+          body,
+        })),
+      });
+
+      const deviceTokens = await this.prisma.deviceToken.findMany({
+        where: { userId: { in: uniqueUserIds } },
+        select: { token: true },
+      });
+
+      if (deviceTokens.length === 0) return;
+
+      const tokens = deviceTokens.map((d) => d.token);
+      const result = await this.firebase.sendPush(tokens, title, body);
+
+      if (result && result.invalidTokens.length > 0) {
+        await this.prisma.deviceToken.deleteMany({
+          where: { token: { in: result.invalidTokens } },
+        });
+      }
+    } catch (err) {
+      this.logger.error(
+        `[notifyUsers] failed for type=${type} count=${uniqueUserIds.length}: ${String(err)}`,
+      );
+    }
   }
 }

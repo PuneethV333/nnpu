@@ -14,12 +14,15 @@ import {
   assertStudentsInSection,
 } from '@/common/utils/section-students.util';
 import { SubjectResultDto, SubjectResultSchema } from './types/reportCard.type';
+import { NotificationService } from '@/notification/notification.service';
+import { NotificationType } from '@/generated/prisma';
 
 @Injectable()
 export class MarksService {
   constructor(
     private readonly logger: LoggerService,
     private readonly prisma: PrismaService,
+    private readonly notifications: NotificationService,
   ) {}
 
   private async resolveUser(
@@ -205,6 +208,13 @@ export class MarksService {
           },
         }),
       ),
+    );
+
+    void this.notifications.notifyUsers(
+      dto.entries.map((e) => e.studentId),
+      NotificationType.MarksPublished,
+      'Marks Published',
+      `Your marks for ${assessment.name} have been published.`,
     );
 
     return { message: `Marks entered for ${dto.entries.length} students` };

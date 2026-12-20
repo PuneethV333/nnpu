@@ -49,3 +49,35 @@ export type CalendarRangeResponse = z.infer<typeof calendarRangeResponseSchema>;
 export type GenerateCalendar = z.infer<typeof generateCalendarSchema>;
 export type GenerateCalendarResponse = z.infer<typeof generateCalendarResponseSchema>;
 export type OverrideDay = z.infer<typeof overrideDaySchema>;
+
+/** Admin calendar writes (`PUT /calendar/year/:year`, `PUT /calendar/days/:date`). */
+export const updateYearCalendarResultSchema = z.object({
+  year: z.number().int(),
+  received: z.number().int(),
+  created: z.number().int(),
+  updated: z.number().int(),
+  unchanged: z.number().int(),
+  daysInYear: z.number().int(),
+  daysWithoutRow: z.number().int(),
+});
+export type UpdateYearCalendarResult = z.infer<
+  typeof updateYearCalendarResultSchema
+>;
+
+export const calendarDayResultSchema = z.object({
+  date: z.string(),
+  type: dayTypeEnum,
+  label: z.string().nullable(),
+});
+export type CalendarDayResult = z.infer<typeof calendarDayResultSchema>;
+
+export type CalendarDayInput = {
+  date: string;
+  type: DayType;
+  label?: string | null;
+};
+
+export type CalendarDayUpdate = {
+  type: DayType;
+  label?: string | null;
+};

@@ -3,10 +3,16 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-import { AttendanceStatus, DayType } from '@/generated/prisma';
+import {
+  AttendanceStatus,
+  DayType,
+  NotificationType,
+  Prisma,
+} from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
 import { RedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
+import { NotificationService } from '@/notification/notification.service';
 import { CALENDAR_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { toDayKey } from '@/common/utils/date.util';
 import { UpdateYearCalendarDto } from './dto/update-year-calendar.dto';
@@ -46,6 +52,7 @@ export class CalendarAdminService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly logger: LoggerService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -244,20 +251,54 @@ export class CalendarAdminService {
     const updated = changes.filter((change) => change.existed).length;
 
     if (changes.length > 0) {
-      await this.prisma.$transaction(
-        changes.map((change) =>
-          this.prisma.academicCalendarDay.upsert({
-            where: { date: change.date },
-            create: {
+      const toCreate = changes.filter((change) => !change.existed);
+      const updatesByBucket = new Map<
+        string,
+        { type: DayType; label: string | null; dates: Date[] }
+      >();
+
+      for (const change of changes) {
+        if (!change.existed) continue;
+        const key = `${change.type}\0${change.label ?? ''}\0${change.label === null ? '0' : '1'}`;
+        const bucket = updatesByBucket.get(key);
+        if (bucket) {
+          bucket.dates.push(change.date);
+        } else {
+          updatesByBucket.set(key, {
+            type: change.type,
+            label: change.label,
+            dates: [change.date],
+          });
+        }
+      }
+
+      // Batch writes instead of one upsert per day so a full 365/366-day year
+      // executes in a handful of round trips rather than hitting the 30s
+      // transaction timeout against a remote database.
+      const operations: Prisma.PrismaPromise<Prisma.BatchPayload>[] = [];
+      if (toCreate.length > 0) {
+        operations.push(
+          this.prisma.academicCalendarDay.createMany({
+            data: toCreate.map((change) => ({
               date: change.date,
               type: change.type,
               label: change.label,
-            },
-            update: { type: change.type, label: change.label },
+            })),
+            skipDuplicates: true,
           }),
-        ),
-        { timeout: WRITE_TIMEOUT_MS },
-      );
+        );
+      }
+
+      for (const bucket of updatesByBucket.values()) {
+        operations.push(
+          this.prisma.academicCalendarDay.updateMany({
+            where: { date: { in: bucket.dates } },
+            data: { type: bucket.type, label: bucket.label },
+          }),
+        );
+      }
+
+      await this.prisma.$transaction(operations, { timeout: WRITE_TIMEOUT_MS });
 
       await this.invalidateRangeCache();
     }
@@ -330,6 +371,40 @@ export class CalendarAdminService {
 
     await this.invalidateRangeCache();
 
+    if (dto.type === DayType.Holiday || dto.type === DayType.Exam) {
+      void this.notifyCalendarChange(key, dto.type, label);
+    }
+
     return { date: key, type: dto.type, label };
+  }
+
+  private async notifyCalendarChange(
+    dateKey: string,
+    type: DayType,
+    label: string | null,
+  ): Promise<void> {
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { isActive: true },
+        select: { id: true },
+      });
+      const title =
+        type === DayType.Holiday
+          ? `Holiday: ${label ?? dateKey}`
+          : `Exam Scheduled: ${label ?? dateKey}`;
+      const body = label
+        ? `${dateKey} has been marked as ${type} (${label}).`
+        : `${dateKey} has been marked as ${type}.`;
+      await this.notifications.notifyUsers(
+        users.map((u) => u.id),
+        NotificationType.NewAnnouncement,
+        title,
+        body,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `[calendar-admin] failed to dispatch notification for ${dateKey}: ${String(err)}`,
+      );
+    }
   }
 }

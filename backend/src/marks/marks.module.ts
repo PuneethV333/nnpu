@@ -4,9 +4,10 @@ import { MarksController } from './marks.controller';
 import { AuthModule } from '@/auth/auth.module';
 import { LoggerModule } from '@/logger/logger.module';
 import { PrismaModule } from '@/prisma/prisma.module';
+import { NotificationModule } from '@/notification/notification.module';
 
 @Module({
-  imports: [AuthModule, LoggerModule, PrismaModule],
+  imports: [AuthModule, LoggerModule, PrismaModule, NotificationModule],
   controllers: [MarksController],
   providers: [MarksService],
 })

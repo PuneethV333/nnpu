@@ -15,7 +15,8 @@ import {
   MarkEntryDto,
   MarkableAttendanceStatus,
 } from './dto/mark-attendance.dto';
-import { AttendanceStatus, Prisma } from '@/generated/prisma';
+import { AttendanceStatus, NotificationType, Prisma } from '@/generated/prisma';
+import { NotificationService } from '@/notification/notification.service';
 import {
   ATTENDANCE_EDIT_GRACE_DAYS,
   attendanceEditWindow,
@@ -43,6 +44,7 @@ export class AttendanceService {
     private readonly redis: RedisService,
     private readonly logger: LoggerService,
     private readonly prisma: PrismaService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -420,7 +422,6 @@ export class AttendanceService {
 
     const existingRows = await this.prisma.attendance.findMany({
       where: {
-        sectionId: dto.sectionId,
         date: dateObj,
         studentId: { in: uniqueSubmittedIds },
       },
@@ -539,6 +540,13 @@ export class AttendanceService {
 
     await this.redis.delPattern('attendance:*');
 
+    void this.notifications.notifyUsers(
+      uniqueSubmittedIds,
+      NotificationType.AttendanceUpdated,
+      'Attendance Updated',
+      `Your attendance for ${dto.date} has been updated.`,
+    );
+
     return { message: `Attendance marked for ${dto.entries.length} students` };
   }
 
@@ -569,7 +577,6 @@ export class AttendanceService {
     const rows = currentStudentIds.size
       ? await this.prisma.attendance.findMany({
           where: {
-            sectionId,
             date: dateObj,
             studentId: { in: [...currentStudentIds] },
           },

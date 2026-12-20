@@ -7,6 +7,7 @@ import { RedisModule } from '@/redis/redis.module';
 import { AuthModule } from '@/auth/auth.module';
 import { AttendanceReminderService } from './attendance-reminder.service';
 import { FirebaseModule } from '@/firebase/firebase.module';
+import { NotificationModule } from '@/notification/notification.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { FirebaseModule } from '@/firebase/firebase.module';
     RedisModule,
     AuthModule,
     FirebaseModule,
+    NotificationModule,
   ],
   controllers: [AttendanceController],
   providers: [AttendanceService, AttendanceReminderService],

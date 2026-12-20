@@ -4,15 +4,20 @@ import { AttendanceStatus, DayType } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
 import { RedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
+import { NotificationService } from '@/notification/notification.service';
 import { CalendarAdminService } from './calendar-admin.service';
 import type { UpdateCalendarDayDto } from './dto/update-calendar-day.dto';
 
 const utc = (date: string) => new Date(`${date}T00:00:00.000Z`);
 
-type UpsertArg = {
-  where: { date: Date };
-  create: { date: Date; type: DayType; label: string | null };
-  update: { type: DayType; label: string | null };
+type CreateManyArg = {
+  data: { date: Date; type: DayType; label: string | null }[];
+  skipDuplicates?: boolean;
+};
+
+type UpdateManyArg = {
+  where: { date: { in: Date[] } };
+  data: { type: DayType; label: string | null };
 };
 
 const yearDays = (
@@ -40,6 +45,8 @@ describe('CalendarAdminService', () => {
       findMany: jest.Mock;
       findUnique: jest.Mock;
       upsert: jest.Mock;
+      createMany: jest.Mock;
+      updateMany: jest.Mock;
     };
     attendance: { findMany: jest.Mock };
     $transaction: jest.Mock;
@@ -52,8 +59,13 @@ describe('CalendarAdminService', () => {
     verbose: jest.Mock;
   };
 
-  const upsertCalls = (): UpsertArg[] =>
-    (prisma.academicCalendarDay.upsert.mock.calls as [UpsertArg][]).map(
+  const createManyCalls = (): CreateManyArg[] =>
+    (prisma.academicCalendarDay.createMany.mock.calls as [CreateManyArg][]).map(
+      (call) => call[0],
+    );
+
+  const updateManyCalls = (): UpdateManyArg[] =>
+    (prisma.academicCalendarDay.updateMany.mock.calls as [UpdateManyArg][]).map(
       (call) => call[0],
     );
 
@@ -63,6 +75,8 @@ describe('CalendarAdminService', () => {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockResolvedValue({}),
+        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       attendance: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn().mockResolvedValue([]),
@@ -80,6 +94,10 @@ describe('CalendarAdminService', () => {
         CalendarAdminService,
         { provide: PrismaService, useValue: prisma },
         { provide: RedisService, useValue: redis },
+        {
+          provide: NotificationService,
+          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
+        },
         { provide: LoggerService, useValue: logger },
       ],
     }).compile();
@@ -103,7 +121,10 @@ describe('CalendarAdminService', () => {
         daysInYear: 365,
         daysWithoutRow: 0,
       });
-      expect(prisma.academicCalendarDay.upsert).toHaveBeenCalledTimes(365);
+      expect(prisma.academicCalendarDay.createMany).toHaveBeenCalledTimes(1);
+      expect(createManyCalls()[0].data).toHaveLength(365);
+      expect(createManyCalls()[0].skipDuplicates).toBe(true);
+      expect(prisma.academicCalendarDay.updateMany).not.toHaveBeenCalled();
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), {
         timeout: 30_000,
       });
@@ -147,27 +168,21 @@ describe('CalendarAdminService', () => {
         daysInYear: 365,
         daysWithoutRow: 360,
       });
-      expect(prisma.academicCalendarDay.upsert).toHaveBeenCalledTimes(3);
+      expect(prisma.academicCalendarDay.createMany).toHaveBeenCalledTimes(1);
+      expect(createManyCalls()[0]).toEqual({
+        data: [{ date: utc('2026-01-04'), type: DayType.Working, label: null }],
+        skipDuplicates: true,
+      });
 
-      const calls = upsertCalls();
-      expect(calls).toContainEqual({
-        where: { date: utc('2026-01-02') },
-        create: {
-          date: utc('2026-01-02'),
-          type: DayType.Holiday,
-          label: 'New',
-        },
-        update: { type: DayType.Holiday, label: 'New' },
+      const updates = updateManyCalls();
+      expect(updates).toHaveLength(2);
+      expect(updates).toContainEqual({
+        where: { date: { in: [utc('2026-01-02')] } },
+        data: { type: DayType.Holiday, label: 'New' },
       });
-      expect(calls).toContainEqual({
-        where: { date: utc('2026-01-03') },
-        create: { date: utc('2026-01-03'), type: DayType.Holiday, label: null },
-        update: { type: DayType.Holiday, label: null },
-      });
-      expect(calls).toContainEqual({
-        where: { date: utc('2026-01-04') },
-        create: { date: utc('2026-01-04'), type: DayType.Working, label: null },
-        update: { type: DayType.Working, label: null },
+      expect(updates).toContainEqual({
+        where: { date: { in: [utc('2026-01-03')] } },
+        data: { type: DayType.Holiday, label: null },
       });
       expect(prisma.attendance.findMany).not.toHaveBeenCalled();
       expect(redis.delPattern).toHaveBeenCalledWith('calendar:range:v2:*');
@@ -186,15 +201,13 @@ describe('CalendarAdminService', () => {
         ],
       });
 
-      const calls = upsertCalls();
-      expect(calls[0].update).toEqual({
-        type: DayType.Holiday,
-        label: null,
-      });
-      expect(calls[1].update).toEqual({
-        type: DayType.Holiday,
-        label: null,
-      });
+      const updates = updateManyCalls();
+      expect(updates).toEqual([
+        {
+          where: { date: { in: [utc('2026-01-01'), utc('2026-01-02')] } },
+          data: { type: DayType.Holiday, label: null },
+        },
+      ]);
     });
 
     it('does not open a transaction or clear cache when nothing changed', async () => {

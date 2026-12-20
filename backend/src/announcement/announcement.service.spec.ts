@@ -9,6 +9,7 @@ import { AnnouncementService } from './announcement.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { RedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
+import { NotificationService } from '@/notification/notification.service';
 import {
   AnnouncementAudience,
   CreateAnnouncementDto,
@@ -100,6 +101,10 @@ describe('AnnouncementService writes', () => {
         AnnouncementService,
         { provide: PrismaService, useValue: prisma },
         { provide: RedisService, useValue: redis },
+        {
+          provide: NotificationService,
+          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
+        },
         {
           provide: LoggerService,
           useValue: {

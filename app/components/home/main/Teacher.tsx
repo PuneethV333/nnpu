@@ -6,7 +6,7 @@ import { useGetRange } from "$/hooks/useCalendar";
 import { useGetLatest } from "$/hooks/useAnnouncement";
 import { useGetNotifications } from "$/hooks/useNotifications";
 import { useGetTodaysTimeTable } from "$/hooks/useTimeTable";
-import { toISODate } from "$/libs/week";
+import { getSchoolToday } from "$/libs/schoolDate";
 import { styles } from "$/style/Teacher";
 import type { DayType } from "$/types/calendar";
 import HomeHeader from "../HomeHeader";
@@ -17,6 +17,7 @@ import AnnouncementsHeader from "../AnnouncementsHeader";
 import TimeTable from "../TimeTable";
 import { DAY_CHIP_COLOR } from "@/constants/dayTypeColor";
 import { EmptyState } from "@/components/ui/Feedback";
+import { Banner } from "@/components/ui/Primitives";
 import {
   DayChipSkeleton,
   SectionStatusSkeleton,
@@ -25,7 +26,7 @@ import {
 } from "@/components/ui/skeletons";
 
 const Teacher = () => {
-  const todayISO = toISODate(new Date());
+  const todayISO = getSchoolToday().key;
 
   const sectionsQuery = useGetMySections();
   const rangeQuery = useGetRange(todayISO, todayISO);
@@ -34,7 +35,8 @@ const Teacher = () => {
   const timetableQuery = useGetTodaysTimeTable();
 
   const sections = sectionsQuery.data ?? [];
-  const todayType: DayType | undefined = rangeQuery.data?.[0]?.type;
+  const todayRow = rangeQuery.data?.[0];
+  const todayType: DayType | undefined = todayRow?.type;
   const isWorkingDay = todayType === "Working";
 
   const announcements = announcementsQuery.data ?? [];
@@ -69,6 +71,17 @@ const Teacher = () => {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Today&apos;s Class</Text>
+
+          {todayRow && todayRow.type !== "Working" ? (
+            <View style={{ marginBottom: 12 }}>
+              <Banner
+                tone="warning"
+                title={`${todayRow.type}${
+                  todayRow.label ? `: ${todayRow.label}` : ""
+                }`}
+              />
+            </View>
+          ) : null}
 
           {timetableQuery.isLoading ? (
             <TimetableSkeleton />

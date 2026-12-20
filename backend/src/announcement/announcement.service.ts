@@ -16,6 +16,8 @@ import {
 import type { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { latest } from './type/announcement.type';
 import { RedisService } from '@/redis/redis.service';
+import { NotificationService } from '@/notification/notification.service';
+import { NotificationType } from '@/generated/prisma';
 
 type Audience = {
   schoolId: string | null;
@@ -30,6 +32,7 @@ export class AnnouncementService {
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
     private readonly redis: RedisService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -395,7 +398,64 @@ export class AnnouncementService {
 
     await this.invalidateReads();
 
+    // Notify recipients in-app + via FCM (non-blocking / never throws).
+    void this.notifyAnnouncementRecipients(
+      auth.userId,
+      target,
+      dto.title,
+      dto.body,
+    );
+
     return this.toLatest([announcement])[0];
+  }
+
+  private async notifyAnnouncementRecipients(
+    authorId: string,
+    target: { schoolId: string | null; sectionId: string | null },
+    title: string,
+    body: string,
+  ): Promise<void> {
+    try {
+      let recipientIds: string[];
+
+      if (target.sectionId) {
+        const [students, teacherLinks] = await Promise.all([
+          this.prisma.user.findMany({
+            where: { sectionId: target.sectionId, isActive: true },
+            select: { id: true },
+          }),
+          this.prisma.sectionSubjectTeacher.findMany({
+            where: { sectionSubject: { sectionId: target.sectionId } },
+            select: { teacherId: true },
+          }),
+        ]);
+        recipientIds = [
+          ...students.map((s) => s.id),
+          ...teacherLinks.map((t) => t.teacherId),
+        ];
+      } else {
+        const users = await this.prisma.user.findMany({
+          where: {
+            isActive: true,
+            ...(target.schoolId ? { schoolId: target.schoolId } : {}),
+          },
+          select: { id: true },
+        });
+        recipientIds = users.map((u) => u.id);
+      }
+
+      const filtered = recipientIds.filter((id) => id !== authorId);
+      await this.notifications.notifyUsers(
+        filtered,
+        NotificationType.NewAnnouncement,
+        title,
+        body,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `[announcement] failed to dispatch notifications: ${String(err)}`,
+      );
+    }
   }
 
   async update(authId: string, id: string, dto: UpdateAnnouncementDto) {

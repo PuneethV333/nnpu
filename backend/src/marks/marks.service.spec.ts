@@ -9,6 +9,7 @@ import {
 import { MarksService } from './marks.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
+import { NotificationService } from '@/notification/notification.service';
 
 const ASSESSMENT = {
   id: 'assessment-1',
@@ -56,6 +57,10 @@ describe('MarksService', () => {
             error: jest.fn(),
             verbose: jest.fn(),
           },
+        },
+        {
+          provide: NotificationService,
+          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
         },
       ],
     }).compile();

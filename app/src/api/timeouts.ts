@@ -42,3 +42,14 @@ export const INVOICE_GENERATION_TIMEOUT_MS = 300_000;
  * and a timeout here leaves the image uploaded and the profile unchanged.
  */
 export const IMAGE_UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * Admin timetable and academic-calendar reads/writes.
+ *
+ * A cold backend (or one waking from an idle period) can take noticeably longer
+ * than a normal 15s request to answer, and these writes can touch up to 200
+ * timetable slots or a full 366-day year in one transaction. The server's own
+ * transaction budget is 30s, so one minute sits safely above it without hiding
+ * a genuinely stuck request.
+ */
+export const ADMIN_REQUEST_TIMEOUT_MS = 60_000;

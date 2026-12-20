@@ -164,11 +164,12 @@ export class TimetableAdminService {
   }
 
   private async assertOrderAvailable(
+    stream: Stream,
     order: number,
     excludeId?: string,
   ): Promise<void> {
     const existing = await this.prisma.period.findUnique({
-      where: { order },
+      where: { stream_order: { stream, order } },
       select: { id: true },
     });
 
@@ -218,7 +219,7 @@ export class TimetableAdminService {
 
   async createPeriod(dto: CreatePeriodDto): Promise<PeriodView> {
     this.assertTimeRange(dto.startTime, dto.endTime);
-    await this.assertOrderAvailable(dto.order);
+    await this.assertOrderAvailable(dto.stream, dto.order);
     await this.assertNoPeriodOverlap(
       dto.stream,
       this.timeToDate(dto.startTime),
@@ -273,7 +274,7 @@ export class TimetableAdminService {
     }
 
     if (order !== existing.order) {
-      await this.assertOrderAvailable(order, id);
+      await this.assertOrderAvailable(existing.stream, order, id);
     }
 
     if (

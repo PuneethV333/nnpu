@@ -148,6 +148,33 @@ export default function TabsLayout() {
           title: "Notifications",
         }}
       />
+
+      <Tabs.Screen
+        name="timetable-admin"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          tabBarStyle: { display: "none" },
+          title: "Timetable Admin",
+        }}
+      />
+
+      <Tabs.Screen
+        name="calendar-admin"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          tabBarStyle: { display: "none" },
+          title: "Academic Calendar",
+        }}
+      />
+
+      <Tabs.Screen
+        name="year-setup"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          tabBarStyle: { display: "none" },
+          title: "New Year Setup",
+        }}
+      />
     </Tabs>
   );
 }
