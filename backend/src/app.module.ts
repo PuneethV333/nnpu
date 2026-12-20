@@ -21,6 +21,8 @@ import { FeesModule } from './fees/fees.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { AnnouncementModule } from './announcement/announcement.module';
 import { TimeTableModule } from './time-table/time-table.module';
+import { TimetableAdminModule } from './time-table-admin/time-table-admin.module';
+import { CalendarAdminModule } from './calendar-admin/calendar-admin.module';
 import { EnrollmentModule } from './enrollment/enrollment.module';
 import { MailModule } from './mail/mail.module';
 import { UsersModule } from './users/users.module';
@@ -122,6 +124,7 @@ import { SubjectsModule } from './subjects/subjects.module';
     LoggerModule,
     PrismaModule,
     CalendarModule,
+    CalendarAdminModule,
     AttendanceModule,
     NotificationModule,
     FirebaseModule,
@@ -130,6 +133,7 @@ import { SubjectsModule } from './subjects/subjects.module';
     OnboardingModule,
     AnnouncementModule,
     TimeTableModule,
+    TimetableAdminModule,
     EnrollmentModule,
     MailModule,
     UsersModule,
