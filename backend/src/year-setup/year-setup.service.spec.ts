@@ -227,8 +227,14 @@ describe('YearSetupService', () => {
       },
     ][];
     const calendarCall = calendarCalls[0][0];
-    expect(calendarCall.data).toHaveLength(365);
+    // 365 days in 2027 + 91 days in Jan-Mar 2028 (leap year) through endDate.
+    expect(calendarCall.data).toHaveLength(456);
     expect(calendarCall.skipDuplicates).toBe(true);
+    expect(
+      calendarCall.data.some(
+        (d) => d.date.toISOString().slice(0, 10) === '2028-03-31',
+      ),
+    ).toBe(true);
 
     // 2027-08-15 is a Sunday AND Independence Day — holiday takes precedence.
     const independenceDay = calendarCall.data.find(
@@ -252,7 +258,7 @@ describe('YearSetupService', () => {
 
     expect(result.calendar).toEqual({
       year: 2027,
-      created: 365,
+      created: 456,
       existing: 0,
       daysInYear: 365,
       holidaysApplied: defaultFixedHolidaysForYear(2027),
@@ -308,7 +314,7 @@ describe('YearSetupService', () => {
     expect(result.academicYear.created).toBe(false);
     expect(tx.section.createMany).not.toHaveBeenCalled();
     expect(result.createdSections).toHaveLength(0);
-    expect(result.calendar.created).toBe(363);
+    expect(result.calendar.created).toBe(454);
     expect(result.calendar.existing).toBe(2);
   });
 

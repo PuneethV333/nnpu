@@ -60,6 +60,9 @@ describe('AuthService', () => {
               deleteMany: jest.fn(),
               findUnique: jest.fn(),
             },
+            deviceToken: {
+              deleteMany: jest.fn(),
+            },
             // refresh() claims the token inside a transaction; per AGENTS.md
             // $transaction is mocked as jest.fn((callback) => callback(tx)).
             $transaction: jest.fn(),
@@ -104,7 +107,13 @@ describe('AuthService', () => {
     (prisma.$transaction as jest.Mock).mockImplementation(
       (cb: (tx: unknown) => unknown) => cb(prisma),
     );
+    (prisma.auth.update as jest.Mock).mockResolvedValue({
+      userId: mockAuth.userId,
+    });
     (prisma.refreshToken.deleteMany as jest.Mock).mockResolvedValue({
+      count: 1,
+    });
+    (prisma.deviceToken.deleteMany as jest.Mock).mockResolvedValue({
       count: 1,
     });
   });
@@ -387,9 +396,13 @@ describe('AuthService', () => {
       expect(prisma.auth.update).toHaveBeenCalledWith({
         where: { authId: mockAuth.authId },
         data: { tokenVersion: { increment: 1 } },
+        select: { userId: true },
       });
       expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
         where: { authId: mockAuth.authId },
+      });
+      expect(prisma.deviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: mockAuth.userId },
       });
       expect(redis.set).toHaveBeenCalledWith(
         'blacklist:some-jti',
@@ -427,9 +440,13 @@ describe('AuthService', () => {
       expect(prisma.auth.update).toHaveBeenCalledWith({
         where: { authId: mockAuth.authId },
         data: { tokenVersion: { increment: 1 } },
+        select: { userId: true },
       });
       expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
         where: { authId: mockAuth.authId },
+      });
+      expect(prisma.deviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: mockAuth.userId },
       });
     });
 
@@ -444,9 +461,13 @@ describe('AuthService', () => {
       expect(prisma.auth.update).toHaveBeenCalledWith({
         where: { authId: mockAuth.authId },
         data: { tokenVersion: { increment: 1 } },
+        select: { userId: true },
       });
       expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
         where: { authId: mockAuth.authId },
+      });
+      expect(prisma.deviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: mockAuth.userId },
       });
     });
   });

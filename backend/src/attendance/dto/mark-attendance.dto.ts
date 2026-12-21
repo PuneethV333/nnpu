@@ -1,14 +1,9 @@
 import { AttendanceStatus } from '@/generated/prisma';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {
-  IsArray,
-  ArrayMinSize,
-  IsDateString,
-  IsIn,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
+import { IsArray, ArrayMinSize, IsIn, ValidateNested } from 'class-validator';
+import { IsBoundedId } from '@/common/decorators/is-bounded-id.decorator';
+import { IsDateOnly } from '@/common/decorators/is-date-only.decorator';
 
 /**
  * The statuses a teacher is allowed to submit.
@@ -36,7 +31,7 @@ export type MarkableAttendanceStatus = Exclude<AttendanceStatus, 'NotMarked'>;
 
 export class MarkEntryDto {
   @ApiProperty()
-  @IsString()
+  @IsBoundedId()
   studentId!: string;
 
   @ApiProperty({ enum: MARKABLE_ATTENDANCE_STATUSES })
@@ -46,11 +41,11 @@ export class MarkEntryDto {
 
 export class MarkAttendanceDto {
   @ApiProperty()
-  @IsString()
+  @IsBoundedId()
   sectionId!: string;
 
   @ApiProperty()
-  @IsDateString()
+  @IsDateOnly()
   date!: string;
 
   @ApiProperty({ type: [MarkEntryDto] })

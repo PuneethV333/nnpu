@@ -56,6 +56,7 @@ describe('FeesService', () => {
     capturePayment: jest.Mock;
   };
   let config: { get: jest.Mock };
+  let notifications: { notifyUsers: jest.Mock };
 
   const asUser = (
     userId = 'student-1',
@@ -142,6 +143,9 @@ describe('FeesService', () => {
         k === 'RAZORPAY_KEY_ID' ? 'rzp_key' : 'secret',
       ),
     };
+    notifications = {
+      notifyUsers: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -149,10 +153,7 @@ describe('FeesService', () => {
         { provide: ConfigService, useValue: config },
         { provide: RazorpayService, useValue: razorpay },
         { provide: PrismaService, useValue: prisma },
-        {
-          provide: NotificationService,
-          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
-        },
+        { provide: NotificationService, useValue: notifications },
         {
           provide: LoggerService,
           useValue: {
@@ -277,6 +278,77 @@ describe('FeesService', () => {
 
       expect(transaction.payment.updateMany).not.toHaveBeenCalled();
       expect(razorpay.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('expires a stale unlinked reservation and creates a fresh order', async () => {
+      asUser();
+      withInvoice();
+      transaction.payment.findFirst
+        .mockResolvedValueOnce({
+          id: 'payment-stuck',
+          method: 'RAZORPAY',
+          razorpayOrderId: null,
+          amount: 6000,
+          status: 'Pending',
+          reference: null,
+          createdAt: new Date(Date.now() - 5 * 60 * 1000),
+        })
+        .mockResolvedValueOnce(null);
+
+      const result = await service.createPaymentOrder('invoice-1', 'auth-1');
+
+      expect(result).toMatchObject({ orderId: 'order_new', amount: 6000 });
+      expect(transaction.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'payment-stuck', status: 'Pending' },
+        data: { status: 'Failed', reference: 'Expired' },
+      });
+      expect(razorpay.createOrder).toHaveBeenCalledWith(6000, 'inv_invoice-1');
+    });
+
+    it('keeps a fresh unlinked reservation locked while order creation is in flight', async () => {
+      asUser();
+      withInvoice();
+      transaction.payment.findFirst.mockResolvedValueOnce({
+        id: 'payment-inflight',
+        method: 'RAZORPAY',
+        razorpayOrderId: null,
+        amount: 6000,
+        status: 'Pending',
+        reference: null,
+        createdAt: new Date(Date.now() - 10 * 1000),
+      });
+
+      await expect(
+        service.createPaymentOrder('invoice-1', 'auth-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(transaction.payment.updateMany).not.toHaveBeenCalled();
+      expect(razorpay.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('expires a stale linked order with an outdated amount and creates a new order', async () => {
+      asUser();
+      withInvoice();
+      transaction.payment.findFirst
+        .mockResolvedValueOnce({
+          id: 'payment-old',
+          method: 'RAZORPAY',
+          razorpayOrderId: 'order_old',
+          amount: 9000,
+          status: 'Pending',
+          reference: null,
+          createdAt: new Date(Date.now() - 45 * 60 * 1000),
+        })
+        .mockResolvedValueOnce(null);
+
+      const result = await service.createPaymentOrder('invoice-1', 'auth-1');
+
+      expect(result).toMatchObject({ orderId: 'order_new', amount: 6000 });
+      expect(transaction.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'payment-old', status: 'Pending' },
+        data: { status: 'Failed', reference: 'Expired' },
+      });
+      expect(razorpay.createOrder).toHaveBeenCalledWith(6000, 'inv_invoice-1');
     });
 
     it('reactivates a legacy failed order instead of creating another one', async () => {
@@ -833,6 +905,12 @@ describe('FeesService', () => {
         ],
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(notifications.notifyUsers).toHaveBeenCalledWith(
+        ['s1'],
+        'FeeDue',
+        'Fee Invoice Generated',
+        'A new fee invoice of ₹450 is due on 2026-11-01.',
+      );
     });
 
     it('does nothing when every student already has an invoice', async () => {
@@ -853,6 +931,170 @@ describe('FeesService', () => {
       });
 
       expect(prisma.invoice.createMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('expireStalePendingPayments', () => {
+    it('marks stale unlinked and linked pending payments as Failed', async () => {
+      const now = new Date('2026-12-20T12:00:00.000Z');
+      prisma.payment.updateMany.mockResolvedValue({ count: 3 });
+
+      await expect(service.expireStalePendingPayments(now)).resolves.toEqual({
+        expired: 3,
+      });
+
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: {
+          status: 'Pending',
+          OR: [
+            {
+              razorpayOrderId: null,
+              createdAt: { lt: new Date(now.getTime() - 2 * 60 * 1000) },
+            },
+            {
+              razorpayOrderId: { not: null },
+              createdAt: { lt: new Date(now.getTime() - 30 * 60 * 1000) },
+            },
+          ],
+        },
+        data: {
+          status: 'Failed',
+          reference: 'Expired',
+        },
+      });
+    });
+  });
+
+  describe('voidPendingPayment', () => {
+    it('rejects when the invoice does not exist', async () => {
+      prisma.invoice.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.voidPendingPayment('missing-invoice'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects when the invoice has no pending payment', async () => {
+      prisma.invoice.findUnique.mockResolvedValue({ id: 'invoice-1' });
+      prisma.payment.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.voidPendingPayment('invoice-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('voids an open pending payment with the provided reason', async () => {
+      prisma.invoice.findUnique.mockResolvedValue({ id: 'invoice-1' });
+      prisma.payment.findFirst.mockResolvedValue({
+        id: 'payment-pending',
+        amount: 9000,
+        razorpayOrderId: 'order_old',
+      });
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(
+        service.voidPendingPayment('invoice-1', {
+          reason: 'Balance changed after cash payment',
+        }),
+      ).resolves.toEqual({
+        voided: true,
+        paymentId: 'payment-pending',
+        invoiceId: 'invoice-1',
+        previousAmount: 9000,
+        razorpayOrderId: 'order_old',
+        reference: 'Balance changed after cash payment',
+      });
+
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'payment-pending', status: 'Pending' },
+        data: {
+          status: 'Failed',
+          reference: 'Balance changed after cash payment',
+        },
+      });
+    });
+
+    it('throws ConflictException if the pending row was settled concurrently', async () => {
+      prisma.invoice.findUnique.mockResolvedValue({ id: 'invoice-1' });
+      prisma.payment.findFirst.mockResolvedValue({
+        id: 'payment-pending',
+        amount: 6000,
+        razorpayOrderId: 'order_1',
+      });
+      prisma.payment.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.voidPendingPayment('invoice-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('resolveRefund', () => {
+    it('rejects a missing payment', async () => {
+      prisma.payment.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.resolveRefund('missing-payment'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects a payment that is not RefundRequired', async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: 'payment-1',
+        invoiceId: 'invoice-1',
+        status: 'Success',
+        refundAmount: 0,
+        reference: null,
+      });
+
+      await expect(service.resolveRefund('payment-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('marks a RefundRequired payment as Success and clears refundAmount', async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: 'payment-refund',
+        invoiceId: 'invoice-1',
+        status: 'RefundRequired',
+        refundAmount: 5000,
+        reference: null,
+      });
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(
+        service.resolveRefund('payment-refund', { reference: 'rfnd_abc123' }),
+      ).resolves.toEqual({
+        paymentId: 'payment-refund',
+        invoiceId: 'invoice-1',
+        resolvedRefundAmount: 5000,
+        status: 'Success',
+        reference: 'rfnd_abc123',
+      });
+
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'payment-refund', status: 'RefundRequired' },
+        data: {
+          status: 'Success',
+          refundAmount: 0,
+          reference: 'rfnd_abc123',
+        },
+      });
+    });
+
+    it('throws ConflictException if another admin resolved the refund concurrently', async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: 'payment-refund',
+        invoiceId: 'invoice-1',
+        status: 'RefundRequired',
+        refundAmount: 5000,
+        reference: null,
+      });
+      prisma.payment.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.resolveRefund('payment-refund'),
+      ).rejects.toBeInstanceOf(ConflictException);
     });
   });
 });

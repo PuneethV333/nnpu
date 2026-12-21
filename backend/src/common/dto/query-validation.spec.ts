@@ -10,6 +10,9 @@ import { IdParamDto } from './id-param.dto';
 import { StudentIdParamDto } from './student-id-param.dto';
 import { MyMarksQueryDto } from '@/marks/dto/my-marks-query.dto';
 import { ImportStudentsDto } from '@/enrollment/dto/import-students.dto';
+import { PromoteTo2ndPucDto } from '@/enrollment/dto/promote-to-2nd-puc.dto';
+import { PassOutStudentsDto } from '@/users/dto/pass-out-students.dto';
+import { AnnouncementDto } from '@/announcement/dto/announcement-Query.dto';
 import {
   MarkAttendanceDto,
   MARKABLE_ATTENDANCE_STATUSES,
@@ -269,6 +272,38 @@ describe('query DTO validation', () => {
       expect(
         await errorsFor(ImportStudentsDto, { sectionId: '   ', year: 2026 }),
       ).toContain('sectionId');
+    });
+
+    it('PromoteTo2ndPucDto rejects a nested entry with a blank sectionId', async () => {
+      expect(
+        await errorsFor(PromoteTo2ndPucDto, {
+          sections: [{ sectionId: '   ' }],
+        }),
+      ).toContain('sections');
+    });
+
+    it('PassOutStudentsDto rejects a nested entry with a blank sectionId', async () => {
+      expect(
+        await errorsFor(PassOutStudentsDto, {
+          sections: [{ sectionId: '' }],
+        }),
+      ).toContain('sections');
+    });
+
+    it('MarkAttendanceDto rejects timestamped dates, blank sectionId, and blank studentId', async () => {
+      expect(
+        await errorsFor(MarkAttendanceDto, {
+          sectionId: '   ',
+          date: '2026-10-04T00:00:00.000Z',
+          entries: [{ studentId: '   ', status: AttendanceStatus.Present }],
+        }),
+      ).toEqual(expect.arrayContaining(['sectionId', 'date', 'entries']));
+    });
+
+    it('AnnouncementDto rejects page above 1000', async () => {
+      expect(
+        await errorsFor(AnnouncementDto, { page: 1001, pageSize: 10 }),
+      ).toContain('page');
     });
   });
 });

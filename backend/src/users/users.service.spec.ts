@@ -45,6 +45,14 @@ describe('UsersService', () => {
     user: { update: jest.fn(), updateMany: jest.fn() },
     auth: { update: jest.fn(), updateMany: jest.fn() },
     refreshToken: { deleteMany: jest.fn() },
+    feeStructure: { findUnique: jest.fn() },
+    invoice: {
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+      create: jest.fn(),
+    },
   };
 
   const student = (over: Record<string, unknown> = {}) => ({
@@ -52,6 +60,8 @@ describe('UsersService', () => {
     role: 'Student',
     isActive: true,
     sectionId: 'section-a',
+    section: { id: 'section-a', academicYearId: 'ay-1' },
+    combination: { idCode: 'PCMB', stream: 'Science' },
     auth: { authId: 'nnpu1SB26KA001' },
     details: { name: 'Asha', email: 'asha@example.com' },
     ...over,
@@ -71,6 +81,12 @@ describe('UsersService', () => {
     tx.auth.update.mockResolvedValue({});
     tx.auth.updateMany.mockResolvedValue({ count: 1 });
     tx.refreshToken.deleteMany.mockResolvedValue({ count: 2 });
+    tx.feeStructure.findUnique.mockResolvedValue(null);
+    tx.invoice.findFirst.mockResolvedValue(null);
+    tx.invoice.findUnique.mockResolvedValue(null);
+    tx.invoice.update.mockResolvedValue({});
+    tx.invoice.delete.mockResolvedValue({});
+    tx.invoice.create.mockResolvedValue({});
 
     prisma = {
       user: {
@@ -280,9 +296,22 @@ describe('UsersService', () => {
   });
 
   describe('transferStudent', () => {
+    const targetSection = (over: Record<string, unknown> = {}) => ({
+      id: 'section-b',
+      name: '1-SCI-B',
+      session: 'SCI-B',
+      academicYearId: 'ay-1',
+      academicYear: {
+        id: 'ay-1',
+        label: '2026-27',
+        endDate: new Date('2027-03-31'),
+      },
+      ...over,
+    });
+
     it('moves the student and clears the caches that embed the section', async () => {
       prisma.user.findUnique.mockResolvedValue(student());
-      prisma.section.findUnique.mockResolvedValue({ id: 'section-b' });
+      prisma.section.findUnique.mockResolvedValue(targetSection());
 
       await expect(
         service.transferStudent('student-1', {
@@ -294,7 +323,7 @@ describe('UsersService', () => {
         toSectionId: 'section-b',
       });
 
-      expect(prisma.user.update).toHaveBeenCalledWith({
+      expect(tx.user.update).toHaveBeenCalledWith({
         where: { id: 'student-1' },
         data: { sectionId: 'section-b' },
       });
@@ -302,6 +331,104 @@ describe('UsersService', () => {
       // section. Both go stale on a transfer.
       expect(redis.delPattern).toHaveBeenCalledWith('me:nnpu1SB26KA001');
       expect(redis.delPattern).toHaveBeenCalledWith('attendance:roster:*');
+    });
+
+    it('refuses a transfer into a section with a different stream', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(
+        targetSection({ name: '1-COM-A', session: 'COM-A' }),
+      );
+
+      await expect(
+        service.transferStudent('student-1', { sectionId: 'section-b' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(tx.user.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a transfer into a section from a different academic year', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(
+        targetSection({ academicYearId: 'ay-2' }),
+      );
+
+      await expect(
+        service.transferStudent('student-1', { sectionId: 'section-b' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(tx.user.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses transferring an unassigned student into a past academic year', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        student({ sectionId: null, section: null }),
+      );
+      prisma.section.findUnique.mockResolvedValue(
+        targetSection({
+          academicYear: {
+            id: 'ay-old',
+            label: '2020-21',
+            endDate: new Date('2021-03-31'),
+          },
+        }),
+      );
+
+      await expect(
+        service.transferStudent('student-1', { sectionId: 'section-b' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(tx.user.update).not.toHaveBeenCalled();
+    });
+
+    it('moves an unpaid invoice to the target section fee structure', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(targetSection());
+      tx.feeStructure.findUnique.mockResolvedValue({
+        id: 'fs-b',
+        tuitionFee: 50000,
+        examFee: 5000,
+        transportFee: 0,
+        hostelFee: 0,
+        otherFee: 0,
+      });
+      tx.invoice.findFirst.mockResolvedValueOnce({
+        id: 'inv-1',
+        paidAmount: 0,
+        payments: [],
+      });
+
+      await service.transferStudent('student-1', { sectionId: 'section-b' });
+
+      expect(tx.invoice.update).toHaveBeenCalledWith({
+        where: { id: 'inv-1' },
+        data: { feeStructureId: 'fs-b', totalAmount: 55000 },
+      });
+    });
+
+    it('leaves a paid invoice untouched during transfer', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(targetSection());
+      tx.feeStructure.findUnique.mockResolvedValue({
+        id: 'fs-b',
+        tuitionFee: 50000,
+        examFee: 0,
+        transportFee: 0,
+        hostelFee: 0,
+        otherFee: 0,
+      });
+      tx.invoice.findFirst.mockResolvedValueOnce({
+        id: 'inv-1',
+        paidAmount: 25000,
+        payments: [{ id: 'pay-1' }],
+      });
+
+      await service.transferStudent('student-1', { sectionId: 'section-b' });
+
+      expect(tx.invoice.update).not.toHaveBeenCalled();
+      expect(tx.invoice.delete).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('paid or active invoice inv-1'),
+      );
     });
 
     it('refuses a non-student', async () => {

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { hash } from 'bcrypt';
-import { Prisma, SecondLanguage, Stream } from '@/generated/prisma';
+import { SecondLanguage, Stream } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { MailService } from '@/mail/mail.service';
@@ -43,6 +43,8 @@ export interface ImportStudentsResult {
   emailed: number;
   /** How many accounts exist but whose email did not send. */
   emailFailed: number;
+  /** How many credential emails were queued for background delivery. */
+  emailsQueued: number;
 }
 
 @Injectable()
@@ -178,20 +180,33 @@ export class EnrollmentService {
     // the TTL expired.
     await this.redis.delPattern(ATTENDANCE_CACHE_PREFIX);
 
-    // Accounts exist from here on. A mail failure must NOT undo them, or the
-    // operator has no way to recover the credentials — so it is reported in the
-    // result rather than thrown.
-    const mailResult = await this.sendCredentialEmails(created);
-
-    this.logger.log(
-      `[import-students] section=${section.id} created=${created.length} emailed=${mailResult.sent} emailFailed=${mailResult.failed} skipped=${skipped.length}`,
-    );
+    // Accounts exist from here on. Dispatch credential emails in the background
+    // so a slow SMTP batch (up to a 5-minute budget) never trips the HTTP
+    // proxy timeout after the transaction has already committed.
+    if (created.length > 0) {
+      void this.sendCredentialEmails(created)
+        .then((mailResult) => {
+          this.logger.log(
+            `[import-students] section=${section.id} created=${created.length} emailed=${mailResult.sent} emailFailed=${mailResult.failed} skipped=${skipped.length}`,
+          );
+        })
+        .catch((err) => {
+          this.logger.error(
+            `[import-students] background credential mail failed for section=${section.id}: ${errorMessage(err)}`,
+          );
+        });
+    } else {
+      this.logger.log(
+        `[import-students] section=${section.id} created=0 skipped=${skipped.length}`,
+      );
+    }
 
     return {
       created,
       skipped,
-      emailed: mailResult.sent,
-      emailFailed: mailResult.failed,
+      emailed: 0,
+      emailFailed: 0,
+      emailsQueued: created.length,
     };
   }
 
@@ -250,48 +265,81 @@ export class EnrollmentService {
     hashedPassword: string,
   ): Promise<ImportedStudent[]> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const created: ImportedStudent[] = [];
-
-        for (const entry of importable) {
-          const { row } = entry;
-
-          // authId generation (including the sequence bump) happens inside the
-          // transaction, so a later row's failure rolls back the sequence
-          // increments too. No serial number is ever silently burned.
-          const authId = await this.generateAuthId(tx, {
-            puYear: ctx.puYear,
-            stream: row.stream,
-            comboIdCode: row.combinationCode,
-            joinYear: ctx.joinYear,
-            language: row.language,
-            sessionCode: ctx.sessionCode,
+      return await this.prisma.$transaction(
+        async (tx) => {
+          // Pre-allocate serial ranges per (stream, combo, language) bucket so
+          // a 100-student cohort only runs a handful of sequence upserts rather
+          // than one per row.
+          const bucketCounts = new Map<string, number>();
+          const rowBuckets = importable.map((entry) => {
+            const bucketKey = this.authIdBucketKey({
+              puYear: ctx.puYear,
+              stream: entry.row.stream,
+              comboIdCode: entry.row.combinationCode,
+              joinYear: ctx.joinYear,
+              language: entry.row.language,
+              sessionCode: ctx.sessionCode,
+            });
+            bucketCounts.set(bucketKey, (bucketCounts.get(bucketKey) ?? 0) + 1);
+            return bucketKey;
           });
 
-          await tx.user.create({
-            data: {
-              role: 'Student',
-              sectionId,
-              combinationId: entry.combinationId,
-              language: row.language,
-              details: {
-                create: {
-                  name: row.name,
-                  email: row.email,
-                  profilePic: '',
+          const nextSerialByBucket = new Map<string, number>();
+          for (const [bucketKey, count] of bucketCounts.entries()) {
+            const seq = await tx.idSequence.upsert({
+              where: { id: bucketKey },
+              create: { id: bucketKey, lastValue: count },
+              update: { lastValue: { increment: count } },
+            });
+            nextSerialByBucket.set(bucketKey, seq.lastValue - count + 1);
+          }
+
+          const created: ImportedStudent[] = [];
+
+          for (let i = 0; i < importable.length; i++) {
+            const { row, combinationId } = importable[i];
+            const bucketKey = rowBuckets[i];
+            const serialNum = nextSerialByBucket.get(bucketKey)!;
+            nextSerialByBucket.set(bucketKey, serialNum + 1);
+
+            const authId = this.formatAuthId(
+              {
+                puYear: ctx.puYear,
+                stream: row.stream,
+                comboIdCode: row.combinationCode,
+                joinYear: ctx.joinYear,
+                language: row.language,
+                sessionCode: ctx.sessionCode,
+              },
+              serialNum,
+            );
+
+            await tx.user.create({
+              data: {
+                role: 'Student',
+                sectionId,
+                combinationId,
+                language: row.language,
+                details: {
+                  create: {
+                    name: row.name,
+                    email: row.email,
+                    profilePic: '',
+                  },
+                },
+                auth: {
+                  create: { authId, password: hashedPassword },
                 },
               },
-              auth: {
-                create: { authId, password: hashedPassword },
-              },
-            },
-          });
+            });
 
-          created.push({ name: row.name, email: row.email, authId });
-        }
+            created.push({ name: row.name, email: row.email, authId });
+          }
 
-        return created;
-      });
+          return created;
+        },
+        { timeout: 30_000 },
+      );
     } catch (err) {
       this.logger.error(
         `[import-students] import aborted, no students were created: ${String(err)}`,
@@ -328,17 +376,14 @@ export class EnrollmentService {
     return this.mail.sendBulk(inputs);
   }
 
-  private async generateAuthId(
-    tx: Prisma.TransactionClient,
-    params: {
-      puYear: string;
-      stream: Stream;
-      comboIdCode: string;
-      joinYear: number;
-      language: SecondLanguage;
-      sessionCode: string;
-    },
-  ): Promise<string> {
+  private authIdBucketKey(params: {
+    puYear: string;
+    stream: Stream;
+    comboIdCode: string;
+    joinYear: number;
+    language: SecondLanguage;
+    sessionCode: string;
+  }): string {
     const streamCode = STREAM_CODE[params.stream];
     const comboCode = COMBO_CODE[params.comboIdCode];
     const joinYear2 = params.joinYear.toString().slice(-2);
@@ -350,15 +395,25 @@ export class EnrollmentService {
       );
     }
 
-    const bucketKey = `nnpu-${params.puYear}-${streamCode}-${comboCode}-${joinYear2}-${langCode}-${params.sessionCode}`;
+    return `nnpu-${params.puYear}-${streamCode}-${comboCode}-${joinYear2}-${langCode}-${params.sessionCode}`;
+  }
 
-    const seq = await tx.idSequence.upsert({
-      where: { id: bucketKey },
-      create: { id: bucketKey, lastValue: 1 },
-      update: { lastValue: { increment: 1 } },
-    });
-
-    const serial = String(seq.lastValue).padStart(3, '0');
+  private formatAuthId(
+    params: {
+      puYear: string;
+      stream: Stream;
+      comboIdCode: string;
+      joinYear: number;
+      language: SecondLanguage;
+      sessionCode: string;
+    },
+    serialNumber: number,
+  ): string {
+    const streamCode = STREAM_CODE[params.stream];
+    const comboCode = COMBO_CODE[params.comboIdCode];
+    const joinYear2 = params.joinYear.toString().slice(-2);
+    const langCode = LANG_CODE[params.language];
+    const serial = String(serialNumber).padStart(3, '0');
 
     return `nnpu${params.puYear}${streamCode}${comboCode}${joinYear2}${langCode}${params.sessionCode}${serial}`;
   }

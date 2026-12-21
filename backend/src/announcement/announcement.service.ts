@@ -68,17 +68,25 @@ export class AnnouncementService {
     }
 
     if (role === 'Teacher') {
-      // Through the join table, and deduped: a teacher on two subjects in one
-      // section would otherwise return that section twice.
-      const assignments = await this.prisma.sectionSubjectTeacher.findMany({
-        where: { teacherId: auth.userId },
-        select: { sectionSubject: { select: { sectionId: true } } },
-      });
+      // Through both subject assignments and class-teacher ownership, deduped.
+      const [assignments, classTeacherSections] = await Promise.all([
+        this.prisma.sectionSubjectTeacher.findMany({
+          where: { teacherId: auth.userId },
+          select: { sectionSubject: { select: { sectionId: true } } },
+        }),
+        this.prisma.section.findMany({
+          where: { classTeacherId: auth.userId },
+          select: { id: true },
+        }),
+      ]);
 
       return {
         schoolId,
         sectionIds: [
-          ...new Set(assignments.map((a) => a.sectionSubject.sectionId)),
+          ...new Set([
+            ...assignments.map((a) => a.sectionSubject.sectionId),
+            ...classTeacherSections.map((s) => s.id),
+          ]),
         ],
       };
     }
@@ -358,7 +366,13 @@ export class AnnouncementService {
       select: { user: { select: { schoolId: true } } },
     });
 
-    return { schoolId: auth?.user.schoolId ?? null, sectionId: null };
+    if (!auth?.user.schoolId) {
+      throw new BadRequestException(
+        'Your account has no school assigned; use Global audience or assign a school first',
+      );
+    }
+
+    return { schoolId: auth.user.schoolId, sectionId: null };
   }
 
   /**

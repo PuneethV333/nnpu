@@ -6,7 +6,8 @@ export class AnnouncementDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @ApiProperty({ example: 1 })
+  @Max(1000)
+  @ApiProperty({ example: 1, maximum: 1000 })
   readonly page!: number;
 
   @Type(() => Number)

@@ -11,5 +11,6 @@ import { NotificationModule } from '@/notification/notification.module';
   imports: [LoggerModule, PrismaModule, AuthModule, NotificationModule],
   controllers: [FeesController],
   providers: [FeesService, RazorpayService],
+  exports: [FeesService],
 })
 export class FeesModule {}

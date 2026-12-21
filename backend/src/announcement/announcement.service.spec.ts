@@ -22,14 +22,16 @@ describe('AnnouncementService writes', () => {
     auth: { findUnique: jest.Mock };
     announcement: {
       findUnique: jest.Mock;
+      findMany: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
       delete: jest.Mock;
     };
-    section: { findUnique: jest.Mock };
+    section: { findUnique: jest.Mock; findMany: jest.Mock };
+    sectionSubjectTeacher: { findMany: jest.Mock };
   };
-  let redis: { delPattern: jest.Mock };
+  let redis: { delPattern: jest.Mock; get: jest.Mock; set: jest.Mock };
 
   const authFor = (over: Record<string, unknown> = {}) => ({
     userId: 'admin-1',
@@ -74,6 +76,7 @@ describe('AnnouncementService writes', () => {
       auth: { findUnique: jest.fn().mockResolvedValue(authFor()) },
       announcement: {
         findUnique: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockImplementation(({ data }) =>
           Promise.resolve({
             id: 'ann-1',
@@ -95,9 +98,19 @@ describe('AnnouncementService writes', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         delete: jest.fn().mockResolvedValue({ id: 'ann-1' }),
       },
-      section: { findUnique: jest.fn() },
+      section: {
+        findUnique: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      sectionSubjectTeacher: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
     };
-    redis = { delPattern: jest.fn().mockResolvedValue(1) };
+    redis = {
+      delPattern: jest.fn().mockResolvedValue(1),
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn().mockResolvedValue('OK'),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -540,6 +553,52 @@ describe('AnnouncementService writes', () => {
       await service.unpinExpiredExams();
 
       expect(redis.delPattern).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('audience scoping', () => {
+    it('rejects a School-audience post when the admin has no schoolId', async () => {
+      prisma.auth.findUnique.mockResolvedValue(
+        authFor({ user: { role: 'Admin', schoolId: null, sectionId: null } }),
+      );
+
+      await expect(
+        service.create(
+          'admin-1',
+          dto({ audience: AnnouncementAudience.School }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.announcement.create).not.toHaveBeenCalled();
+    });
+
+    it('includes class-teacher sections even with no subject assignments', async () => {
+      prisma.auth.findUnique.mockResolvedValue(
+        authFor({
+          userId: 'teacher-1',
+          user: { role: 'Teacher', schoolId: 'school-1', sectionId: null },
+        }),
+      );
+      prisma.sectionSubjectTeacher.findMany.mockResolvedValue([]);
+      prisma.section.findMany.mockResolvedValue([{ id: 'section-ct' }]);
+
+      await service.findLatest('teacher-1');
+
+      expect(prisma.announcement.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { OR: [{ schoolId: null }, { schoolId: 'school-1' }] },
+              {
+                OR: [
+                  { sectionId: null },
+                  { sectionId: { in: ['section-ct'] } },
+                ],
+              },
+            ],
+          },
+        }),
+      );
     });
   });
 });

@@ -19,6 +19,7 @@ import {
   ATTENDANCE_CACHE_PREFIX,
   profileCacheKey,
 } from '@/common/utils/cache-keys';
+import { sectionStream } from '@/common/utils/section-session.util';
 
 /**
  * Ongoing user lifecycle: deactivation, reactivation, section transfer and
@@ -413,7 +414,23 @@ export class UsersService {
   async transferStudent(studentId: string, dto: TransferStudentDto) {
     this.logger.log('[users-transfer]');
 
-    const student = await this.loadUser(studentId);
+    const student = await this.prisma.user.findUnique({
+      where: { id: studentId },
+      select: {
+        id: true,
+        role: true,
+        isActive: true,
+        sectionId: true,
+        section: { select: { id: true, academicYearId: true } },
+        combination: { select: { idCode: true, stream: true } },
+        auth: { select: { authId: true } },
+        details: { select: { name: true, email: true } },
+      },
+    });
+
+    if (!student) {
+      throw new NotFoundException(`User ${studentId} not found`);
+    }
 
     if (student.role !== 'Student') {
       throw new BadRequestException(
@@ -433,18 +450,162 @@ export class UsersService {
 
     const section = await this.prisma.section.findUnique({
       where: { id: dto.sectionId },
-      select: { id: true },
+      select: {
+        id: true,
+        name: true,
+        session: true,
+        academicYearId: true,
+        academicYear: {
+          select: { id: true, label: true, endDate: true },
+        },
+      },
     });
 
     if (!section) {
       throw new NotFoundException(`Section ${dto.sectionId} not found`);
     }
 
+    const targetStream = section.session
+      ? sectionStream(section.session)
+      : null;
+    if (
+      student.combination &&
+      targetStream &&
+      targetStream !== student.combination.stream
+    ) {
+      throw new BadRequestException(
+        `Cannot transfer a ${student.combination.stream} student (${student.combination.idCode}) into ${targetStream} section ${section.name}`,
+      );
+    }
+
+    if (
+      student.section?.academicYearId &&
+      section.academicYearId !== student.section.academicYearId
+    ) {
+      throw new BadRequestException(
+        'Cannot transfer a student into a section from a different academic year',
+      );
+    }
+
+    if (!student.section?.academicYearId && section.academicYear?.endDate) {
+      const todayUtc = new Date();
+      todayUtc.setUTCHours(0, 0, 0, 0);
+      if (section.academicYear.endDate < todayUtc) {
+        throw new BadRequestException(
+          `Cannot transfer a student into past academic year ${section.academicYear.label}`,
+        );
+      }
+    }
+
     const fromSectionId = student.sectionId;
 
-    await this.prisma.user.update({
-      where: { id: studentId },
-      data: { sectionId: dto.sectionId },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: studentId },
+        data: { sectionId: dto.sectionId },
+      });
+
+      if (!section.academicYearId) {
+        return;
+      }
+
+      const targetFeeStructure = await tx.feeStructure.findUnique({
+        where: {
+          sectionId_academicYearId: {
+            sectionId: dto.sectionId,
+            academicYearId: section.academicYearId,
+          },
+        },
+      });
+
+      const targetTotal = targetFeeStructure
+        ? targetFeeStructure.tuitionFee +
+          targetFeeStructure.examFee +
+          targetFeeStructure.transportFee +
+          targetFeeStructure.hostelFee +
+          targetFeeStructure.otherFee
+        : 0;
+
+      const oldInvoice = fromSectionId
+        ? await tx.invoice.findFirst({
+            where: {
+              studentId,
+              feeStructure: {
+                sectionId: fromSectionId,
+                academicYearId: section.academicYearId,
+              },
+            },
+            include: {
+              payments: {
+                where: {
+                  status: { in: ['Pending', 'Success', 'RefundRequired'] },
+                },
+                select: { id: true },
+              },
+            },
+          })
+        : null;
+
+      if (oldInvoice) {
+        if (oldInvoice.paidAmount === 0 && oldInvoice.payments.length === 0) {
+          if (targetFeeStructure) {
+            const existingTarget = await tx.invoice.findUnique({
+              where: {
+                studentId_feeStructureId: {
+                  studentId,
+                  feeStructureId: targetFeeStructure.id,
+                },
+              },
+              select: { id: true },
+            });
+            if (!existingTarget) {
+              await tx.invoice.update({
+                where: { id: oldInvoice.id },
+                data: {
+                  feeStructureId: targetFeeStructure.id,
+                  totalAmount: targetTotal,
+                },
+              });
+            }
+          } else {
+            await tx.invoice.delete({ where: { id: oldInvoice.id } });
+          }
+        } else {
+          this.logger.warn(
+            `[users-transfer] student ${studentId} has paid or active invoice ${oldInvoice.id}; leaving it untouched`,
+          );
+        }
+        return;
+      }
+
+      if (targetFeeStructure) {
+        const existingTarget = await tx.invoice.findUnique({
+          where: {
+            studentId_feeStructureId: {
+              studentId,
+              feeStructureId: targetFeeStructure.id,
+            },
+          },
+          select: { id: true },
+        });
+        if (!existingTarget) {
+          const sampleTargetInvoice = await tx.invoice.findFirst({
+            where: { feeStructureId: targetFeeStructure.id },
+            select: { dueDate: true, description: true },
+          });
+          if (sampleTargetInvoice) {
+            await tx.invoice.create({
+              data: {
+                studentId,
+                feeStructureId: targetFeeStructure.id,
+                totalAmount: targetTotal,
+                dueDate: sampleTargetInvoice.dueDate,
+                description: sampleTargetInvoice.description,
+              },
+            });
+          }
+        }
+      }
     });
 
     // The cached profile carries the section name, and cached rosters are keyed

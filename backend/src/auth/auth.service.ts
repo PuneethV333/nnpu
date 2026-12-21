@@ -415,11 +415,15 @@ export class AuthService {
     const ttl = exp - nowInSeconds;
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.auth.update({
+      const updatedAuth = await tx.auth.update({
         where: { authId },
         data: { tokenVersion: { increment: 1 } },
+        select: { userId: true },
       });
       await tx.refreshToken.deleteMany({ where: { authId } });
+      await tx.deviceToken.deleteMany({
+        where: { userId: updatedAuth.userId },
+      });
     });
 
     if (ttl > 0) {

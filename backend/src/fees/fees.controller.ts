@@ -25,6 +25,8 @@ import { UpdateFeeStructureDto } from './dto/update-fee-structure.dto';
 import { GenerateInvoicesDto } from './dto/generate-invoices.dto';
 import { HandleRazorpayWebhookDto } from './dto/handle-razorpay-webhook.dto';
 import { RecordManualPaymentDto } from './dto/record-manual-payment.dto';
+import { VoidPendingPaymentDto } from './dto/void-pending-payment.dto';
+import { ResolveRefundDto } from './dto/resolve-refund.dto';
 import type { JwtPayload } from '@/auth/types/jwt-payload.type';
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { Request } from 'express';
@@ -135,6 +137,33 @@ export class FeesController {
     @Body() dto: RecordManualPaymentDto,
   ) {
     return this.feesService.recordManualPayment(params.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin')
+  @Post('invoices/:id/void-pending')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Void a stuck or outdated Pending payment on an invoice so a new order can be created',
+  })
+  voidPendingPayment(
+    @Param() params: IdParamDto,
+    @Body() dto: VoidPendingPaymentDto,
+  ) {
+    return this.feesService.voidPendingPayment(params.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin')
+  @Post('payments/:id/resolve-refund')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Mark a RefundRequired payment as resolved after issuing the refund',
+  })
+  resolveRefund(@Param() params: IdParamDto, @Body() dto: ResolveRefundDto) {
+    return this.feesService.resolveRefund(params.id, dto);
   }
 
   @UseGuards(JwtAuthGuard)

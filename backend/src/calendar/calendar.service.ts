@@ -1,15 +1,12 @@
 import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { GenerateCalendarDto } from './dto/generate-calendar.dto';
 import { DayType } from '@/generated/prisma';
 import { range } from './types/range.type';
 import { RedisService } from '@/redis/redis.service';
-import { BadRequestException } from '@nestjs/common';
-import {
-  CALENDAR_CACHE_PREFIX,
-  calendarCacheKey,
-} from '@/common/utils/cache-keys';
+import { calendarCacheKey } from '@/common/utils/cache-keys';
+import { CalendarAdminService } from '@/calendar-admin/calendar-admin.service';
 
 /** See getRange: bounds the calendar range cache keyspace. */
 const MAX_RANGE_DAYS = 732;
@@ -20,6 +17,7 @@ export class CalendarService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly logger: LoggerService,
+    private readonly calendarAdminService: CalendarAdminService,
   ) {}
 
   async generateYear(dto: GenerateCalendarDto) {
@@ -45,7 +43,7 @@ export class CalendarService {
       existing.map((row) => [row.date.toISOString().split('T')[0], row]),
     );
 
-    const days: { date: Date; type: DayType; label: string | null }[] = [];
+    const days: { date: string; type: DayType; label?: string }[] = [];
 
     for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
       const key = d.toISOString().split('T')[0];
@@ -56,26 +54,17 @@ export class CalendarService {
 
       const override = overrideMap.get(key);
       const prior = existingMap.get(key);
+      const label = override?.label ?? prior?.label ?? undefined;
 
       days.push({
-        date: new Date(d),
+        date: key,
         type:
           override?.type ?? prior?.type ?? (isWeekend ? 'Weekend' : 'Working'),
-        label: override?.label ?? prior?.label ?? null,
+        ...(label !== undefined ? { label } : {}),
       });
     }
 
-    await this.prisma.$transaction(
-      days.map((day) =>
-        this.prisma.academicCalendarDay.upsert({
-          where: { date: day.date },
-          update: { type: day.type, label: day.label },
-          create: day,
-        }),
-      ),
-    );
-
-    await this.invalidateRangeCache();
+    await this.calendarAdminService.updateYear(dto.year, { days });
 
     return {
       message: `Calendar generated for ${dto.year}`,
@@ -144,35 +133,6 @@ export class CalendarService {
 
   async overrideDay(date: string, type: DayType, label?: string) {
     this.logger.log('[override-day]');
-    const result = await this.prisma.academicCalendarDay.upsert({
-      where: { date: new Date(date) },
-      update: { type, label: label ?? null },
-      create: { date: new Date(date), type, label: label ?? null },
-    });
-
-    // Without this, getRange kept serving the pre-override day for up to an
-    // hour, so an admin's correction appeared not to save.
-    await this.invalidateRangeCache();
-
-    return result;
-  }
-
-  /**
-   * Drops every cached calendar range entry.
-   *
-   * getRange caches on the exact `from`/`to` pair the client asked for, so the
-   * set of affected keys cannot be derived from a single write — they have to be
-   * swept. Reads are rare compared to admin edits, so this is cheaper than
-   * trying to track which ranges cover a changed date.
-   */
-  private async invalidateRangeCache(): Promise<void> {
-    try {
-      await this.redis.delPattern(CALENDAR_CACHE_PREFIX);
-    } catch (err) {
-      // Stale cache is preferable to a failed write.
-      this.logger.warn(
-        `[calendar] could not invalidate range cache: ${(err as Error).message}`,
-      );
-    }
+    return this.calendarAdminService.updateDay(date, { type, label });
   }
 }

@@ -27,6 +27,15 @@ export const sectionSessionKey = (
   displaySession: string,
 ): string => `${SECTION_STREAM_PREFIX[stream]}-${displaySession}`;
 
+/** "SCI-A" -> "Science", "COM-B" -> "Commerce", or null if unprefixed. */
+export const sectionStream = (sessionKey: string): Stream | null => {
+  const prefix = sessionKey.split('-')[0]?.toUpperCase();
+  const match = (
+    Object.entries(SECTION_STREAM_PREFIX) as [Stream, string][]
+  ).find(([, value]) => value === prefix);
+  return match ? match[0] : null;
+};
+
 /**
  * "SCI-A" -> "A". Used for display and for the `session` recorded on a User,
  * which mirrors `EnrollmentService.promoteOne`: the user-facing field holds the

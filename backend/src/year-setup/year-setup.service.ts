@@ -69,8 +69,9 @@ const streamFromSession = (session: string): Stream | null => {
 const isLeapYear = (year: number): boolean =>
   (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 
-const buildYearDays = (
-  year: number,
+const buildDateRangeDays = (
+  startDate: Date,
+  endDate: Date,
   holidayByKey: Map<string, string>,
 ): { date: Date; key: string; type: DayType; label: string | null }[] => {
   const days: {
@@ -79,9 +80,9 @@ const buildYearDays = (
     type: DayType;
     label: string | null;
   }[] = [];
-  const cursor = new Date(Date.UTC(year, 0, 1));
+  const cursor = new Date(startDate);
 
-  while (cursor.getUTCFullYear() === year) {
+  while (cursor <= endDate) {
     const date = new Date(cursor);
     const key = toDayKey(date);
     const holidayLabel = holidayByKey.get(key);
@@ -268,7 +269,6 @@ export class YearSetupService {
     const yearEndUtc = new Date(Date.UTC(dto.year, 11, 31));
     const derivedLabel = `${dto.year}-${String(dto.year + 1).slice(-2)}`;
 
-    const allYearDays = buildYearDays(dto.year, holidayByKey);
     const daysInYear = isLeapYear(dto.year) ? 366 : 365;
 
     const txResult = await this.prisma.$transaction(
@@ -481,9 +481,17 @@ export class YearSetupService {
           }
         }
 
+        const calendarEndUtc =
+          academicYear.endDate > yearEndUtc ? academicYear.endDate : yearEndUtc;
+        const allCalendarDays = buildDateRangeDays(
+          yearStartUtc,
+          calendarEndUtc,
+          holidayByKey,
+        );
+
         const existingCalendarRows = await tx.academicCalendarDay.findMany({
           where: {
-            date: { gte: yearStartUtc, lte: yearEndUtc },
+            date: { gte: yearStartUtc, lte: calendarEndUtc },
           },
           select: { date: true },
         });
@@ -491,7 +499,7 @@ export class YearSetupService {
           existingCalendarRows.map((row) => toDayKey(row.date)),
         );
 
-        const missingDays = allYearDays.filter(
+        const missingDays = allCalendarDays.filter(
           (day) => !existingDateKeys.has(day.key),
         );
 

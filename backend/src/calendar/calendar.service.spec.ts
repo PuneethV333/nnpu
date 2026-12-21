@@ -1,21 +1,16 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CalendarService } from './calendar.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { RedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
+import { CalendarAdminService } from '@/calendar-admin/calendar-admin.service';
 import type { GenerateCalendarDto } from './dto/generate-calendar.dto';
 
 type CalendarRow = {
   date: Date;
   type: string;
   label: string | null;
-};
-
-type UpsertArg = {
-  where: { date: Date };
-  create?: CalendarRow;
-  update?: { type: string; label: string | null };
 };
 
 type FindManyArg = {
@@ -28,14 +23,15 @@ describe('CalendarService', () => {
   let prisma: {
     academicCalendarDay: {
       findMany: jest.Mock<Promise<CalendarRow[]>, [FindManyArg]>;
-      upsert: jest.Mock<Promise<unknown>, [UpsertArg]>;
     };
-    $transaction: jest.Mock<Promise<unknown>, [unknown[]]>;
   };
   let redis: {
-    delPattern: jest.Mock<Promise<number>, [string]>;
     get: jest.Mock<Promise<null>, [string]>;
     set: jest.Mock<Promise<unknown>, [string, unknown]>;
+  };
+  let calendarAdminService: {
+    updateYear: jest.Mock;
+    updateDay: jest.Mock;
   };
 
   const dto = (
@@ -45,16 +41,17 @@ describe('CalendarService', () => {
     overrides,
   });
 
-  /** Type of the day the service decided on, keyed by ISO date. */
+  /** Type of the day the service passed to CalendarAdminService.updateYear. */
   const decidedTypes = (): Map<string, string> => {
     const map = new Map<string, string>();
-    for (const call of prisma.academicCalendarDay.upsert.mock.calls) {
-      const arg = call[0] as {
-        where: { date: Date };
-        create?: UpsertArg['create'];
-      };
-      const iso = arg.where.date.toISOString().split('T')[0];
-      map.set(iso, arg.create?.type ?? '?');
+    const lastCall = calendarAdminService.updateYear.mock.calls.at(-1) as
+      | [
+          number,
+          { days: Array<{ date: string; type: string; label?: string }> },
+        ]
+      | undefined;
+    for (const day of lastCall?.[1].days ?? []) {
+      map.set(day.date, day.type);
     }
     return map;
   };
@@ -68,18 +65,9 @@ describe('CalendarService', () => {
         findMany: jest
           .fn<Promise<CalendarRow[]>, [FindManyArg]>()
           .mockImplementation(() => Promise.resolve([])),
-        upsert: jest
-          .fn<Promise<unknown>, [UpsertArg]>()
-          .mockImplementation(() => Promise.resolve({})),
       },
-      $transaction: jest
-        .fn<Promise<unknown>, [unknown[]]>()
-        .mockImplementation(() => Promise.resolve([])),
     };
     redis = {
-      delPattern: jest
-        .fn<Promise<number>, [string]>()
-        .mockImplementation(() => Promise.resolve(1)),
       get: jest
         .fn<Promise<null>, [string]>()
         .mockImplementation(() => Promise.resolve(null)),
@@ -87,12 +75,29 @@ describe('CalendarService', () => {
         .fn<Promise<unknown>, [string, unknown]>()
         .mockImplementation(() => Promise.resolve('OK')),
     };
+    calendarAdminService = {
+      updateYear: jest.fn().mockResolvedValue({
+        year: 2026,
+        received: 365,
+        created: 365,
+        updated: 0,
+        unchanged: 0,
+        daysInYear: 365,
+        daysWithoutRow: 0,
+      }),
+      updateDay: jest.fn().mockResolvedValue({
+        date: '2026-01-07',
+        type: 'Holiday',
+        label: 'Founder Day',
+      }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CalendarService,
         { provide: PrismaService, useValue: prisma },
         { provide: RedisService, useValue: redis },
+        { provide: CalendarAdminService, useValue: calendarAdminService },
         {
           provide: LoggerService,
           useValue: {
@@ -144,13 +149,7 @@ describe('CalendarService', () => {
 
       await service.generateYear(dto());
 
-      const arg = prisma.academicCalendarDay.upsert.mock.calls.find(
-        (c) =>
-          (c[0] as { where: { date: Date } }).where.date.toISOString() ===
-          '2026-01-07T00:00:00.000Z',
-      )?.[0] as UpsertArg;
-
-      expect(arg.create?.type).toBe('Holiday');
+      expect(decidedTypes().get('2026-01-07')).toBe('Holiday');
     });
 
     it('lets a request override win over an existing row', async () => {
@@ -166,36 +165,47 @@ describe('CalendarService', () => {
         dto([{ date: '2026-01-07', type: 'Exam', label: 'Unit 2' }]),
       );
 
-      const arg = prisma.academicCalendarDay.upsert.mock.calls.find(
-        (c) =>
-          (c[0] as { where: { date: Date } }).where.date.toISOString() ===
-          '2026-01-07T00:00:00.000Z',
-      )?.[0] as UpsertArg;
-
-      expect(arg.create?.type).toBe('Exam');
+      expect(decidedTypes().get('2026-01-07')).toBe('Exam');
     });
   });
 
-  describe('cache invalidation', () => {
-    it('clears cached ranges after generateYear', async () => {
-      await service.generateYear(dto());
+  describe('delegation to CalendarAdminService', () => {
+    it('routes generateYear through CalendarAdminService.updateYear', async () => {
+      await expect(service.generateYear(dto())).resolves.toEqual({
+        message: 'Calendar generated for 2026',
+        totalDays: 365,
+      });
 
-      expect(redis.delPattern).toHaveBeenCalledWith('calendar:range:v2:*');
+      expect(calendarAdminService.updateYear).toHaveBeenCalledWith(2026, {
+        days: expect.arrayContaining([
+          expect.objectContaining({ date: '2026-01-01' }),
+        ]) as unknown,
+      });
     });
 
-    it('clears cached ranges after overrideDay', async () => {
-      await service.overrideDay('2026-01-07', 'Holiday', 'Founder Day');
+    it('routes overrideDay through CalendarAdminService.updateDay', async () => {
+      await expect(
+        service.overrideDay('2026-01-07', 'Holiday', 'Founder Day'),
+      ).resolves.toEqual({
+        date: '2026-01-07',
+        type: 'Holiday',
+        label: 'Founder Day',
+      });
 
-      // Without this the previous day stayed visible for up to an hour.
-      expect(redis.delPattern).toHaveBeenCalledWith('calendar:range:v2:*');
+      expect(calendarAdminService.updateDay).toHaveBeenCalledWith(
+        '2026-01-07',
+        { type: 'Holiday', label: 'Founder Day' },
+      );
     });
 
-    it('does not fail the write when cache invalidation fails', async () => {
-      redis.delPattern.mockRejectedValue(new Error('redis down'));
+    it('propagates attendance-guard ConflictException from overrideDay', async () => {
+      calendarAdminService.updateDay.mockRejectedValue(
+        new ConflictException('attendance already marked'),
+      );
 
       await expect(
         service.overrideDay('2026-01-07', 'Holiday'),
-      ).resolves.toBeDefined();
+      ).rejects.toBeInstanceOf(ConflictException);
     });
   });
 

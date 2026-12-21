@@ -17,5 +17,6 @@ import { CalendarAdminService } from './calendar-admin.service';
   ],
   controllers: [CalendarAdminController],
   providers: [CalendarAdminService],
+  exports: [CalendarAdminService],
 })
 export class CalendarAdminModule {}

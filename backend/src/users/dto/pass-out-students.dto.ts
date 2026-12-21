@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import { IsBoundedId } from '@/common/decorators/is-bounded-id.decorator';
 
@@ -26,10 +27,11 @@ export class PassOutStudentsDto {
    * out one section per request would mean N near-identical calls that each
    * carry the same risk of being half-finished.
    */
-  @ApiProperty({ type: [String] })
+  @ApiProperty({ type: [PassOutSectionDto] })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
   @Type(() => PassOutSectionDto)
   sections!: PassOutSectionDto[];
 

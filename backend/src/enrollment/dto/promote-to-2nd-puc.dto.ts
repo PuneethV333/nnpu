@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsOptional,
+  ValidateNested,
 } from 'class-validator';
 import { IsBoundedId } from '@/common/decorators/is-bounded-id.decorator';
 
@@ -24,10 +25,11 @@ export class PromoteTo2ndPucDto {
    * able to hold Commerce B back for a week without the endpoint offering a
    * way to undo a half-done batch.
    */
-  @ApiProperty({ type: [String] })
+  @ApiProperty({ type: [PromoteSectionDto] })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
   @Type(() => PromoteSectionDto)
   sections!: PromoteSectionDto[];
 

@@ -3,6 +3,7 @@ import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AttendanceService } from '@/attendance/attendance.service';
 import { AttendanceReminderService } from '@/attendance/attendance-reminder.service';
+import { FeesService } from '@/fees/fees.service';
 import { AnnouncementService } from '@/announcement/announcement.service';
 import { SchedulerAuthGuard } from './scheduler-auth.guard';
 
@@ -16,6 +17,7 @@ export class InternalController {
   constructor(
     private readonly attendanceService: AttendanceService,
     private readonly attendanceReminderService: AttendanceReminderService,
+    private readonly feesService: FeesService,
     private readonly announcementService: AnnouncementService,
   ) {}
 
@@ -33,6 +35,14 @@ export class InternalController {
   async remindAttendance() {
     await this.attendanceReminderService.remindPendingAttendance();
     return { ok: true };
+  }
+
+  @Post('fees/expire-pending')
+  @SkipThrottle()
+  @ApiExcludeEndpoint()
+  async expirePendingPayments() {
+    const result = await this.feesService.expireStalePendingPayments();
+    return { ok: true, ...result };
   }
 
   @Post('announcements/unpin-expired')

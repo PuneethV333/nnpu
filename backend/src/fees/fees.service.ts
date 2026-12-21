@@ -18,10 +18,15 @@ import { NotificationService } from '@/notification/notification.service';
 import { ConfigService } from '@nestjs/config';
 import { HandleRazorpayWebhookDto } from './dto/handle-razorpay-webhook.dto';
 import { RecordManualPaymentDto } from './dto/record-manual-payment.dto';
+import { VoidPendingPaymentDto } from './dto/void-pending-payment.dto';
+import { ResolveRefundDto } from './dto/resolve-refund.dto';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { StudentInvoice, StudentInvoices } from './type/studentInvoice.type';
 import { RazorpayWebhookEvent } from './type/razorpay-webhook.type';
 import { assertSectionAccess } from '@/common/utils/section-students.util';
+
+const UNLINKED_PENDING_TTL_MS = 2 * 60 * 1000;
+const LINKED_PENDING_TTL_MS = 30 * 60 * 1000;
 
 @Injectable()
 export class FeesService {
@@ -207,11 +212,16 @@ export class FeesService {
       throw err;
     }
 
+    const formattedAmount = (totalAmount / 100).toLocaleString('en-IN', {
+      minimumFractionDigits: totalAmount % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    });
+
     void this.notifications.notifyUsers(
       toInvoice.map((s) => s.id),
       NotificationType.FeeDue,
       'Fee Invoice Generated',
-      `A new fee invoice of ₹${totalAmount} is due on ${dto.dueDate}.`,
+      `A new fee invoice of ₹${formattedAmount} is due on ${dto.dueDate}.`,
     );
 
     return {
@@ -362,40 +372,55 @@ export class FeesService {
         });
 
         if (openPayment) {
-          if (openPayment.amount !== pendingAmount) {
-            throw new ConflictException(
-              'An open payment order has a different balance. Contact an administrator before retrying.',
+          if (this.isPendingPaymentStale(openPayment, new Date())) {
+            await tx.payment.updateMany({
+              where: { id: openPayment.id, status: 'Pending' },
+              data: {
+                status: 'Failed',
+                reference: openPayment.reference ?? 'Expired',
+              },
+            });
+            this.logger.warn(
+              `[payment-order] expired stale pending payment ${openPayment.id} for invoice ${invoiceId}`,
             );
-          }
+          } else {
+            if (openPayment.amount !== pendingAmount) {
+              throw new ConflictException(
+                'An open payment order has a different balance. Contact an administrator before retrying.',
+              );
+            }
 
-          if (
-            openPayment.method !== 'RAZORPAY' ||
-            !openPayment.razorpayOrderId
-          ) {
-            throw new ConflictException(
-              'A payment order is being prepared. Retry shortly, or contact an administrator if it remains unavailable.',
+            if (
+              openPayment.method !== 'RAZORPAY' ||
+              !openPayment.razorpayOrderId
+            ) {
+              throw new ConflictException(
+                'A payment order is being prepared. Retry shortly, or contact an administrator if it remains unavailable.',
+              );
+            }
+
+            this.logger.log(
+              `[payment-order] reusing open order ${openPayment.razorpayOrderId} for invoice ${invoiceId}`,
             );
+            return {
+              kind: 'reuse',
+              orderId: openPayment.razorpayOrderId,
+              amount: openPayment.amount,
+            } as const;
           }
-
-          this.logger.log(
-            `[payment-order] reusing open order ${openPayment.razorpayOrderId} for invoice ${invoiceId}`,
-          );
-          return {
-            kind: 'reuse',
-            orderId: openPayment.razorpayOrderId,
-            amount: openPayment.amount,
-          } as const;
         }
 
         // Older deployments marked payment attempts Failed and then issued a
-        // second order. Those Razorpay orders are still retryable, so revive the
-        // latest matching order instead of creating another payable order.
+        // second order. Those Razorpay orders are still retryable when the
+        // amount still matches and they were not explicitly expired/voided.
         const retryablePayment = await tx.payment.findFirst({
           where: {
             invoiceId,
             method: 'RAZORPAY',
             status: 'Failed',
             razorpayOrderId: { not: null },
+            amount: pendingAmount,
+            reference: null,
           },
           orderBy: { createdAt: 'desc' },
         });
@@ -604,6 +629,150 @@ export class FeesService {
         balanceAmount: balance - amount,
       };
     });
+  }
+
+  private isPendingPaymentStale(
+    payment: { razorpayOrderId: string | null; createdAt?: Date | null },
+    now: Date,
+  ): boolean {
+    if (!(payment.createdAt instanceof Date)) {
+      return false;
+    }
+    const ttlMs = payment.razorpayOrderId
+      ? LINKED_PENDING_TTL_MS
+      : UNLINKED_PENDING_TTL_MS;
+    return now.getTime() - payment.createdAt.getTime() >= ttlMs;
+  }
+
+  /**
+   * Expires stale Pending payments so stuck Razorpay reservations (timeout/5xx
+   * leaving `razorpayOrderId: null`) or abandoned open orders cannot deadlock
+   * an invoice indefinitely.
+   */
+  async expireStalePendingPayments(now: Date = new Date()) {
+    const unlinkedCutoff = new Date(now.getTime() - UNLINKED_PENDING_TTL_MS);
+    const linkedCutoff = new Date(now.getTime() - LINKED_PENDING_TTL_MS);
+
+    const result = await this.prisma.payment.updateMany({
+      where: {
+        status: 'Pending',
+        OR: [
+          { razorpayOrderId: null, createdAt: { lt: unlinkedCutoff } },
+          { razorpayOrderId: { not: null }, createdAt: { lt: linkedCutoff } },
+        ],
+      },
+      data: {
+        status: 'Failed',
+        reference: 'Expired',
+      },
+    });
+
+    if (result.count > 0) {
+      this.logger.log(
+        `[fees] expired ${result.count} stale pending payment(s)`,
+      );
+    }
+
+    return { expired: result.count };
+  }
+
+  /**
+   * Admin escape hatch to clear a Pending payment on an invoice immediately
+   * (for example, when an open Razorpay order's amount no longer matches after
+   * a partial counter payment, or when order creation timed out).
+   */
+  async voidPendingPayment(invoiceId: string, dto: VoidPendingPaymentDto = {}) {
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      select: { id: true },
+    });
+    if (!invoice) {
+      throw new NotFoundException('Invoice not found');
+    }
+
+    const pending = await this.prisma.payment.findFirst({
+      where: { invoiceId, status: 'Pending' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, amount: true, razorpayOrderId: true },
+    });
+    if (!pending) {
+      throw new NotFoundException('No pending payment found for this invoice');
+    }
+
+    const reference = dto.reason?.trim() || 'Voided by admin';
+    const updated = await this.prisma.payment.updateMany({
+      where: { id: pending.id, status: 'Pending' },
+      data: { status: 'Failed', reference },
+    });
+    if (updated.count === 0) {
+      throw new ConflictException(
+        'Pending payment was already settled or cleared',
+      );
+    }
+
+    this.logger.log(
+      `[fees] voided pending payment ${pending.id} for invoice ${invoiceId}`,
+    );
+
+    return {
+      voided: true,
+      paymentId: pending.id,
+      invoiceId,
+      previousAmount: pending.amount,
+      razorpayOrderId: pending.razorpayOrderId,
+      reference,
+    };
+  }
+
+  /**
+   * Marks a `RefundRequired` payment as resolved after the school has issued
+   * the refund (via Razorpay dashboard or offline), clearing `refundAmount` so
+   * subsequent verification checks no longer report an open refund.
+   */
+  async resolveRefund(paymentId: string, dto: ResolveRefundDto = {}) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      select: {
+        id: true,
+        invoiceId: true,
+        status: true,
+        refundAmount: true,
+        reference: true,
+      },
+    });
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+    if (payment.status !== 'RefundRequired') {
+      throw new ConflictException(
+        'Only payments with status RefundRequired can be resolved',
+      );
+    }
+
+    const resolvedReference = dto.reference?.trim() || payment.reference;
+    const updated = await this.prisma.payment.updateMany({
+      where: { id: paymentId, status: 'RefundRequired' },
+      data: {
+        status: 'Success',
+        refundAmount: 0,
+        reference: resolvedReference,
+      },
+    });
+    if (updated.count === 0) {
+      throw new ConflictException('Payment refund was already resolved');
+    }
+
+    this.logger.log(
+      `[fees] resolved refund of ${payment.refundAmount} paise for payment ${paymentId} (invoice ${payment.invoiceId})`,
+    );
+
+    return {
+      paymentId: payment.id,
+      invoiceId: payment.invoiceId,
+      resolvedRefundAmount: payment.refundAmount,
+      status: 'Success' as const,
+      reference: resolvedReference,
+    };
   }
 
   async verifyPayment(payload: HandleRazorpayWebhookDto) {

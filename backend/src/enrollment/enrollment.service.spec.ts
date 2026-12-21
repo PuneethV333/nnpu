@@ -134,8 +134,10 @@ describe('EnrollmentService.importStudentsFromCsv', () => {
       },
     ]);
     expect(result.skipped).toEqual([]);
-    expect(result.emailed).toBe(1);
+    expect(result.emailed).toBe(0);
     expect(result.emailFailed).toBe(0);
+    expect(result.emailsQueued).toBe(1);
+    expect(mail.sendBulk).toHaveBeenCalledTimes(1);
   });
 
   it('builds the authId from the section, not from the CSV row', async () => {
@@ -281,16 +283,18 @@ describe('EnrollmentService.importStudentsFromCsv', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('does not roll back accounts when only the email fails', async () => {
-    // The account exists; a mail failure must not pretend otherwise or the
-    // operator has no way to recover the credentials.
-    mail.sendBulk.mockResolvedValue({ sent: 0, failed: 1 });
+  it('does not roll back accounts when background email fails', async () => {
+    // The account exists; a mail failure must not undo it or fail the request.
+    mail.sendBulk.mockRejectedValue(new Error('SMTP down'));
 
     const result = await service.importStudentsFromCsv(dto(), CSV);
+    await new Promise<void>((resolve) => process.nextTick(resolve));
 
     expect(result.created).toHaveLength(1);
-    expect(result.emailed).toBe(0);
-    expect(result.emailFailed).toBe(1);
+    expect(result.emailsQueued).toBe(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('background credential mail failed'),
+    );
   });
 
   it('wraps a failed write in a BadRequest so the caller can retry', async () => {
@@ -353,8 +357,13 @@ describe('EnrollmentService.importStudentsFromCsv', () => {
     const result = await service.importStudentsFromCsv(dto(), csv);
 
     expect(result.created).toHaveLength(3);
-    // Every row gets the same serial only if the sequence mock is consulted per
-    // row; what matters here is that all three were written.
-    expect(createdAuthIds).toHaveLength(3);
+    expect(createdAuthIds).toEqual([
+      'nnpu1SB26KA005',
+      'nnpu1SB26KA006',
+      'nnpu1SB26KA007',
+    ]);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      timeout: 30_000,
+    });
   });
 });

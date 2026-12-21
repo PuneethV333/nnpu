@@ -22,6 +22,7 @@ describe('SectionsService assignments', () => {
     user: { findMany: jest.Mock };
     sectionSubject: { findMany: jest.Mock; upsert: jest.Mock };
     sectionSubjectTeacher: { deleteMany: jest.Mock; createMany: jest.Mock };
+    timetableSlot: { updateMany: jest.Mock };
     $transaction: jest.Mock;
   };
   let redis: { delPattern: jest.Mock; del: jest.Mock };
@@ -33,6 +34,9 @@ describe('SectionsService assignments', () => {
       user: { findMany: jest.fn() },
       sectionSubject: { findMany: jest.fn(), upsert: jest.fn() },
       sectionSubjectTeacher: { deleteMany: jest.fn(), createMany: jest.fn() },
+      timetableSlot: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       $transaction: jest.fn(),
     };
     // `assignSubjects` now uses the interactive form because it needs the
@@ -307,6 +311,14 @@ describe('SectionsService assignments', () => {
       // teacher-old no longer holds sub-1 and must not keep seeing the section.
       expect(redis.delPattern).toHaveBeenCalledWith('sections:teacher:*');
       expect(redis.del).toHaveBeenCalledWith('sections:all');
+      expect(prisma.timetableSlot.updateMany).toHaveBeenCalledWith({
+        where: {
+          sectionId: 'section-1',
+          subjectId: 'sub-1',
+          teacherId: { notIn: ['teacher-1'] },
+        },
+        data: { teacherId: null },
+      });
     });
 
     it('keeps the subject and clears its teachers when teacherIds is empty', async () => {
@@ -324,6 +336,14 @@ describe('SectionsService assignments', () => {
         where: { sectionSubjectId: 'ss-1' },
       });
       expect(prisma.sectionSubjectTeacher.createMany).not.toHaveBeenCalled();
+      expect(prisma.timetableSlot.updateMany).toHaveBeenCalledWith({
+        where: {
+          sectionId: 'section-1',
+          subjectId: 'sub-1',
+          teacherId: { not: null },
+        },
+        data: { teacherId: null },
+      });
     });
 
     it('does not fail the write when cache invalidation throws', async () => {

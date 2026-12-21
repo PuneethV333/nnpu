@@ -301,6 +301,16 @@ export class SectionsService {
             })),
           });
         }
+
+        await tx.timetableSlot.updateMany({
+          where: {
+            sectionId,
+            subjectId: a.subjectId,
+            teacherId:
+              teacherIds.length > 0 ? { notIn: teacherIds } : { not: null },
+          },
+          data: { teacherId: null },
+        });
       }
     });
 
