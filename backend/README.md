@@ -219,6 +219,8 @@ Scheduler calls the versioned internal routes with a Google OIDC bearer token
 - `POST /v1/internal/attendance/remind` — creates `AttendancePending`
   notifications and sends FCM pushes for sections not yet marked, idempotently
   (09:30 Asia/Kolkata, Mon–Sat).
+- `POST /v1/internal/announcements/unpin-expired` — unpins `Exam`
+  announcements whose `examEndsAt` has passed (hourly).
 
 Because the app uses URI versioning with default version `1`, the real deployed
 paths are `/v1/internal/...` (the controller path is `internal`). Both routes

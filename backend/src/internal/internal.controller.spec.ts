@@ -1,4 +1,5 @@
 import { InternalController } from './internal.controller';
+import type { AnnouncementService } from '@/announcement/announcement.service';
 import type { AttendanceService } from '@/attendance/attendance.service';
 import type { AttendanceReminderService } from '@/attendance/attendance-reminder.service';
 
@@ -6,13 +7,16 @@ describe('InternalController', () => {
   let controller: InternalController;
   let attendanceService: { seedDailyAttendance: jest.Mock };
   let attendanceReminderService: { remindPendingAttendance: jest.Mock };
+  let announcementService: { unpinExpiredExams: jest.Mock };
 
   beforeEach(() => {
     attendanceService = { seedDailyAttendance: jest.fn() };
     attendanceReminderService = { remindPendingAttendance: jest.fn() };
+    announcementService = { unpinExpiredExams: jest.fn() };
     controller = new InternalController(
       attendanceService as unknown as AttendanceService,
       attendanceReminderService as unknown as AttendanceReminderService,
+      announcementService as unknown as AnnouncementService,
     );
   });
 
@@ -56,5 +60,15 @@ describe('InternalController', () => {
     attendanceReminderService.remindPendingAttendance.mockRejectedValue(error);
 
     await expect(controller.remindAttendance()).rejects.toBe(error);
+  });
+
+  it('POST /internal/announcements/unpin-expired unpins finished exams', async () => {
+    announcementService.unpinExpiredExams.mockResolvedValue({ unpinned: 3 });
+
+    await expect(controller.unpinExpiredExams()).resolves.toEqual({
+      ok: true,
+      unpinned: 3,
+    });
+    expect(announcementService.unpinExpiredExams).toHaveBeenCalledTimes(1);
   });
 });

@@ -268,6 +268,11 @@ upsert_scheduler_job \
   "30 9 * * 1-6" \
   "/v1/internal/attendance/remind"
 
+upsert_scheduler_job \
+  "${SERVICE}-announcements-unpin-expired" \
+  "15 * * * *" \
+  "/v1/internal/announcements/unpin-expired"
+
 # --- Migrations -------------------------------------------------------------
 # Not run here. Apply migrations separately from CI or a workstation with the
 # Neon DIRECT URL:

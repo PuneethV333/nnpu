@@ -17,5 +17,6 @@ import { NotificationModule } from '@/notification/notification.module';
   ],
   controllers: [AnnouncementController],
   providers: [AnnouncementService],
+  exports: [AnnouncementService],
 })
 export class AnnouncementModule {}

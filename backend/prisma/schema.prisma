@@ -44,6 +44,7 @@ enum AnnouncementTypes {
   TimetableUpdate
   ResultUpdate
   Normal
+  Exam
 }
 
 model User {
@@ -575,6 +576,9 @@ model Announcement {
   body     String
   isPinned Boolean           @default(false)
   type     AnnouncementTypes @default(Normal)
+  /// Set only for `type: Exam`. When the exam period ends; the post is pinned
+  /// until this instant and then unpinned by the scheduled sweep.
+  examEndsAt DateTime?
 
   author   User   @relation("AnnouncementsAuthored", fields: [authorId], references: [id])
   authorId String

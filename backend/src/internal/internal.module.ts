@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
+import { AnnouncementModule } from '@/announcement/announcement.module';
 import { AttendanceModule } from '@/attendance/attendance.module';
 import { InternalController } from './internal.controller';
 import { SchedulerAuthGuard } from './scheduler-auth.guard';
 
 @Module({
-  imports: [AttendanceModule],
+  imports: [AttendanceModule, AnnouncementModule],
   controllers: [InternalController],
   providers: [SchedulerAuthGuard],
 })

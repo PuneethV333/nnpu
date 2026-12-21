@@ -17,7 +17,7 @@ import type { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { latest } from './type/announcement.type';
 import { RedisService } from '@/redis/redis.service';
 import { NotificationService } from '@/notification/notification.service';
-import { NotificationType } from '@/generated/prisma';
+import { AnnouncementTypes, NotificationType } from '@/generated/prisma';
 
 type Audience = {
   schoolId: string | null;
@@ -136,6 +136,7 @@ export class AnnouncementService {
       title: string;
       body: string;
       type: latest['type'];
+      examEndsAt: Date | null;
       author: { details?: { name: string; profilePic: string } | null };
     }[],
   ): latest[] {
@@ -146,6 +147,9 @@ export class AnnouncementService {
       body: announcement.body,
       type: announcement.type,
       id: announcement.id,
+      examEndsAt: announcement.examEndsAt
+        ? announcement.examEndsAt.toISOString()
+        : null,
     }));
   }
 
@@ -250,7 +254,12 @@ export class AnnouncementService {
   private async assertCanManage(
     announcementId: string,
     authId: string,
-  ): Promise<{ authorId: string; schoolId: string | null }> {
+  ): Promise<{
+    authorId: string;
+    schoolId: string | null;
+    type: AnnouncementTypes;
+    examEndsAt: Date | null;
+  }> {
     const [auth, announcement] = await Promise.all([
       this.prisma.auth.findUnique({
         where: { authId },
@@ -261,7 +270,12 @@ export class AnnouncementService {
       }),
       this.prisma.announcement.findUnique({
         where: { id: announcementId },
-        select: { authorId: true, schoolId: true },
+        select: {
+          authorId: true,
+          schoolId: true,
+          type: true,
+          examEndsAt: true,
+        },
       }),
     ]);
 
@@ -365,6 +379,25 @@ export class AnnouncementService {
     }
   }
 
+  /**
+   * Parses and validates an exam end instant. Only used when an exam date is
+   * being set, so editing an already-ended exam stays possible without forcing
+   * a new future date.
+   */
+  private parseExamEndsAt(examEndsAt: string): Date {
+    const parsed = new Date(examEndsAt);
+
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException('examEndsAt must be a valid ISO 8601 date');
+    }
+
+    if (parsed.getTime() <= Date.now()) {
+      throw new BadRequestException('examEndsAt must be in the future');
+    }
+
+    return parsed;
+  }
+
   async create(authId: string, dto: CreateAnnouncementDto) {
     this.logger.log('[create]');
 
@@ -383,12 +416,31 @@ export class AnnouncementService {
       dto.sectionId,
     );
 
+    const isExam = dto.type === AnnouncementTypes.Exam;
+    let examEndsAt: Date | null = null;
+
+    if (isExam) {
+      if (!dto.examEndsAt) {
+        throw new BadRequestException(
+          'examEndsAt is required for Exam announcements',
+        );
+      }
+      examEndsAt = this.parseExamEndsAt(dto.examEndsAt);
+    } else if (dto.examEndsAt !== undefined) {
+      throw new BadRequestException(
+        'examEndsAt is only valid for Exam announcements',
+      );
+    }
+
     const announcement = await this.prisma.announcement.create({
       data: {
         title: dto.title,
         body: dto.body,
         type: dto.type,
-        isPinned: dto.isPinned ?? false,
+        // Exam announcements are always pinned; their pin is released by
+        // `unpinExpiredExams()` once `examEndsAt` passes.
+        isPinned: isExam ? true : (dto.isPinned ?? false),
+        examEndsAt,
         authorId: auth.userId,
         schoolId: target.schoolId,
         sectionId: target.sectionId,
@@ -461,13 +513,48 @@ export class AnnouncementService {
   async update(authId: string, id: string, dto: UpdateAnnouncementDto) {
     this.logger.log('[update]');
 
-    await this.assertCanManage(id, authId);
+    const existing = await this.assertCanManage(id, authId);
 
     const data: Record<string, unknown> = {};
     if (dto.title !== undefined) data['title'] = dto.title;
     if (dto.body !== undefined) data['body'] = dto.body;
     if (dto.type !== undefined) data['type'] = dto.type;
-    if (dto.isPinned !== undefined) data['isPinned'] = dto.isPinned;
+
+    const nextType = dto.type ?? existing.type;
+    if (nextType === AnnouncementTypes.Exam) {
+      let examEndsAt: Date;
+      if (dto.examEndsAt !== undefined) {
+        examEndsAt = this.parseExamEndsAt(dto.examEndsAt);
+      } else if (
+        existing.type === AnnouncementTypes.Exam &&
+        existing.examEndsAt
+      ) {
+        examEndsAt = existing.examEndsAt;
+      } else {
+        throw new BadRequestException(
+          'examEndsAt is required for Exam announcements',
+        );
+      }
+
+      data['examEndsAt'] = examEndsAt;
+      // Exam posts are pinned while the exam is still running. An exam that
+      // has already ended stays unpinned even when its text is edited; moving
+      // `examEndsAt` into the future pins it again.
+      data['isPinned'] = examEndsAt.getTime() > Date.now();
+    } else {
+      if (dto.examEndsAt !== undefined) {
+        throw new BadRequestException(
+          'examEndsAt is only valid for Exam announcements',
+        );
+      }
+      if (existing.type === AnnouncementTypes.Exam) {
+        // Leaving Exam drops the exam metadata and releases the automatic pin.
+        data['examEndsAt'] = null;
+        data['isPinned'] = dto.isPinned ?? false;
+      } else if (dto.isPinned !== undefined) {
+        data['isPinned'] = dto.isPinned;
+      }
+    }
 
     // Only retarget when the audience is explicitly being changed, so an
     // unrelated title edit cannot silently re-scope the post.
@@ -494,6 +581,32 @@ export class AnnouncementService {
     await this.invalidateReads();
 
     return this.toLatest([announcement])[0];
+  }
+
+  /**
+   * Unpins Exam announcements once their exam period is over.
+   *
+   * Run hourly by Cloud Scheduler. Re-running is safe: the update only matches
+   * rows still pinned and past `examEndsAt`, so a second run is a no-op. Cache
+   * is invalidated only when a row actually changed.
+   */
+  async unpinExpiredExams(): Promise<{ unpinned: number }> {
+    this.logger.log('[unpin-expired-exams]');
+
+    const result = await this.prisma.announcement.updateMany({
+      where: {
+        type: AnnouncementTypes.Exam,
+        isPinned: true,
+        examEndsAt: { lte: new Date() },
+      },
+      data: { isPinned: false },
+    });
+
+    if (result.count > 0) {
+      await this.invalidateReads();
+    }
+
+    return { unpinned: result.count };
   }
 
   async remove(authId: string, id: string) {

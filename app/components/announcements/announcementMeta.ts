@@ -8,10 +8,12 @@ export const TYPE_COPY: Record<AnnouncementType, { label: string; color: string 
   TimetableUpdate: { label: 'Timetable', color: '#2563EB' },
   ResultUpdate: { label: 'Results', color: '#16A34A' },
   Normal: { label: 'Announcement', color: '#6B7280' },
+  Exam: { label: 'Exam', color: '#DC2626' },
 };
 
 export const TYPE_ORDER: AnnouncementType[] = [
   'Normal',
+  'Exam',
   'Holiday',
   'TimetableUpdate',
   'ResultUpdate',

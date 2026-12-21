@@ -10,6 +10,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { RedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
+import { AnnouncementTypes } from '@/generated/prisma';
 import {
   AnnouncementAudience,
   CreateAnnouncementDto,
@@ -23,6 +24,7 @@ describe('AnnouncementService writes', () => {
       findUnique: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       delete: jest.Mock;
     };
     section: { findUnique: jest.Mock };
@@ -90,6 +92,7 @@ describe('AnnouncementService writes', () => {
             author: { details: { name: 'Admin One', profilePic: null } },
           }),
         ),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         delete: jest.fn().mockResolvedValue({ id: 'ann-1' }),
       },
       section: { findUnique: jest.fn() },
@@ -183,6 +186,62 @@ describe('AnnouncementService writes', () => {
       await expect(service.create('admin-1', dto())).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
+    });
+
+    it('pins an Exam announcement and stores its end instant', async () => {
+      const examEndsAt = new Date(Date.now() + 86_400_000).toISOString();
+
+      const result = await service.create(
+        'admin-1',
+        dto({
+          type: AnnouncementTypes.Exam,
+          examEndsAt,
+          isPinned: false,
+        }),
+      );
+
+      expect(createData()).toMatchObject({
+        type: AnnouncementTypes.Exam,
+        isPinned: true,
+        examEndsAt: new Date(examEndsAt),
+      });
+      expect(result.examEndsAt).toBe(examEndsAt);
+    });
+
+    it('rejects an Exam announcement without an end date', async () => {
+      await expect(
+        service.create('admin-1', dto({ type: AnnouncementTypes.Exam })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.announcement.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an Exam announcement whose end date has passed', async () => {
+      await expect(
+        service.create(
+          'admin-1',
+          dto({
+            type: AnnouncementTypes.Exam,
+            examEndsAt: new Date(Date.now() - 60_000).toISOString(),
+          }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.announcement.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects examEndsAt on a non-Exam announcement', async () => {
+      await expect(
+        service.create(
+          'admin-1',
+          dto({
+            type: AnnouncementTypes.Holiday,
+            examEndsAt: new Date(Date.now() + 86_400_000).toISOString(),
+          }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.announcement.create).not.toHaveBeenCalled();
     });
   });
 
@@ -316,6 +375,120 @@ describe('AnnouncementService writes', () => {
           sectionId: 'section-1',
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('requires examEndsAt when changing a post to Exam', async () => {
+      prisma.announcement.findUnique.mockResolvedValue({
+        authorId: 'admin-1',
+        schoolId: 'school-1',
+        type: AnnouncementTypes.Holiday,
+        examEndsAt: null,
+      });
+
+      await expect(
+        service.update('admin-1', 'ann-1', { type: AnnouncementTypes.Exam }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.announcement.update).not.toHaveBeenCalled();
+    });
+
+    it('pins an Exam announcement when changed to Exam with a date', async () => {
+      prisma.announcement.findUnique.mockResolvedValue({
+        authorId: 'admin-1',
+        schoolId: 'school-1',
+        type: AnnouncementTypes.Holiday,
+        examEndsAt: null,
+      });
+      const examEndsAt = new Date(Date.now() + 86_400_000).toISOString();
+
+      await service.update('admin-1', 'ann-1', {
+        type: AnnouncementTypes.Exam,
+        examEndsAt,
+      });
+
+      expect(updateData()).toMatchObject({
+        type: AnnouncementTypes.Exam,
+        examEndsAt: new Date(examEndsAt),
+        isPinned: true,
+      });
+    });
+
+    it('keeps an already-ended Exam unpinned when its title is edited', async () => {
+      prisma.announcement.findUnique.mockResolvedValue({
+        authorId: 'admin-1',
+        schoolId: 'school-1',
+        type: AnnouncementTypes.Exam,
+        examEndsAt: new Date(Date.now() - 60_000),
+      });
+
+      await service.update('admin-1', 'ann-1', { title: 'Updated' });
+
+      expect(updateData()['isPinned']).toBe(false);
+    });
+
+    it('pins an ended Exam again when its end date is moved forward', async () => {
+      prisma.announcement.findUnique.mockResolvedValue({
+        authorId: 'admin-1',
+        schoolId: 'school-1',
+        type: AnnouncementTypes.Exam,
+        examEndsAt: new Date(Date.now() - 60_000),
+      });
+      const examEndsAt = new Date(Date.now() + 86_400_000).toISOString();
+
+      await service.update('admin-1', 'ann-1', { examEndsAt });
+
+      expect(updateData()).toMatchObject({
+        examEndsAt: new Date(examEndsAt),
+        isPinned: true,
+      });
+    });
+
+    it('clears examEndsAt when an Exam is changed to another type', async () => {
+      prisma.announcement.findUnique.mockResolvedValue({
+        authorId: 'admin-1',
+        schoolId: 'school-1',
+        type: AnnouncementTypes.Exam,
+        examEndsAt: new Date(Date.now() + 86_400_000),
+      });
+
+      await service.update('admin-1', 'ann-1', {
+        type: AnnouncementTypes.Normal,
+      });
+
+      expect(updateData()).toMatchObject({
+        type: AnnouncementTypes.Normal,
+        examEndsAt: null,
+        isPinned: false,
+      });
+    });
+  });
+
+  describe('unpinExpiredExams', () => {
+    it('unpins only pinned Exams whose end date has passed', async () => {
+      prisma.announcement.updateMany.mockResolvedValue({ count: 2 });
+
+      await expect(service.unpinExpiredExams()).resolves.toEqual({
+        unpinned: 2,
+      });
+
+      expect(prisma.announcement.updateMany).toHaveBeenCalledWith({
+        where: {
+          type: AnnouncementTypes.Exam,
+          isPinned: true,
+          examEndsAt: { lte: expect.any(Date) as Date },
+        },
+        data: { isPinned: false },
+      });
+      expect(redis.delPattern).toHaveBeenCalledWith('announcements:*');
+      expect(redis.delPattern).toHaveBeenCalledWith('announcement:*');
+    });
+
+    it('does not invalidate caches when nothing needed unpinning', async () => {
+      prisma.announcement.updateMany.mockResolvedValue({ count: 0 });
+
+      await service.unpinExpiredExams();
+
+      expect(redis.delPattern).not.toHaveBeenCalled();
     });
   });
 });

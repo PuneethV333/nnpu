@@ -11,6 +11,7 @@ export const announcementTypeSchema = z.enum([
   'TimetableUpdate',
   'ResultUpdate',
   'Normal',
+  'Exam',
 ]);
 export type AnnouncementType = z.infer<typeof announcementTypeSchema>;
 
@@ -30,6 +31,9 @@ export const latestAnnouncementSchema = z.object({
   body: z.string(),
   type: announcementTypeSchema,
   profilePic: z.string(),
+  // `nullish` for the same reason as the app: pre-existing Redis cache
+  // entries predate this field.
+  examEndsAt: z.string().nullish(),
 });
 export type LatestAnnouncement = z.infer<typeof latestAnnouncementSchema>;
 

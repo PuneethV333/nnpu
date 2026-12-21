@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsOptional,
   IsString,
@@ -55,6 +56,16 @@ export class CreateAnnouncementDto {
   @IsOptional()
   @IsBoolean()
   isPinned?: boolean;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'ISO 8601 instant when the exam period ends. Required for Exam announcements; the post is pinned until then.',
+    example: '2026-12-25T18:29:59.999Z',
+  })
+  @IsOptional()
+  @IsDateString()
+  examEndsAt?: string;
 
   @ApiProperty({
     enum: AnnouncementAudience,

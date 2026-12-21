@@ -6,6 +6,13 @@ import { ErrorState } from '@/components/ui/Feedback';
 import { SkeletonList } from '@/components/ui/skeletons';
 import { TYPE_COPY } from './announcementMeta';
 
+const formatExamEnd = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
 const AnnouncementDetailSheet = ({
   id,
   onClose,
@@ -39,6 +46,14 @@ const AnnouncementDetailSheet = ({
             ) : null}
             <Text className="text-xs text-gray-500">Posted by {data.name}</Text>
           </View>
+          {data.type === 'Exam' && data.examEndsAt ? (
+            <Text
+              className="text-xs font-medium mt-2"
+              style={{ color: '#DC2626' }}
+            >
+              Exams end {formatExamEnd(data.examEndsAt)}
+            </Text>
+          ) : null}
           <Text className="text-[15px] text-gray-700 leading-6 mt-4">{data.body}</Text>
         </View>
       )}

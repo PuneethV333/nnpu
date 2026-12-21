@@ -90,11 +90,13 @@ omitted because Joi rejects empty strings for optional string variables.
      `--timeout=600`, `--min-instances=0`, `--max-instances=3` since rate
      limiting is Redis-backed);
    - reads the service URL and updates `CRON_AUDIENCE` to it;
-   - creates or updates the two Cloud Scheduler jobs:
+   - creates or updates the three Cloud Scheduler jobs:
      - `<service>-attendance-seed`: `0 6 * * *` Asia/Kolkata →
        `POST $URL/v1/internal/attendance/seed`
      - `<service>-attendance-remind`: `30 9 * * 1-6` Asia/Kolkata →
        `POST $URL/v1/internal/attendance/remind`
+     - `<service>-announcements-unpin-expired`: `15 * * * *` Asia/Kolkata →
+       `POST $URL/v1/internal/announcements/unpin-expired`
 6. Verify: `curl https://<service-url>/v1/health` returns
    `{ "status": "ok", ... }`, and both Scheduler jobs show the expected target.
    Note that during the very first deploy `CRON_AUDIENCE` is not yet set until

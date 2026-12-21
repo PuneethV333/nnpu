@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useAuth } from '@/src/hooks/useAuth';
 import {
   useCreateAnnouncement,
@@ -21,6 +22,7 @@ import {
   FieldLabel,
   PrimaryButton,
 } from '@/components/ui/Primitives';
+import { DateField } from '@/components/ui/DateField';
 import SectionChips from '@/components/ui/SectionChips';
 import {
   AUDIENCE_COPY,
@@ -34,6 +36,25 @@ type Props = {
   /** When set the sheet edits this post; otherwise it creates a new one. */
   initial?: Latest | null;
   onClose: () => void;
+};
+
+/**
+ * The picker returns a local "YYYY-MM-DD"; an exam is over at the end of that
+ * local day, not at UTC midnight (which would unpin on the morning of the last
+ * exam day in IST). Convert that end-of-day instant to the ISO string the
+ * server compares against.
+ */
+const endOfDayIso = (ymd: string): string => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+};
+
+const ymdFromIso = (iso: string): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate(),
+  ).padStart(2, '0')}`;
 };
 
 /**
@@ -65,7 +86,12 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
   );
   const [sectionId, setSectionId] = useState('');
   const [isPinned, setIsPinned] = useState(false);
+  const initialExamEndDate = initial?.examEndsAt
+    ? ymdFromIso(initial.examEndsAt)
+    : '';
+  const [examEndDate, setExamEndDate] = useState(initialExamEndDate);
 
+  const isExam = type === 'Exam';
   const needsSection = rescope && audience === 'Section';
   const trimmedTitle = title.trim();
   const trimmedBody = body.trim();
@@ -73,10 +99,23 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
   // An existing post may predate the cap. It can still be edited without
   // touching the body, since an unchanged body is not sent in the patch.
   const bodyChanged = !initial || body !== initial.body;
+  const examEndIso = examEndDate ? endOfDayIso(examEndDate) : '';
+  // A new Exam, a newly Exam-typed edit, or a changed exam date must end in the
+  // future. Keeping an already-ended exam's date unchanged stays allowed so its
+  // title/body can still be corrected.
+  const mustProvideFutureExamDate =
+    isExam &&
+    (!isEdit ||
+      initial?.type !== 'Exam' ||
+      examEndDate !== initialExamEndDate);
+  const examDateValid =
+    !mustProvideFutureExamDate ||
+    (!!examEndIso && new Date(examEndIso).getTime() > new Date().getTime());
   const valid =
     trimmedTitle.length > 0 &&
     trimmedBody.length > 0 &&
     (!bodyChanged || !bodyOverLimit) &&
+    examDateValid &&
     (!needsSection || !!sectionId);
 
   const fail = (err: unknown) =>
@@ -91,7 +130,8 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
         body: trimmedBody,
         type,
         audience,
-        isPinned,
+        isPinned: isExam ? true : isPinned,
+        ...(isExam ? { examEndsAt: examEndIso } : {}),
         ...(audience === 'Section' ? { sectionId } : {}),
       };
       create.mutate(payload, { onSuccess: onClose, onError: fail });
@@ -102,7 +142,17 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
     if (trimmedTitle !== initial.title) diff.title = trimmedTitle;
     if (trimmedBody !== initial.body) diff.body = trimmedBody;
     if (type !== initial.type) diff.type = type;
-    if (rescope) {
+    if (isExam) {
+      // The server derives pinned from `examEndsAt` for Exam posts, so only a
+      // changed date needs to travel.
+      if (examEndIso && examEndDate !== initialExamEndDate) {
+        diff.examEndsAt = examEndIso;
+      }
+      if (rescope) {
+        diff.audience = audience;
+        if (audience === 'Section') diff.sectionId = sectionId;
+      }
+    } else if (rescope) {
       diff.audience = audience;
       diff.isPinned = isPinned;
       if (audience === 'Section') diff.sectionId = sectionId;
@@ -169,6 +219,28 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
           );
         })}
       </View>
+
+      {isExam ? (
+        <>
+          <DateField
+            label="Exam ends on"
+            value={examEndDate}
+            onChange={setExamEndDate}
+            placeholder="Last day of the exam"
+            clearable={false}
+          />
+          <View
+            className="flex-row items-center"
+            style={{ gap: 6, marginTop: -6, marginBottom: 16 }}
+          >
+            <Feather name="map-pin" size={13} color={colors.accent} />
+            <Text className="text-xs text-gray-500 flex-1">
+              Exam announcements stay pinned until the exam ends, then unpin
+              automatically.
+            </Text>
+          </View>
+        </>
+      ) : null}
 
       {isEdit ? (
         <View className="flex-row items-center justify-between mb-4">
@@ -237,19 +309,23 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
             </View>
           ) : null}
 
-          <View className="flex-row items-center justify-between mb-5">
-            <View className="flex-1 pr-3">
-              <Text className="text-sm font-medium text-gray-900">Pin to top</Text>
-              <Text className="text-xs text-gray-500 mt-0.5">
-                Pinned posts stay above newer ones.
-              </Text>
+          {!isExam ? (
+            <View className="flex-row items-center justify-between mb-5">
+              <View className="flex-1 pr-3">
+                <Text className="text-sm font-medium text-gray-900">Pin to top</Text>
+                <Text className="text-xs text-gray-500 mt-0.5">
+                  Pinned posts stay above newer ones.
+                </Text>
+              </View>
+              <Switch
+                value={isPinned}
+                onValueChange={setIsPinned}
+                trackColor={{ true: colors.accent, false: '#E5E7EB' }}
+              />
             </View>
-            <Switch
-              value={isPinned}
-              onValueChange={setIsPinned}
-              trackColor={{ true: colors.accent, false: '#E5E7EB' }}
-            />
-          </View>
+          ) : (
+            <View className="mb-2" />
+          )}
         </>
       ) : (
         <View className="mb-2" />

@@ -13,6 +13,7 @@ export const announcementTypeEnum = z.enum([
   'TimetableUpdate',
   'ResultUpdate',
   'Normal',
+  'Exam',
 ]);
 export type AnnouncementType = z.infer<typeof announcementTypeEnum>;
 
@@ -34,6 +35,9 @@ export const latestSchema = z.object({
   body: z.string(),
   profilePic: z.string(),
   id: z.string(),
+  // `nullish` rather than `nullable`: announcements cached in Redis before this
+  // field existed omit it, and a strict parse would blank the feed until TTL.
+  examEndsAt: z.string().nullish(),
 });
 
 export type Latest = z.infer<typeof latestSchema>;
@@ -76,6 +80,8 @@ export interface CreateAnnouncementBody {
   type: AnnouncementType;
   audience: AnnouncementAudience;
   isPinned?: boolean;
+  /** Required when `type` is `Exam`; ISO instant when the exam period ends. */
+  examEndsAt?: string;
   sectionId?: string;
 }
 
