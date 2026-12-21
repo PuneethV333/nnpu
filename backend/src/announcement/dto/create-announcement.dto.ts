@@ -1,15 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
   IsEnum,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
 import { AnnouncementTypes } from '@/generated/prisma';
 import { IsBoundedId } from '@/common/decorators/is-bounded-id.decorator';
+import { CLOUDINARY_DELIVERY_URL } from '@/common/utils/cloudinary-url.util';
 
 /**
  * Who an announcement is addressed to.
@@ -66,6 +69,26 @@ export class CreateAnnouncementDto {
   @IsOptional()
   @IsDateString()
   examEndsAt?: string;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description:
+      'Optional Cloudinary image URL for an Exam timetable. Send null to remove it on update.',
+    example:
+      'https://res.cloudinary.com/demo/image/upload/v1700000000/profile-pics/timetable.jpg',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(2048)
+  @Matches(CLOUDINARY_DELIVERY_URL, {
+    message:
+      'imageUrl must be a Cloudinary image delivery URL (res.cloudinary.com)',
+  })
+  imageUrl?: string | null;
 
   @ApiProperty({
     enum: AnnouncementAudience,

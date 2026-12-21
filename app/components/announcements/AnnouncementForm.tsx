@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Image, Pressable, Switch, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Feather } from '@expo/vector-icons';
 import { useAuth } from '@/src/hooks/useAuth';
 import {
@@ -15,6 +16,8 @@ import type {
   Latest,
   UpdateAnnouncementBody,
 } from '@/src/types/announcement';
+import type { PickedImage } from '@/src/types/cloudinary';
+import { isCloudinaryConfigured } from '$/config/env';
 import { errorMessage } from '@/src/libs/errorMessage';
 import {
   BottomSheet,
@@ -58,6 +61,17 @@ const ymdFromIso = (iso: string): string => {
 };
 
 /**
+ * No forced crop: an exam timetable is a dense grid and a 1:1 crop would cut
+ * away the rows the notice is about. `quality: 0.8` keeps the table legible
+ * while staying reasonable over a school connection.
+ */
+const IMAGE_PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
+  mediaTypes: ['images'],
+  allowsEditing: false,
+  quality: 0.8,
+};
+
+/**
  * Mounted only while open, so every field initialises fresh from `initial`
  * without a reset effect.
  *
@@ -90,6 +104,11 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
     ? ymdFromIso(initial.examEndsAt)
     : '';
   const [examEndDate, setExamEndDate] = useState(initialExamEndDate);
+  const existingImageUrl = initial?.imageUrl ?? null;
+  const [pickedImage, setPickedImage] = useState<PickedImage | null>(null);
+  const [imageRemoved, setImageRemoved] = useState(false);
+  const previewImageUri =
+    pickedImage?.uri ?? (imageRemoved ? null : existingImageUrl);
 
   const isExam = type === 'Exam';
   const needsSection = rescope && audience === 'Section';
@@ -121,6 +140,60 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
   const fail = (err: unknown) =>
     Alert.alert(isEdit ? 'Could not update' : 'Could not post', errorMessage(err));
 
+  const pickImage = async (source: 'library' | 'camera') => {
+    if (!isCloudinaryConfigured()) {
+      Alert.alert(
+        'Image uploads unavailable',
+        'Image uploads are not set up in this build. Ask an admin to configure Cloudinary.',
+      );
+      return;
+    }
+
+    try {
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission needed',
+          source === 'camera'
+            ? 'Camera access is off for this app. Turn it on in Settings to take a photo.'
+            : 'Photo access is off for this app. Turn it on in Settings to choose a picture.',
+        );
+        return;
+      }
+
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(IMAGE_PICKER_OPTIONS)
+          : await ImagePicker.launchImageLibraryAsync(IMAGE_PICKER_OPTIONS);
+
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      if (!asset) return;
+
+      setPickedImage({
+        uri: asset.uri,
+        name: asset.fileName ?? `announcement-${Date.now()}.jpg`,
+        type: asset.mimeType ?? 'image/jpeg',
+      });
+      setImageRemoved(false);
+    } catch (err) {
+      Alert.alert(
+        'Could not attach image',
+        errorMessage(err, 'Could not open the picker.'),
+      );
+    }
+  };
+
+  const clearImage = () => {
+    setPickedImage(null);
+    if (existingImageUrl) setImageRemoved(true);
+  };
+
   const submit = () => {
     if (!valid) return;
 
@@ -134,7 +207,10 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
         ...(isExam ? { examEndsAt: examEndIso } : {}),
         ...(audience === 'Section' ? { sectionId } : {}),
       };
-      create.mutate(payload, { onSuccess: onClose, onError: fail });
+      create.mutate(
+        { body: payload, image: pickedImage },
+        { onSuccess: onClose, onError: fail },
+      );
       return;
     }
 
@@ -158,12 +234,16 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
       if (audience === 'Section') diff.sectionId = sectionId;
     }
 
-    if (Object.keys(diff).length === 0) {
+    const image = pickedImage ?? (imageRemoved && existingImageUrl ? null : undefined);
+    if (Object.keys(diff).length === 0 && image === undefined) {
       onClose();
       return;
     }
 
-    update.mutate({ id: initial.id, body: diff }, { onSuccess: onClose, onError: fail });
+    update.mutate(
+      { id: initial.id, body: diff, image },
+      { onSuccess: onClose, onError: fail },
+    );
   };
 
   return (
@@ -241,6 +321,76 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
           </View>
         </>
       ) : null}
+
+      <View style={{ marginBottom: 16 }}>
+        <FieldLabel>
+          {isExam ? 'Exam timetable image (optional)' : 'Image (optional)'}
+        </FieldLabel>
+        {previewImageUri ? (
+          <View>
+            <Image
+              source={{ uri: previewImageUri }}
+              style={{
+                width: '100%',
+                height: 180,
+                borderRadius: 12,
+                backgroundColor: '#F3F4F6',
+              }}
+              resizeMode="contain"
+            />
+            <View className="flex-row" style={{ gap: 8, marginTop: 8 }}>
+              <Pressable
+                onPress={() => void pickImage('library')}
+                disabled={saving}
+                accessibilityRole="button"
+                className="flex-row items-center justify-center rounded-xl border border-gray-200 py-2.5 flex-1"
+                style={{ gap: 6, opacity: saving ? 0.5 : 1 }}
+              >
+                <Feather name="image" size={14} color="#374151" />
+                <Text className="text-sm font-medium text-gray-700">Replace</Text>
+              </Pressable>
+              <Pressable
+                onPress={clearImage}
+                disabled={saving}
+                accessibilityRole="button"
+                className="flex-row items-center justify-center rounded-xl border border-red-200 bg-red-50 py-2.5 flex-1"
+                style={{ gap: 6, opacity: saving ? 0.5 : 1 }}
+              >
+                <Feather name="trash-2" size={14} color="#DC2626" />
+                <Text className="text-sm font-medium text-red-600">Remove</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View className="flex-row" style={{ gap: 8 }}>
+            <Pressable
+              onPress={() => void pickImage('library')}
+              disabled={saving}
+              accessibilityRole="button"
+              className="flex-row items-center justify-center rounded-xl border border-gray-200 py-2.5 flex-1"
+              style={{ gap: 6, opacity: saving ? 0.5 : 1 }}
+            >
+              <Feather name="image" size={14} color="#374151" />
+              <Text className="text-sm font-medium text-gray-700">Choose image</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void pickImage('camera')}
+              disabled={saving}
+              accessibilityRole="button"
+              className="flex-row items-center justify-center rounded-xl border border-gray-200 py-2.5 flex-1"
+              style={{ gap: 6, opacity: saving ? 0.5 : 1 }}
+            >
+              <Feather name="camera" size={14} color="#374151" />
+              <Text className="text-sm font-medium text-gray-700">Take photo</Text>
+            </Pressable>
+          </View>
+        )}
+        <Text className="text-xs text-gray-400 mt-2">
+          {isExam
+            ? 'Optional — attach a photo or screenshot of the exam timetable.'
+            : 'Optional image shown with this announcement.'}
+        </Text>
+      </View>
 
       {isEdit ? (
         <View className="flex-row items-center justify-between mb-4">

@@ -34,6 +34,7 @@ export const latestAnnouncementSchema = z.object({
   // `nullish` for the same reason as the app: pre-existing Redis cache
   // entries predate this field.
   examEndsAt: z.string().nullish(),
+  imageUrl: z.string().nullish(),
 });
 export type LatestAnnouncement = z.infer<typeof latestAnnouncementSchema>;
 

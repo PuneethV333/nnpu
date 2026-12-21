@@ -579,6 +579,8 @@ model Announcement {
   /// Set only for `type: Exam`. When the exam period ends; the post is pinned
   /// until this instant and then unpinned by the scheduled sweep.
   examEndsAt DateTime?
+  /// Optional Cloudinary image URL attached to an Exam (the timetable).
+  imageUrl   String?
 
   author   User   @relation("AnnouncementsAuthored", fields: [authorId], references: [id])
   authorId String

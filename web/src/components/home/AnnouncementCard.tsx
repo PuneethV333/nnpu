@@ -41,6 +41,14 @@ export const AnnouncementCard = ({
         {announcement.body}
       </p>
 
+      {announcement.imageUrl ? (
+        <img
+          src={announcement.imageUrl}
+          alt=""
+          className="mb-3 h-28 w-full rounded-xl border border-muted bg-muted object-cover"
+        />
+      ) : null}
+
       <div className="mt-auto flex items-center gap-2">
         {announcement.profilePic ? (
           <img

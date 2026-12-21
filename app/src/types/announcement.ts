@@ -38,6 +38,7 @@ export const latestSchema = z.object({
   // `nullish` rather than `nullable`: announcements cached in Redis before this
   // field existed omit it, and a strict parse would blank the feed until TTL.
   examEndsAt: z.string().nullish(),
+  imageUrl: z.string().nullish(),
 });
 
 export type Latest = z.infer<typeof latestSchema>;
@@ -82,6 +83,8 @@ export interface CreateAnnouncementBody {
   isPinned?: boolean;
   /** Required when `type` is `Exam`; ISO instant when the exam period ends. */
   examEndsAt?: string;
+  /** Optional Cloudinary image URL, uploaded by the hook before submitting. */
+  imageUrl?: string | null;
   sectionId?: string;
 }
 

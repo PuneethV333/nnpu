@@ -7,10 +7,12 @@ import {
   latest,
   updateAnnouncement,
 } from '../api/announcement';
+import { uploadAnnouncementImage } from '../api/cloudinary';
 import type {
   CreateAnnouncementBody,
   UpdateAnnouncementBody,
 } from '../types/announcement';
+import type { PickedImage } from '../types/cloudinary';
 import { useAuth } from './useAuth';
 
 export const useGetLatest = () => {
@@ -54,21 +56,44 @@ const useInvalidateAnnouncements = () => {
   return () => queryClient.invalidateQueries({ queryKey: ['announcements'] });
 };
 
+export type CreateAnnouncementInput = {
+  body: CreateAnnouncementBody;
+  /** Optional picked image, uploaded to Cloudinary before the post is saved. */
+  image?: PickedImage | null;
+};
+
 export const useCreateAnnouncement = () => {
   const invalidate = useInvalidateAnnouncements();
   return useMutation({
     mutationKey: ['announcements', 'create'],
-    mutationFn: (body: CreateAnnouncementBody) => createAnnouncement(body),
+    mutationFn: async ({ body, image }: CreateAnnouncementInput) => {
+      if (!image) return createAnnouncement(body);
+      const imageUrl = await uploadAnnouncementImage(image);
+      return createAnnouncement({ ...body, imageUrl });
+    },
     onSuccess: invalidate,
   });
+};
+
+export type UpdateAnnouncementInput = {
+  id: string;
+  body: UpdateAnnouncementBody;
+  /** New image to upload; `null` removes the existing image; omit to keep it. */
+  image?: PickedImage | null;
 };
 
 export const useUpdateAnnouncement = () => {
   const invalidate = useInvalidateAnnouncements();
   return useMutation({
     mutationKey: ['announcements', 'update'],
-    mutationFn: ({ id, body }: { id: string; body: UpdateAnnouncementBody }) =>
-      updateAnnouncement(id, body),
+    mutationFn: async ({ id, body, image }: UpdateAnnouncementInput) => {
+      if (image === undefined) return updateAnnouncement(id, body);
+      if (image === null) {
+        return updateAnnouncement(id, { ...body, imageUrl: null });
+      }
+      const imageUrl = await uploadAnnouncementImage(image);
+      return updateAnnouncement(id, { ...body, imageUrl });
+    },
     onSuccess: invalidate,
   });
 };

@@ -8,6 +8,8 @@ import { IMAGE_UPLOAD_TIMEOUT_MS } from './timeouts';
 
 /** Where avatars land in the media library. The preset may override it. */
 const PROFILE_PIC_FOLDER = 'profile-pics';
+/** Where announcement attachments (e.g. exam timetables) land. */
+const ANNOUNCEMENT_IMAGE_FOLDER = 'announcements';
 
 /**
  * Uploads one image to Cloudinary with the unsigned preset and returns its
@@ -22,8 +24,9 @@ const PROFILE_PIC_FOLDER = 'profile-pics';
  * and React Native add the multipart boundary themselves, and setting the
  * header without one produces a request the server reads as having no fields.
  */
-export const uploadProfileImage = async (
+const uploadImage = async (
   file: PickedImage,
+  folder: string,
 ): Promise<string> => {
   const { cloudName, uploadPreset } = cloudinaryConfig;
 
@@ -41,7 +44,7 @@ export const uploadProfileImage = async (
     type: file.type,
   } as unknown as Blob);
   form.append('upload_preset', uploadPreset);
-  form.append('folder', PROFILE_PIC_FOLDER);
+  form.append('folder', folder);
 
   const res = await axios.post(
     `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
@@ -51,3 +54,11 @@ export const uploadProfileImage = async (
 
   return cloudinaryUploadResponseSchema.parse(res.data).secure_url;
 };
+
+/** Uploads a profile picture and returns its Cloudinary delivery URL. */
+export const uploadProfileImage = (file: PickedImage): Promise<string> =>
+  uploadImage(file, PROFILE_PIC_FOLDER);
+
+/** Uploads an announcement image (e.g. an exam timetable). */
+export const uploadAnnouncementImage = (file: PickedImage): Promise<string> =>
+  uploadImage(file, ANNOUNCEMENT_IMAGE_FOLDER);

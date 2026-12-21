@@ -9,6 +9,7 @@ export const latestSchema = z.object({
   profilePic: z.string(),
   id: z.string(),
   examEndsAt: z.string().nullable(),
+  imageUrl: z.string().nullable(),
 });
 
 export type latest = z.infer<typeof latestSchema>;

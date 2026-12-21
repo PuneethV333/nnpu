@@ -55,6 +55,19 @@ const AnnouncementDetailSheet = ({
             </Text>
           ) : null}
           <Text className="text-[15px] text-gray-700 leading-6 mt-4">{data.body}</Text>
+          {data.imageUrl ? (
+            <Image
+              source={{ uri: data.imageUrl }}
+              style={{
+                width: '100%',
+                height: 240,
+                borderRadius: 12,
+                marginTop: 14,
+                backgroundColor: '#F3F4F6',
+              }}
+              resizeMode="contain"
+            />
+          ) : null}
         </View>
       )}
     </BottomSheet>

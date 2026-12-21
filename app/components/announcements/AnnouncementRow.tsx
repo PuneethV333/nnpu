@@ -78,6 +78,19 @@ const AnnouncementRow = ({ item, onPress, onEdit, onDelete, deleting }: Props) =
       <Text className="text-[13px] text-gray-500 leading-[19px] mt-1" numberOfLines={3}>
         {item.body}
       </Text>
+      {item.imageUrl ? (
+        <Image
+          source={{ uri: item.imageUrl }}
+          style={{
+            width: '100%',
+            height: 140,
+            borderRadius: 12,
+            marginTop: 10,
+            backgroundColor: '#F3F4F6',
+          }}
+          resizeMode="contain"
+        />
+      ) : null}
 
       <View className="flex-row items-center mt-3" style={{ gap: 8 }}>
         {item.profilePic ? (

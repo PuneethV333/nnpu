@@ -243,6 +243,23 @@ describe('AnnouncementService writes', () => {
 
       expect(prisma.announcement.create).not.toHaveBeenCalled();
     });
+
+    it('stores an optional Cloudinary image URL and returns it', async () => {
+      const imageUrl =
+        'https://res.cloudinary.com/demo/image/upload/v1/announcements/timetable.jpg';
+
+      const result = await service.create('admin-1', dto({ imageUrl }));
+
+      expect(createData()).toMatchObject({ imageUrl });
+      expect(result.imageUrl).toBe(imageUrl);
+    });
+
+    it('defaults imageUrl to null when omitted', async () => {
+      const result = await service.create('admin-1', dto());
+
+      expect(createData()).toMatchObject({ imageUrl: null });
+      expect(result.imageUrl).toBeNull();
+    });
   });
 
   describe('update / remove authorization', () => {
@@ -460,6 +477,40 @@ describe('AnnouncementService writes', () => {
         examEndsAt: null,
         isPinned: false,
       });
+    });
+  });
+
+  describe('imageUrl', () => {
+    beforeEach(() => {
+      prisma.announcement.findUnique.mockResolvedValue({
+        authorId: 'admin-1',
+        schoolId: 'school-1',
+        type: AnnouncementTypes.Exam,
+        examEndsAt: new Date(Date.now() + 86_400_000),
+        imageUrl: null,
+      });
+    });
+
+    it('stores a new image URL on update', async () => {
+      const imageUrl =
+        'https://res.cloudinary.com/demo/image/upload/v1/announcements/timetable.jpg';
+
+      const result = await service.update('admin-1', 'ann-1', { imageUrl });
+
+      expect(updateData()).toMatchObject({ imageUrl });
+      expect(result.imageUrl).toBe(imageUrl);
+    });
+
+    it('clears imageUrl when null is sent', async () => {
+      await service.update('admin-1', 'ann-1', { imageUrl: null });
+
+      expect(updateData()).toMatchObject({ imageUrl: null });
+    });
+
+    it('leaves imageUrl untouched when omitted', async () => {
+      await service.update('admin-1', 'ann-1', { title: 'Updated' });
+
+      expect(updateData()).not.toHaveProperty('imageUrl');
     });
   });
 

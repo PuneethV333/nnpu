@@ -137,6 +137,7 @@ export class AnnouncementService {
       body: string;
       type: latest['type'];
       examEndsAt: Date | null;
+      imageUrl: string | null;
       author: { details?: { name: string; profilePic: string } | null };
     }[],
   ): latest[] {
@@ -150,6 +151,7 @@ export class AnnouncementService {
       examEndsAt: announcement.examEndsAt
         ? announcement.examEndsAt.toISOString()
         : null,
+      imageUrl: announcement.imageUrl ?? null,
     }));
   }
 
@@ -441,6 +443,7 @@ export class AnnouncementService {
         // `unpinExpiredExams()` once `examEndsAt` passes.
         isPinned: isExam ? true : (dto.isPinned ?? false),
         examEndsAt,
+        imageUrl: dto.imageUrl ?? null,
         authorId: auth.userId,
         schoolId: target.schoolId,
         sectionId: target.sectionId,
@@ -519,6 +522,8 @@ export class AnnouncementService {
     if (dto.title !== undefined) data['title'] = dto.title;
     if (dto.body !== undefined) data['body'] = dto.body;
     if (dto.type !== undefined) data['type'] = dto.type;
+    // `null` removes an attached image; omitting the field leaves it untouched.
+    if (dto.imageUrl !== undefined) data['imageUrl'] = dto.imageUrl;
 
     const nextType = dto.type ?? existing.type;
     if (nextType === AnnouncementTypes.Exam) {
