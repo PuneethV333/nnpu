@@ -1,4 +1,5 @@
 import {
+  ANNOUNCEMENT_BODY_MAX_LENGTH,
   latestListResponseSchema,
   detailResponseSchema,
   latestSchema,
@@ -9,6 +10,14 @@ import {
   type Latest,
 } from '../types/announcement';
 import { api } from './client';
+
+const assertBodyWithinLimit = (body?: string) => {
+  if (body !== undefined && body.length > ANNOUNCEMENT_BODY_MAX_LENGTH) {
+    throw new Error(
+      `Announcement body must be ${ANNOUNCEMENT_BODY_MAX_LENGTH} characters or fewer.`,
+    );
+  }
+};
 
 export const latest = async (): Promise<Latest[]> => {
   const res = await api.get('/announcement/latest');
@@ -37,6 +46,7 @@ export const allAnnouncements = async (
 export const createAnnouncement = async (
   body: CreateAnnouncementBody,
 ): Promise<Latest> => {
+  assertBodyWithinLimit(body.body);
   const res = await api.post('/announcement', body);
   return latestSchema.parse(res.data);
 };
@@ -45,6 +55,7 @@ export const updateAnnouncement = async (
   id: string,
   body: UpdateAnnouncementBody,
 ): Promise<Latest> => {
+  assertBodyWithinLimit(body.body);
   const res = await api.patch(`/announcement/${id}`, body);
   return latestSchema.parse(res.data);
 };
