@@ -84,6 +84,7 @@
     "@types/pdfkit": "^0.17.6",
     "@types/pdfmake": "^0.3.3",
     "@types/supertest": "^7.0.0",
+    "deepmerge-ts": "^8.0.3",
     "dotenv": "^17.4.2",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
