@@ -56,6 +56,13 @@ export const detailResponseSchema = z.object({
 export type DetailResponse = z.infer<typeof detailResponseSchema>;
 
 /**
+ * Server-side cap on `body` (`CreateAnnouncementDto`). Kept here so the form
+ * stops at the same limit instead of letting the user type a post the API will
+ * reject; the cap also keeps the text inside FCM's notification payload.
+ */
+export const ANNOUNCEMENT_BODY_MAX_LENGTH = 1000;
+
+/**
  * Body for `POST /announcement`.
  *
  * `sectionId` is required by the server only when `audience` is `Section`;

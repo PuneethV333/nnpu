@@ -11,11 +11,16 @@ import { getMessaging } from 'firebase-admin/messaging';
  * the *same* token succeeds on the next attempt. Treating those as invalid is
  * destructive: callers delete the tokens they are handed, so one Firebase
  * hiccup permanently unsubscribes a teacher from push until they re-register.
+ *
+ * `messaging/invalid-argument` is deliberately NOT here. FCM also returns it
+ * when the message itself is invalid (for example, a notification body over
+ * the payload limit), and a multicast reports that failure on every token in
+ * the batch. Classifying it as a dead token would delete every recipient's
+ * device registration because of one oversized announcement.
  */
 const UNRECOVERABLE_TOKEN_CODES = new Set([
   'messaging/registration-token-not-registered',
   'messaging/invalid-registration-token',
-  'messaging/invalid-argument',
 ]);
 
 /** `sendEachForMulticast` rejects more than 500 tokens in one call. */

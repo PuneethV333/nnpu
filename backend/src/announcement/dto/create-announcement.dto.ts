@@ -33,10 +33,18 @@ export class CreateAnnouncementDto {
   @MaxLength(200)
   title!: string;
 
-  @ApiProperty({ example: 'School will be closed on 15th October.' })
+  // FCM rejects a push whose payload exceeds its size limit with
+  // `messaging/invalid-argument`, and that error applies to the whole
+  // multicast, not to one bad token. Keeping the stored body near the push
+  // budget means an announcement cannot be long enough to fail delivery for
+  // every recipient.
+  @ApiProperty({
+    example: 'School will be closed on 15th October.',
+    maxLength: 1000,
+  })
   @IsString()
   @MinLength(1)
-  @MaxLength(5000)
+  @MaxLength(1000)
   body!: string;
 
   @ApiProperty({ enum: AnnouncementTypes, example: AnnouncementTypes.Holiday })

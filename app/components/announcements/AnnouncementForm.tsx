@@ -6,6 +6,7 @@ import {
   useUpdateAnnouncement,
 } from '@/src/hooks/useAnnouncement';
 import { useGetAllSections } from '@/src/hooks/useSections';
+import { ANNOUNCEMENT_BODY_MAX_LENGTH } from '@/src/types/announcement';
 import type {
   AnnouncementAudience,
   AnnouncementType,
@@ -68,8 +69,15 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
   const needsSection = rescope && audience === 'Section';
   const trimmedTitle = title.trim();
   const trimmedBody = body.trim();
+  const bodyOverLimit = body.length > ANNOUNCEMENT_BODY_MAX_LENGTH;
+  // An existing post may predate the cap. It can still be edited without
+  // touching the body, since an unchanged body is not sent in the patch.
+  const bodyChanged = !initial || body !== initial.body;
   const valid =
-    trimmedTitle.length > 0 && trimmedBody.length > 0 && (!needsSection || !!sectionId);
+    trimmedTitle.length > 0 &&
+    trimmedBody.length > 0 &&
+    (!bodyChanged || !bodyOverLimit) &&
+    (!needsSection || !!sectionId);
 
   const fail = (err: unknown) =>
     Alert.alert(isEdit ? 'Could not update' : 'Could not post', errorMessage(err));
@@ -123,7 +131,18 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
         onChangeText={setBody}
         placeholder="Write the announcement…"
         multiline
+        maxLength={ANNOUNCEMENT_BODY_MAX_LENGTH}
       />
+      <Text
+        className="text-[11px] text-right"
+        style={{
+          marginTop: -8,
+          marginBottom: 16,
+          color: bodyOverLimit ? '#DC2626' : '#9CA3AF',
+        }}
+      >
+        {body.length}/{ANNOUNCEMENT_BODY_MAX_LENGTH}
+      </Text>
 
       <FieldLabel>Type</FieldLabel>
       <View className="flex-row flex-wrap mb-4" style={{ gap: 8 }}>

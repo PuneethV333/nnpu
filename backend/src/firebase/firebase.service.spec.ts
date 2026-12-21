@@ -136,6 +136,34 @@ describe('FirebaseService', () => {
       });
     });
 
+    it('keeps tokens when FCM rejects the message as invalid', async () => {
+      // `messaging/invalid-argument` can describe the message (for example an
+      // oversized notification payload), not the token. Every response in the
+      // batch carries it, so deleting those tokens would unsubscribe the whole
+      // audience because of one bad post.
+      const mockSendEachForMulticast = jest.fn().mockResolvedValue({
+        successCount: 0,
+        responses: [
+          { success: false, error: { code: 'messaging/invalid-argument' } },
+          { success: false, error: { code: 'messaging/invalid-argument' } },
+        ],
+      });
+      (getMessaging as jest.Mock).mockReturnValue({
+        sendEachForMulticast: mockSendEachForMulticast,
+      });
+
+      const result = await service.sendPush(
+        ['token1', 'token2'],
+        'Title',
+        'Body',
+      );
+
+      expect(result).toEqual({ successCount: 0, invalidTokens: [] });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('messaging/invalid-argument'),
+      );
+    });
+
     it('keeps a token after a transient failure instead of invalidating it', async () => {
       // Regression: every failed response was treated as an invalid token, and
       // callers delete the tokens they receive — so one Firebase blip
