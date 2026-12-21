@@ -42,6 +42,11 @@ const InvoiceCard = ({ invoice, onPay, isPaying }: InvoiceCardProps) => {
   const pending = invoice.totalAmount - invoice.paidAmount;
   const isOverdue =
     invoice.status !== 'Paid' && invoice.dueDate < startOfUtcToday();
+  const refundPending = invoice.payments.reduce(
+    (sum, payment) =>
+      payment.status === 'RefundRequired' ? sum + payment.refundAmount : sum,
+    0,
+  );
 
   return (
     <View className="bg-white rounded-2xl border border-gray-100 mx-4 mb-4 p-4">
@@ -90,6 +95,18 @@ const InvoiceCard = ({ invoice, onPay, isPaying }: InvoiceCardProps) => {
           </View>
         )}
       </View>
+
+      {refundPending > 0 ? (
+        <View className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+          <Text className="text-xs font-semibold text-amber-800">
+            Refund pending: {formatMoney(refundPending)}
+          </Text>
+          <Text className="text-xs text-amber-700 mt-0.5 leading-4">
+            This payment was more than your balance. The office will refund the
+            excess.
+          </Text>
+        </View>
+      ) : null}
 
       {pending > 0 && (
         <Pressable

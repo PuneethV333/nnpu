@@ -122,3 +122,42 @@ export const recordManualPayment = async (
     (await api.post(`/fees/invoices/${invoiceId}/manual-payment`, body)).data,
   );
 };
+
+const voidPendingResponseSchema = z.object({
+  voided: z.boolean(),
+  paymentId: z.string(),
+  invoiceId: z.string(),
+  previousAmount: z.number(),
+  razorpayOrderId: z.string().nullable(),
+  reference: z.string(),
+});
+
+export type VoidPendingResponse = z.infer<typeof voidPendingResponseSchema>;
+
+export const voidPendingPayment = async (
+  invoiceId: string,
+  body?: { reason?: string },
+): Promise<VoidPendingResponse> => {
+  return voidPendingResponseSchema.parse(
+    (await api.post(`/fees/invoices/${invoiceId}/void-pending`, body ?? {})).data,
+  );
+};
+
+const resolveRefundResponseSchema = z.object({
+  paymentId: z.string(),
+  invoiceId: z.string(),
+  resolvedRefundAmount: z.number(),
+  status: z.literal('Success'),
+  reference: z.string().nullable(),
+});
+
+export type ResolveRefundResponse = z.infer<typeof resolveRefundResponseSchema>;
+
+export const resolveRefund = async (
+  paymentId: string,
+  body?: { reference?: string },
+): Promise<ResolveRefundResponse> => {
+  return resolveRefundResponseSchema.parse(
+    (await api.post(`/fees/payments/${paymentId}/resolve-refund`, body ?? {})).data,
+  );
+};

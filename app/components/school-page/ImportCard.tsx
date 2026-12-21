@@ -112,7 +112,11 @@ const ImportCard = () => {
       {result ? (
         <View className="mt-4" style={{ gap: 10 }}>
           <Banner tone="success" title={`${result.created.length} student(s) created`}>
-            {`${result.emailed} login email(s) sent.`}
+            {result.emailsQueued !== undefined
+              ? result.emailsQueued > 0
+                ? `${result.emailsQueued} login email(s) queued — delivering in the background.`
+                : 'No login emails were queued.'
+              : `${result.emailed} login email(s) sent.`}
           </Banner>
 
           {result.emailFailed > 0 ? (

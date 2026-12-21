@@ -41,8 +41,6 @@ export const overrideDaySchema = z.object({
   label: z.string().optional(),
 });
 
-export const overrideDayResponseSchema = calendarDaySchema;
-
 export type CalendarDay = z.infer<typeof calendarDaySchema>;
 export type CalendarDayArray = z.infer<typeof calendarDayArraySchema>;
 export type CalendarRangeResponse = z.infer<typeof calendarRangeResponseSchema>;
@@ -70,6 +68,8 @@ export const calendarDayResultSchema = z.object({
   label: z.string().nullable(),
 });
 export type CalendarDayResult = z.infer<typeof calendarDayResultSchema>;
+
+export const overrideDayResponseSchema = calendarDayResultSchema;
 
 export type CalendarDayInput = {
   date: string;

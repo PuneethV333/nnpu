@@ -11,6 +11,8 @@ import {
   getStudentInvoices,
   getInvoice,
   recordManualPayment,
+  voidPendingPayment,
+  resolveRefund,
 } from '../api/fees';
 
 export const useGetMyInvoices = () => {
@@ -66,6 +68,7 @@ export const useGenerateInvoices = () => {
       // Generation is an Admin action, so the Admin is the one who needs to
       // see the result — and the list they read is `student-invoices`.
       queryClient.invalidateQueries({ queryKey: ['student-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
     },
   });
 };
@@ -127,6 +130,38 @@ export const useRecordManualPayment = () => {
       amount?: number;
       reference?: string;
     }) => recordManualPayment(invoiceId, body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['student-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoice'] });
+      queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+    },
+  });
+};
+
+export const useVoidPendingPayment = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationKey: ['fees', 'void-pending'],
+    mutationFn: ({ invoiceId, reason }: { invoiceId: string; reason?: string }) =>
+      voidPendingPayment(invoiceId, reason ? { reason } : undefined),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['student-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoice'] });
+      queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+    },
+  });
+};
+
+export const useResolveRefund = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationKey: ['fees', 'resolve-refund'],
+    mutationFn: ({ paymentId, reference }: { paymentId: string; reference?: string }) =>
+      resolveRefund(paymentId, reference ? { reference } : undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['student-invoices'] });
       queryClient.invalidateQueries({ queryKey: ['invoice'] });

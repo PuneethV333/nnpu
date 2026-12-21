@@ -10,6 +10,9 @@ export const useSetupYear = () => {
     mutationFn: (body: SetupYearBody) => setupYear(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-sections'] });
+      queryClient.invalidateQueries({ queryKey: ['my-sections'] });
+      queryClient.invalidateQueries({ queryKey: ['my-subjects'] });
+      queryClient.invalidateQueries({ queryKey: ['section-assignments'] });
       queryClient.invalidateQueries({ queryKey: ['calendar'] });
       queryClient.invalidateQueries({ queryKey: ['time-table'] });
     },

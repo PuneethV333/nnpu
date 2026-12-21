@@ -1,5 +1,5 @@
 import { api } from './client';
-import { BULK_MAIL_REQUEST_TIMEOUT_MS } from './timeouts';
+import { ROSTER_IMPORT_TIMEOUT_MS } from './timeouts';
 import {
   importStudentsResponseSchema,
   promoteTo2ndPucResponseSchema,
@@ -34,11 +34,10 @@ export const importStudents = async (
     type: body.file.type || 'text/csv',
   } as unknown as Blob);
 
-  // The server emails the whole cohort before it answers, under a 5-minute
-  // budget. The default 15s timeout abandoned the request while the accounts had
-  // already been created.
+  // Credential emails are queued asynchronously after the DB transaction
+  // commits, so this only needs to cover the upload and the import itself.
   const res = await api.post('/enrollment/students/import', form, {
-    timeout: BULK_MAIL_REQUEST_TIMEOUT_MS,
+    timeout: ROSTER_IMPORT_TIMEOUT_MS,
   });
 
   return importStudentsResponseSchema.parse(res.data);

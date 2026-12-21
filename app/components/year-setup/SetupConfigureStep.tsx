@@ -347,8 +347,10 @@ const SetupConfigureStep = ({
           </Pressable>
         </View>
         <Text className="text-xs text-gray-500 leading-4 mb-3">
-          All days in {year} will be marked Working except Sundays (Weekend) and
-          the holidays below. Existing calendar days are never overwritten.
+          Calendar days from 1 Jan {year} through the new academic year&apos;s end
+          (or 31 Dec {year}, whichever is later) are marked Working except
+          Sundays (Weekend) and the holidays below. Existing calendar days are
+          never overwritten.
         </Text>
 
         {holidays.length === 0 ? (

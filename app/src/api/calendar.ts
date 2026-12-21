@@ -7,7 +7,6 @@ import {
   type CalendarDayArray,
   type GenerateCalendar,
   type GenerateCalendarResponse,
-  type CalendarDay,
   type UpdateYearCalendarResult,
   type CalendarDayResult,
   type CalendarDayInput,
@@ -39,7 +38,7 @@ export const overrideDay = async (
   date: string,
   type: string,
   label?: string,
-): Promise<CalendarDay> => {
+): Promise<CalendarDayResult> => {
   const res = await api.post(`/calendar/day/${date}/override`, { type, label });
   return overrideDayResponseSchema.parse(res.data);
 };

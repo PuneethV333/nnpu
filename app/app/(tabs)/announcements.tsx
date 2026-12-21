@@ -22,6 +22,8 @@ import { TYPE_COPY, TYPE_ORDER } from '@/components/announcements/announcementMe
 import { colors } from '@/constants/theme';
 
 const PAGE_SIZE = 10;
+/** Mirrors `AnnouncementDto.page`'s `@Max(1000)` server-side. */
+const MAX_PAGE = 1000;
 
 type Filter = 'All' | AnnouncementType;
 
@@ -83,7 +85,7 @@ const PageChunk = ({
   }
 
   const visible = filter === 'All' ? data : data.filter((a) => a.type === filter);
-  const hasMore = data.length === PAGE_SIZE;
+  const hasMore = data.length === PAGE_SIZE && page < MAX_PAGE;
 
   return (
     <>
@@ -218,7 +220,7 @@ const Announcements = () => {
             page={page}
             filter={filter}
             isLast={page === pages}
-            onLoadMore={() => setPages((p) => p + 1)}
+            onLoadMore={() => setPages((p) => Math.min(p + 1, MAX_PAGE))}
             onOpen={(item) => setViewingId(item.id)}
             onEdit={isAdmin ? setEditing : undefined}
             onDelete={isAdmin ? confirmDelete : undefined}

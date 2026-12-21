@@ -20,6 +20,11 @@ const SetupCalendarSummaryStep = ({
 }) => {
   const router = useRouter();
   const { academicYear, calendar, createdSections, existingSections } = result;
+  const calendarEnd =
+    academicYear.endDate > `${calendar.year}-12-31`
+      ? academicYear.endDate
+      : `${calendar.year}-12-31`;
+  const holidayCount = calendar.holidaysApplied.length;
 
   return (
     <>
@@ -42,7 +47,7 @@ const SetupCalendarSummaryStep = ({
               : `Updated academic year ${academicYear.label}`
           }
         >
-          {`We marked all ${calendar.daysInYear} days of ${calendar.year} as Working except Sundays (Weekend) and ${calendar.holidaysApplied.length} government holiday${calendar.holidaysApplied.length === 1 ? '' : 's'}. (${calendar.created} created · ${calendar.existing} already existed and were kept unchanged.)`}
+          {`Calendar days from 1 Jan ${calendar.year} through ${calendarEnd} were checked: ${calendar.created} created, ${calendar.existing} already existed and were kept unchanged. Sundays are Weekend and ${holidayCount} government holiday${holidayCount === 1 ? '' : 's'} applied.`}
         </Banner>
       </View>
 

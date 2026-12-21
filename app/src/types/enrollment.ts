@@ -23,6 +23,12 @@ export const importStudentsResponseSchema = z.object({
   skipped: z.array(skippedStudentSchema),
   emailed: z.number(),
   emailFailed: z.number(),
+  /**
+   * Newer servers queue credential mail in the background after the DB commit
+   * and report how many emails were queued. Optional so an updated app can
+   * still parse an older server's response.
+   */
+  emailsQueued: z.number().optional(),
 });
 
 export type ImportStudentsResponse = z.infer<

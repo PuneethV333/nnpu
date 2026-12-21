@@ -1,10 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useGetAllSections } from '@/src/hooks/useSections';
 import { useGetStudents } from '@/src/hooks/useStudents';
-import { useGetStudentInvoices } from '@/src/hooks/useFees';
+import {
+  useGetStudentInvoices,
+  useResolveRefund,
+  useVoidPendingPayment,
+} from '@/src/hooks/useFees';
+import type { StudentInvoice } from '@/src/types/fees';
+import { errorMessage } from '@/src/libs/errorMessage';
 import {
   GenerateInvoicesButton,
   GenerateInvoicesSheet,
@@ -33,20 +39,40 @@ type InvoiceForPayment = {
   balanceAmount: number;
 };
 
+type InvoicePayment = StudentInvoice['payments'][number];
+
+const PAYMENT_METHOD_LABEL: Record<InvoicePayment['method'], string> = {
+  RAZORPAY: 'Online',
+  CASH: 'Cash',
+  UPI: 'UPI',
+  CHEQUE: 'Cheque',
+  BANK_TRANSFER: 'Bank transfer',
+};
+
+const PAYMENT_STATUS_TONE: Record<
+  InvoicePayment['status'],
+  { bg: string; text: string; label: string }
+> = {
+  Pending: { bg: '#FEF3C7', text: '#B45309', label: 'Pending' },
+  Success: { bg: '#DCFCE7', text: '#16A34A', label: 'Success' },
+  Failed: { bg: '#F3F4F6', text: '#6B7280', label: 'Failed' },
+  RefundRequired: { bg: '#FEE2E2', text: '#DC2626', label: 'Refund required' },
+};
+
 const InvoiceRow = ({
   invoice,
   onRecord,
+  onVoidPending,
+  onResolveRefund,
+  voidingPending,
+  resolvingPaymentId,
 }: {
-  invoice: {
-    id: string;
-    status: 'Pending' | 'Partial' | 'Paid';
-    dueDate: Date;
-    totalAmount: number;
-    paidAmount: number;
-    balanceAmount: number;
-    description: string | null;
-  };
+  invoice: StudentInvoice;
   onRecord: () => void;
+  onVoidPending: () => void;
+  onResolveRefund: (paymentId: string) => void;
+  voidingPending: boolean;
+  resolvingPaymentId: string | null;
 }) => {
   const tone =
     invoice.status === 'Paid'
@@ -83,6 +109,118 @@ const InvoiceRow = ({
           {formatMoney(invoice.balanceAmount)}
         </Text>
       </View>
+
+      {invoice.payments.length > 0 ? (
+        <View className="mt-3 pt-3 border-t border-gray-100" style={{ gap: 10 }}>
+          <Text className="text-[11px] font-semibold text-gray-400 tracking-wide">
+            PAYMENTS
+          </Text>
+          {invoice.payments.map((payment) => {
+            const payTone = PAYMENT_STATUS_TONE[payment.status];
+            const resolving = resolvingPaymentId === payment.id;
+            return (
+              <View key={payment.id}>
+                <View className="flex-row items-center justify-between">
+                  <Text
+                    className="text-xs text-gray-600 flex-1 mr-2"
+                    numberOfLines={1}
+                  >
+                    {PAYMENT_METHOD_LABEL[payment.method]} · {formatMoney(payment.amount)}
+                    {payment.reference ? ` · ${payment.reference}` : ''}
+                  </Text>
+                  <View
+                    className="rounded-full px-2 py-0.5"
+                    style={{ backgroundColor: payTone.bg }}
+                  >
+                    <Text
+                      className="text-[10px] font-bold"
+                      style={{ color: payTone.text }}
+                    >
+                      {payTone.label.toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+
+                {payment.status === 'Pending' ? (
+                  <Pressable
+                    onPress={onVoidPending}
+                    disabled={voidingPending}
+                    accessibilityRole="button"
+                    accessibilityLabel="Void pending payment"
+                    style={({ pressed }) => ({
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginTop: 8,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: '#FDE68A',
+                      backgroundColor: pressed ? '#FEF3C7' : '#FFFBEB',
+                      paddingVertical: 8,
+                      paddingHorizontal: 10,
+                      gap: 6,
+                      opacity: voidingPending ? 0.5 : 1,
+                    })}
+                  >
+                    {voidingPending ? (
+                      <ActivityIndicator size="small" color="#B45309" />
+                    ) : (
+                      <Feather name="x-circle" size={14} color="#B45309" />
+                    )}
+                    <Text className="text-xs font-semibold" style={{ color: '#B45309' }}>
+                      {voidingPending ? 'Voiding…' : 'Void pending payment'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                {payment.status === 'RefundRequired' ? (
+                  <View
+                    className="mt-2 rounded-xl border p-2.5"
+                    style={{ borderColor: '#FECACA', backgroundColor: '#FEF2F2' }}
+                  >
+                    <Text
+                      className="text-xs font-medium leading-4"
+                      style={{ color: '#B91C1C' }}
+                    >
+                      Refund {formatMoney(payment.refundAmount)} to the student, then mark
+                      it resolved.
+                    </Text>
+                    <Pressable
+                      onPress={() => onResolveRefund(payment.id)}
+                      disabled={resolving}
+                      accessibilityRole="button"
+                      accessibilityLabel="Mark refund resolved"
+                      style={({ pressed }) => ({
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginTop: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: '#FCA5A5',
+                        backgroundColor: pressed ? '#FEE2E2' : '#FFFFFF',
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                        gap: 6,
+                        opacity: resolving ? 0.5 : 1,
+                      })}
+                    >
+                      {resolving ? (
+                        <ActivityIndicator size="small" color="#B91C1C" />
+                      ) : (
+                        <Feather name="check-circle" size={14} color="#B91C1C" />
+                      )}
+                      <Text className="text-xs font-semibold" style={{ color: '#B91C1C' }}>
+                        {resolving ? 'Resolving…' : 'Mark refund resolved'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
 
       {/* Cash, UPI, cheque and bank transfers all arrive at the office, not
           through checkout — this is the only way those show up as paid. */}
@@ -127,6 +265,8 @@ const FeesPage = () => {
   const { data: invoices, isLoading: invoicesLoading } = useGetStudentInvoices(
     studentId,
   );
+  const voidPending = useVoidPendingPayment();
+  const resolveRefund = useResolveRefund();
 
   const selectedStudent = useMemo(
     () => students?.find((s) => s.id === studentId) ?? null,
@@ -143,6 +283,64 @@ const FeesPage = () => {
   const onSelectSection = (id: string) => {
     setSectionId(id);
     setStudentId('');
+  };
+
+  const confirmVoidPending = (invoice: StudentInvoice) => {
+    Alert.alert(
+      'Void pending payment?',
+      `The open pending payment on "${invoice.description ?? 'Fee Invoice'}" will be marked Failed so the student can start a fresh payment.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Void pending',
+          style: 'destructive',
+          onPress: () =>
+            voidPending.mutate(
+              { invoiceId: invoice.id },
+              {
+                onSuccess: () =>
+                  Alert.alert(
+                    'Pending payment voided',
+                    'A new payment can now be started for this invoice.',
+                  ),
+                onError: (err) =>
+                  Alert.alert('Could not void payment', errorMessage(err)),
+              },
+            ),
+        },
+      ],
+    );
+  };
+
+  const confirmResolveRefund = (
+    invoice: StudentInvoice,
+    paymentId: string,
+  ) => {
+    const payment = invoice.payments.find((p) => p.id === paymentId);
+    if (!payment) return;
+    Alert.alert(
+      'Mark refund resolved?',
+      `Only do this after issuing the ${formatMoney(payment.refundAmount)} refund to the student. The payment will be marked Success and the refund cleared.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Mark resolved',
+          onPress: () =>
+            resolveRefund.mutate(
+              { paymentId },
+              {
+                onSuccess: () =>
+                  Alert.alert(
+                    'Refund resolved',
+                    'The payment is now marked Success.',
+                  ),
+                onError: (err) =>
+                  Alert.alert('Could not resolve refund', errorMessage(err)),
+              },
+            ),
+        },
+      ],
+    );
   };
 
   return (
@@ -283,6 +481,19 @@ const FeesPage = () => {
                         key={inv.id}
                         invoice={inv}
                         onRecord={() => setRecording(inv)}
+                        onVoidPending={() => confirmVoidPending(inv)}
+                        onResolveRefund={(paymentId) =>
+                          confirmResolveRefund(inv, paymentId)
+                        }
+                        voidingPending={
+                          voidPending.isPending &&
+                          voidPending.variables?.invoiceId === inv.id
+                        }
+                        resolvingPaymentId={
+                          resolveRefund.isPending
+                            ? resolveRefund.variables?.paymentId ?? null
+                            : null
+                        }
                       />
                     ))
                   )}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { useAuth } from '@/src/hooks/useAuth';
 import {
   useCreateAnnouncement,
   useUpdateAnnouncement,
@@ -46,6 +47,8 @@ type Props = {
  */
 const AnnouncementForm = ({ initial = null, onClose }: Props) => {
   const isEdit = !!initial;
+  const { user } = useAuth();
+  const hasSchool = !!user?.school?.id;
 
   const { data: sections } = useGetAllSections();
   const create = useCreateAnnouncement();
@@ -56,7 +59,9 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
   const [body, setBody] = useState(initial?.body ?? '');
   const [type, setType] = useState<AnnouncementType>(initial?.type ?? 'Normal');
   const [rescope, setRescope] = useState(!isEdit);
-  const [audience, setAudience] = useState<AnnouncementAudience>('School');
+  const [audience, setAudience] = useState<AnnouncementAudience>(
+    hasSchool ? 'School' : 'Global',
+  );
   const [sectionId, setSectionId] = useState('');
   const [isPinned, setIsPinned] = useState(false);
 
@@ -166,7 +171,10 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
         <>
           <FieldLabel>Audience</FieldLabel>
           <View className="flex-row flex-wrap" style={{ gap: 8 }}>
-            {AUDIENCE_ORDER.map((a) => {
+            {(hasSchool
+              ? AUDIENCE_ORDER
+              : AUDIENCE_ORDER.filter((a) => a !== 'School')
+            ).map((a) => {
               const active = a === audience;
               return (
                 <Pressable
@@ -190,6 +198,9 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
           </View>
           <Text className="text-xs text-gray-400 mt-2 mb-4">
             {AUDIENCE_COPY[audience].hint}
+            {!hasSchool
+              ? ' Your account has no school assigned, so School-wide posts are unavailable.'
+              : ''}
           </Text>
 
           {audience === 'Section' ? (

@@ -121,6 +121,7 @@ export const useActivateUser = () => {
 
 export const useTransferStudent = () => {
   const invalidate = useInvalidateUserState();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationKey: ['users', 'transfer'],
     mutationFn: ({
@@ -130,7 +131,15 @@ export const useTransferStudent = () => {
       studentId: string;
       body: TransferStudentBody;
     }) => transferStudent(studentId, body),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      // The server moves an unpaid invoice to the target section's fee
+      // structure (or deletes it when the target has none) and may create one
+      // from the target structure, so cached fee screens are stale.
+      queryClient.invalidateQueries({ queryKey: ['student-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoice'] });
+      queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
+    },
   });
 };
 

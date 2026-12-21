@@ -17,11 +17,14 @@
 export const MAIL_REQUEST_TIMEOUT_MS = 160_000;
 
 /**
- * A cohort batch has a 5-minute budget, and the send running when it expires is
- * still allowed its own two minutes, so the hard ceiling is ~7 minutes. That tail
- * only matters when a mail host dies mid-batch.
+ * Roster CSV import.
+ *
+ * Credential emails are queued in the background after the DB transaction
+ * commits, so the HTTP request no longer waits on SMTP. A large multipart
+ * upload plus the server's 30s transaction budget can still outlast the
+ * default 15s timeout.
  */
-export const BULK_MAIL_REQUEST_TIMEOUT_MS = 460_000;
+export const ROSTER_IMPORT_TIMEOUT_MS = 120_000;
 
 /**
  * Invoice generation writes one row per active student in the section, in one

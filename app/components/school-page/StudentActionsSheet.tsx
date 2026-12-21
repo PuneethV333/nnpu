@@ -9,6 +9,7 @@ import {
   useTransferStudent,
 } from '@/src/hooks/useUsers';
 import type { Section } from '@/src/types/section';
+import { sectionStreamValue } from '@/src/libs/sectionLabels';
 import { errorMessage } from '@/src/libs/errorMessage';
 import { BottomSheet, FieldLabel, PrimaryButton } from '@/components/ui/Primitives';
 import SectionChips from '@/components/ui/SectionChips';
@@ -88,7 +89,18 @@ const StudentActionsSheet = ({
   const sendCredentials = useSendCredentials();
   const transfer = useTransferStudent();
 
-  const destinations = sections.filter((s) => s.id !== currentSection.id);
+  const currentStream = sectionStreamValue(currentSection.session);
+  const destinations = sections.filter((s) => {
+    if (s.id === currentSection.id) return false;
+    // The server refuses cross-academic-year transfers and rejects a stream
+    // mismatch against the student's combination. Sections are stream-scoped,
+    // so filtering by the current section's stream removes the obvious dead
+    // ends before the admin taps one.
+    if (s.academicYearId !== currentSection.academicYearId) return false;
+    return currentStream
+      ? sectionStreamValue(s.session) === currentStream
+      : true;
+  });
   const target = destinations.find((s) => s.id === targetId) ?? null;
 
   const fail = (title: string) => (err: unknown) => Alert.alert(title, errorMessage(err));
@@ -211,10 +223,18 @@ const StudentActionsSheet = ({
         onClose={onClose}
       >
         {destinations.length === 0 ? (
-          <Text className="text-sm text-gray-400">There is no other section to move to.</Text>
+          <Text className="text-sm text-gray-400">
+            There is no other section in the same stream and academic year to
+            move to.
+          </Text>
         ) : (
           <>
             <FieldLabel>Destination</FieldLabel>
+            <Text className="text-xs text-gray-400 mb-3">
+              {currentStream
+                ? `Only ${currentStream} sections in ${currentSection.academicYearLabel} can receive this student.`
+                : `Only sections in ${currentSection.academicYearLabel} can receive this student.`}
+            </Text>
             <SectionChips
               sections={destinations}
               selectedIds={targetId ? [targetId] : []}
@@ -247,7 +267,12 @@ const StudentActionsSheet = ({
       <ActionRow
         icon="shuffle"
         label="Move to another section"
-        hint="Transfer between sections."
+        hint={
+          isActive === false
+            ? 'Reactivate the student before moving them.'
+            : 'Move within the same stream and academic year.'
+        }
+        disabled={isActive === false}
         onPress={() => setMode('transfer')}
       />
       <ActionRow

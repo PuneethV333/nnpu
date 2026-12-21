@@ -77,12 +77,18 @@ export const useSetClassTeacher = () => {
 };
 
 export const useAssignSubjects = () => {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateSectionState();
   return useMutation({
     mutationKey: ['sections', 'assign-subjects'],
     mutationFn: ({ sectionId, body }: { sectionId: string; body: AssignSubjectsBody }) =>
       assignSubjects(sectionId, body),
-    onSuccess: (_res, vars) => invalidate(vars.sectionId),
+    onSuccess: (_res, vars) => {
+      invalidate(vars.sectionId);
+      // The server clears `TimetableSlot.teacherId` for teachers removed from
+      // a subject, so cached timetables and the admin editor are stale too.
+      queryClient.invalidateQueries({ queryKey: ['time-table'] });
+    },
   });
 };
 
