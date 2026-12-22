@@ -153,7 +153,8 @@ CORS_ORIGINS=http://localhost:3000
 # Neon optional direct URL for migrations only (prisma.config.ts prefers it)
 # DIRECT_URL=postgresql://user:pass@direct-host:5432/db
 
-# Max pg pool size per instance (default 5)
+# Max pg pool size per instance (default 5). Cloud Run allows up to 3
+# instances, so the deployment needs at least 15 database connections.
 DB_POOL_MAX=5
 
 # Cloud Run scheduler OIDC auth (optional locally; required for /v1/internal/*)

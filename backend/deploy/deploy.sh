@@ -14,6 +14,10 @@ SCHEDULER_SA="${SCHEDULER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 # Redis-backed throttling is deployed, so multiple instances are safe.
 # Set MAX_INSTANCES=1 if running with in-memory throttling only.
 MAX_INSTANCES="${MAX_INSTANCES:-3}"
+# Each instance opens at most this many Postgres connections; total demand is
+# DB_POOL_MAX * MAX_INSTANCES (default 5 * 3 = 15). Section 4 checks the
+# database's max_connections against that product before deploying.
+DB_POOL_MAX="${DB_POOL_MAX:-5}"
 
 SECRET_NAMES=(
   DATABASE_URL
@@ -49,6 +53,13 @@ fi
 for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID SMTP_USER SMTP_FROM; do
   if [[ -z "${!var:-}" ]]; then
     echo "ERROR: ${var} must be set in the environment before running this script." >&2
+    exit 1
+  fi
+done
+
+for var in MAX_INSTANCES DB_POOL_MAX; do
+  if ! [[ "${!var}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: ${var} must be a positive integer." >&2
     exit 1
   fi
 done
@@ -205,6 +216,49 @@ fi
   cd "${BACKEND_DIR}"
   DIRECT_URL="${MIGRATION_URL}" npx prisma migrate deploy
 )
+
+# Each Cloud Run instance can open up to DB_POOL_MAX connections, so
+# MAX_INSTANCES copies need DB_POOL_MAX * MAX_INSTANCES on the database.
+REQUIRED_DB_CONNECTIONS=$((DB_POOL_MAX * MAX_INSTANCES))
+echo "Checking database connection limit: ${REQUIRED_DB_CONNECTIONS} required (${DB_POOL_MAX} pool x ${MAX_INSTANCES} instances)..."
+(
+  cd "${BACKEND_DIR}"
+  DB_CHECK_URL="${MIGRATION_URL}" \
+  REQUIRED_DB_CONNECTIONS="${REQUIRED_DB_CONNECTIONS}" \
+  DB_POOL_MAX="${DB_POOL_MAX}" \
+  MAX_INSTANCES="${MAX_INSTANCES}" \
+  node - <<'NODE'
+const { Client } = require('pg');
+
+const required = Number(process.env.REQUIRED_DB_CONNECTIONS);
+const client = new Client({ connectionString: process.env.DB_CHECK_URL });
+
+(async () => {
+  await client.connect();
+  try {
+    const { rows } = await client.query(
+      "SELECT current_setting('max_connections') AS max_connections",
+    );
+    const maxConnections = Number(rows[0]?.max_connections);
+    if (!Number.isFinite(maxConnections) || maxConnections < required) {
+      console.error(
+        `ERROR: database max_connections (${maxConnections}) is below required ${required} (${process.env.DB_POOL_MAX} pool x ${process.env.MAX_INSTANCES} instances).`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.log(
+      `Database max_connections=${maxConnections} (required ${required}).`,
+    );
+  } finally {
+    await client.end();
+  }
+})().catch((err) => {
+  console.error(`ERROR: could not check database connection limit: ${err.message}`);
+  process.exitCode = 1;
+});
+NODE
+)
 unset MIGRATION_URL MIGRATION_DATABASE_URL
 
 # --- 5. Cloud Run deploy ----------------------------------------------------
@@ -221,6 +275,7 @@ ENV_VARS=(
   "FIREBASE_CLIENT_EMAIL=${FIREBASE_CLIENT_EMAIL}"
   "RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID}"
   "SCHEDULER_SA_EMAIL=${SCHEDULER_SA}"
+  "DB_POOL_MAX=${DB_POOL_MAX}"
 )
 if [[ -n "${CORS_ORIGINS}" ]]; then
   ENV_VARS+=("CORS_ORIGINS=${CORS_ORIGINS}")

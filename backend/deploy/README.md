@@ -52,7 +52,7 @@ omitted because Joi rejects empty strings for optional string variables.
 | `RAZORPAY_KEY_ID` | Razorpay API key ID (required) |
 | `SCHEDULER_SA_EMAIL` | `scheduler-invoker@<project>.iam.gserviceaccount.com` |
 | `CRON_AUDIENCE` | Cloud Run service URL (placeholder on first deploy), updated to the real URL after deploy by `deploy.sh` |
-| `DB_POOL_MAX` | Optional; defaults to `5` (pg pool size per instance) |
+| `DB_POOL_MAX` | Optional; defaults to `5` (pg pool size per instance). Total demand is `DB_POOL_MAX × MAX_INSTANCES` (default `5 × 3 = 15`); `deploy.sh` checks the database's `max_connections` is at least that many before deploying. |
 
 ### Variables not set on Cloud Run
 
@@ -90,6 +90,8 @@ omitted because Joi rejects empty strings for optional string variables.
    - creates the `nnpu-backend-runtime` and `scheduler-invoker` service accounts;
    - creates/updates the secrets and grants the runtime SA `secretAccessor`;
    - runs `npx prisma migrate deploy` before releasing the new revision;
+   - verifies database `max_connections` can cover `DB_POOL_MAX × MAX_INSTANCES`
+     (default `5 × 3 = 15`) and aborts if not;
    - deploys the Cloud Run service (`--source .`, `--allow-unauthenticated`,
      `--timeout=600`, `--min-instances=0`, `--max-instances=3` since rate
      limiting is Redis-backed);
@@ -174,6 +176,12 @@ endpoint.
   ioredis client and fails open (logs the error) when Redis is unreachable, so
   a Redis outage does not take the API down. `MAX_INSTANCES` defaults to `3`;
   set `MAX_INSTANCES=1` if you ever switch back to in-memory throttling.
+- Database connections: Cloud Run runs at most 3 instances and each instance's
+  pg pool opens at most "DB_POOL_MAX" (default 5) connections, so the deployment
+  needs at least 15 server connections. `deploy.sh` keeps `--max-instances` at 3
+  by default and aborts if the database's `max_connections` is lower than
+  `DB_POOL_MAX × MAX_INSTANCES`. Raise either value only after confirming the
+  database plan allows the larger total.
 - The container listens on `PORT`/`0.0.0.0`; Cloud Run injects `PORT=8080`.
 - `DIRECT_URL` is not added to Cloud Run; it is only for migration tooling.
 - Container startup does **not** run migrations.
