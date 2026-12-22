@@ -28,6 +28,14 @@ import { assertSectionAccess } from '@/common/utils/section-students.util';
 const UNLINKED_PENDING_TTL_MS = 2 * 60 * 1000;
 const LINKED_PENDING_TTL_MS = 30 * 60 * 1000;
 
+type ConfirmPaymentResult = {
+  alreadyProcessed: boolean;
+  invoiceId: string;
+  refundAmount: number;
+  studentId: string;
+  amountApplied: number;
+};
+
 @Injectable()
 export class FeesService {
   constructor(
@@ -51,6 +59,23 @@ export class FeesService {
     }
 
     return { userId: auth.userId, role: auth.user.role };
+  }
+
+  private formatAmount(paise: number): string {
+    return (paise / 100).toLocaleString('en-IN', {
+      minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  private notifyPaymentSuccess(studentId: string, amountPaise: number): void {
+    const formattedAmount = this.formatAmount(amountPaise);
+    void this.notifications.notifyUsers(
+      [studentId],
+      NotificationType.PaymentSuccessful,
+      'Payment Successful',
+      `Your fee payment of ₹${formattedAmount} has been recorded.`,
+    );
   }
 
   async createFeeStructure(dto: CreateFeeStructureDto) {
@@ -212,10 +237,7 @@ export class FeesService {
       throw err;
     }
 
-    const formattedAmount = (totalAmount / 100).toLocaleString('en-IN', {
-      minimumFractionDigits: totalAmount % 100 === 0 ? 0 : 2,
-      maximumFractionDigits: 2,
-    });
+    const formattedAmount = this.formatAmount(totalAmount);
 
     void this.notifications.notifyUsers(
       toInvoice.map((s) => s.id),
@@ -570,65 +592,71 @@ export class FeesService {
    * amount is allowed for part payments.
    */
   async recordManualPayment(invoiceId: string, dto: RecordManualPaymentDto) {
-    return this.prisma.$transaction(async (tx) => {
-      const invoiceRows = await tx.$queryRaw<
-        Array<{
-          id: string;
-          studentId: string;
-          totalAmount: number;
-          paidAmount: number;
-        }>
-      >`
-        SELECT "id", "studentId", "totalAmount", "paidAmount"
-        FROM "Invoice"
-        WHERE "id" = ${invoiceId}
-        FOR UPDATE
-      `;
-      const invoice = invoiceRows[0];
-      if (!invoice) {
-        throw new NotFoundException('invoice not found');
-      }
+    const { studentId, ...response } = await this.prisma.$transaction(
+      async (tx) => {
+        const invoiceRows = await tx.$queryRaw<
+          Array<{
+            id: string;
+            studentId: string;
+            totalAmount: number;
+            paidAmount: number;
+          }>
+        >`
+          SELECT "id", "studentId", "totalAmount", "paidAmount"
+          FROM "Invoice"
+          WHERE "id" = ${invoiceId}
+          FOR UPDATE
+        `;
+        const invoice = invoiceRows[0];
+        if (!invoice) {
+          throw new NotFoundException('invoice not found');
+        }
 
-      const balance = invoice.totalAmount - invoice.paidAmount;
-      if (balance <= 0) {
-        throw new ConflictException('Invoice is already fully paid');
-      }
+        const balance = invoice.totalAmount - invoice.paidAmount;
+        if (balance <= 0) {
+          throw new ConflictException('Invoice is already fully paid');
+        }
 
-      const amount = dto.amount ?? balance;
-      if (amount > balance) {
-        // Unlike a captured Razorpay payment, which has already happened and can
-        // only be refunded, this is entered by hand: refuse it and let the clerk
-        // correct the figure instead of recording money the school must hand back.
-        throw new BadRequestException(
-          `Amount is more than the outstanding balance (${balance} paise)`,
-        );
-      }
+        const amount = dto.amount ?? balance;
+        if (amount > balance) {
+          // Unlike a captured Razorpay payment, which has already happened and can
+          // only be refunded, this is entered by hand: refuse it and let the clerk
+          // correct the figure instead of recording money the school must hand back.
+          throw new BadRequestException(
+            `Amount is more than the outstanding balance (${balance} paise)`,
+          );
+        }
 
-      const payment = await tx.payment.create({
-        data: {
-          invoiceId: invoice.id,
+        const payment = await tx.payment.create({
+          data: {
+            invoiceId: invoice.id,
+            studentId: invoice.studentId,
+            amount,
+            method: dto.method,
+            status: 'Success',
+            reference: dto.reference?.trim() || null,
+            paidAt: new Date(),
+          },
+          select: { id: true },
+        });
+
+        await this.creditInvoice(tx, invoice.id, amount);
+
+        return {
           studentId: invoice.studentId,
-          amount,
+          paymentId: payment.id,
+          invoiceId: invoice.id,
           method: dto.method,
-          status: 'Success',
-          reference: dto.reference?.trim() || null,
-          paidAt: new Date(),
-        },
-        select: { id: true },
-      });
+          amount,
+          totalAmount: invoice.totalAmount,
+          paidAmount: invoice.paidAmount + amount,
+          balanceAmount: balance - amount,
+        };
+      },
+    );
 
-      await this.creditInvoice(tx, invoice.id, amount);
-
-      return {
-        paymentId: payment.id,
-        invoiceId: invoice.id,
-        method: dto.method,
-        amount,
-        totalAmount: invoice.totalAmount,
-        paidAmount: invoice.paidAmount + amount,
-        balanceAmount: balance - amount,
-      };
-    });
+    this.notifyPaymentSuccess(studentId, response.amount);
+    return response;
   }
 
   private isPendingPaymentStale(
@@ -832,7 +860,7 @@ export class FeesService {
 
     if (result.refundAmount > 0) {
       this.logger.warn(
-        `[payment] captured payment ${razorpay_payment_id} exceeds invoice ${result.invoiceId} balance by ${result.refundAmount} paise; refund required`,
+        `[payment] captured payment ${razorpay_payment_id} for invoice ${result.invoiceId} requires a refund of ${result.refundAmount} paise`,
       );
       return {
         alreadyProcessed: false,
@@ -951,12 +979,8 @@ export class FeesService {
     razorpayOrderId: string,
     providerFields: { razorpayPaymentId: string; razorpaySignature?: string },
     capturedAmount: number,
-  ): Promise<{
-    alreadyProcessed: boolean;
-    invoiceId: string;
-    refundAmount: number;
-  }> {
-    return this.prisma.$transaction(async (tx) => {
+  ): Promise<ConfirmPaymentResult> {
+    const result = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUnique({
         where: { razorpayOrderId },
       });
@@ -966,44 +990,137 @@ export class FeesService {
       }
 
       const invoiceRows = await tx.$queryRaw<
-        Array<{ id: string; totalAmount: number; paidAmount: number }>
+        Array<{
+          id: string;
+          studentId: string;
+          totalAmount: number;
+          paidAmount: number;
+        }>
       >`
-        SELECT "id", "totalAmount", "paidAmount"
+        SELECT "id", "studentId", "totalAmount", "paidAmount"
         FROM "Invoice"
         WHERE "id" = ${payment.invoiceId}
         FOR UPDATE
       `;
       const invoice = invoiceRows[0];
       if (!invoice) throw new NotFoundException('Invoice not found');
+      const studentId = invoice.studentId || payment.studentId;
 
       if (payment.status === 'Success' || payment.status === 'RefundRequired') {
         return {
           alreadyProcessed: true,
           invoiceId: payment.invoiceId,
           refundAmount: payment.refundAmount,
+          studentId,
+          amountApplied: 0,
+        };
+      }
+
+      // An expiry/void writes a Failed row with an explanatory reference.
+      // Such an order was deliberately closed; a late Razorpay capture on it
+      // must be refunded, never credited to the invoice as a success.
+      const wasClosed =
+        payment.status === 'Failed' &&
+        payment.reference !== null &&
+        payment.reference !== undefined;
+
+      if (wasClosed) {
+        const claim = await tx.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: 'Failed',
+            reference: { not: null },
+          },
+          data: {
+            ...providerFields,
+            amount: capturedAmount,
+            refundAmount: capturedAmount,
+            status: 'RefundRequired',
+            paidAt: new Date(),
+          },
+        });
+
+        if (claim.count === 0) {
+          const currentPayment = await tx.payment.findUnique({
+            where: { id: payment.id },
+            select: { refundAmount: true },
+          });
+          return {
+            alreadyProcessed: true,
+            invoiceId: payment.invoiceId,
+            refundAmount: currentPayment?.refundAmount ?? 0,
+            studentId,
+            amountApplied: 0,
+          };
+        }
+
+        return {
+          alreadyProcessed: false,
+          invoiceId: payment.invoiceId,
+          refundAmount: capturedAmount,
+          studentId,
+          amountApplied: 0,
         };
       }
 
       const claim = await tx.payment.updateMany({
-        where: { id: payment.id, status: { in: ['Pending', 'Failed'] } },
+        where: {
+          id: payment.id,
+          OR: [{ status: 'Pending' }, { status: 'Failed', reference: null }],
+        },
         data: {
           ...providerFields,
           amount: capturedAmount,
           refundAmount: 0,
           status: 'Success',
           paidAt: new Date(),
+          reference: null,
         },
       });
 
       if (claim.count === 0) {
         const currentPayment = await tx.payment.findUnique({
           where: { id: payment.id },
-          select: { refundAmount: true },
+          select: { status: true, reference: true, refundAmount: true },
         });
+
+        // The row may have been voided/expired between the read and the claim.
+        if (
+          currentPayment?.status === 'Failed' &&
+          currentPayment.reference !== null &&
+          currentPayment.reference !== undefined
+        ) {
+          const closedClaim = await tx.payment.updateMany({
+            where: {
+              id: payment.id,
+              status: 'Failed',
+              reference: { not: null },
+            },
+            data: {
+              ...providerFields,
+              amount: capturedAmount,
+              refundAmount: capturedAmount,
+              status: 'RefundRequired',
+              paidAt: new Date(),
+            },
+          });
+          if (closedClaim.count === 1) {
+            return {
+              alreadyProcessed: false,
+              invoiceId: payment.invoiceId,
+              refundAmount: capturedAmount,
+              studentId,
+              amountApplied: 0,
+            };
+          }
+        }
+
         return {
           alreadyProcessed: true,
           invoiceId: payment.invoiceId,
           refundAmount: currentPayment?.refundAmount ?? 0,
+          studentId,
+          amountApplied: 0,
         };
       }
 
@@ -1026,8 +1143,20 @@ export class FeesService {
         alreadyProcessed: false,
         invoiceId: payment.invoiceId,
         refundAmount,
+        studentId,
+        amountApplied: amountToApply,
       };
     });
+
+    if (
+      !result.alreadyProcessed &&
+      result.refundAmount === 0 &&
+      result.amountApplied > 0
+    ) {
+      this.notifyPaymentSuccess(result.studentId, result.amountApplied);
+    }
+
+    return result;
   }
 
   /**
@@ -1176,7 +1305,7 @@ export class FeesService {
 
     if (result.refundAmount > 0) {
       this.logger.error(
-        `[razorpay-webhook] captured payment ${paymentId} exceeds invoice ${result.invoiceId} balance by ${result.refundAmount} paise; refund required`,
+        `[razorpay-webhook] captured payment ${paymentId} for invoice ${result.invoiceId} requires a refund of ${result.refundAmount} paise`,
       );
       return { received: true };
     }

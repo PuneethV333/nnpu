@@ -401,9 +401,103 @@ describe('FeesService', () => {
       });
 
       expect(razorpay.fetchPayment).toHaveBeenCalledWith('pay_1');
-      expect(transaction.payment.updateMany).toHaveBeenCalledTimes(1);
+      expect(transaction.payment.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'payment-1',
+          OR: [{ status: 'Pending' }, { status: 'Failed', reference: null }],
+        },
+        data: expect.objectContaining({
+          razorpayPaymentId: 'pay_1',
+          razorpaySignature: 'signature',
+          amount: 6000,
+          refundAmount: 0,
+          status: 'Success',
+          reference: null,
+        }),
+      });
       expect(transaction.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyUsers).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyUsers).toHaveBeenCalledWith(
+        ['student-1'],
+        'PaymentSuccessful',
+        'Payment Successful',
+        'Your fee payment of ₹60 has been recorded.',
+      );
     });
+
+    it('does not notify again for an already-processed payment', async () => {
+      transaction.payment.findUnique.mockResolvedValue({
+        id: 'payment-1',
+        invoiceId: 'invoice-1',
+        studentId: 'student-1',
+        amount: 6000,
+        refundAmount: 0,
+        method: 'RAZORPAY',
+        status: 'Success',
+      });
+
+      await expect(
+        service.verifyPayment({
+          razorpay_order_id: 'order_open',
+          razorpay_payment_id: 'pay_1',
+          razorpay_signature: 'signature',
+        }),
+      ).resolves.toEqual({
+        alreadyProcessed: true,
+        refundRequired: false,
+        refundAmount: 0,
+      });
+
+      expect(transaction.payment.updateMany).not.toHaveBeenCalled();
+      expect(notifications.notifyUsers).not.toHaveBeenCalled();
+    });
+
+    it.each(['Expired', 'Voided by admin'])(
+      'marks a late capture on a %s order as RefundRequired instead of Success',
+      async (reference) => {
+        transaction.payment.findUnique.mockResolvedValue({
+          id: 'payment-closed',
+          invoiceId: 'invoice-1',
+          studentId: 'student-1',
+          amount: 6000,
+          refundAmount: 0,
+          method: 'RAZORPAY',
+          status: 'Failed',
+          reference,
+        });
+
+        await expect(
+          service.verifyPayment({
+            razorpay_order_id: 'order_open',
+            razorpay_payment_id: 'pay_1',
+            razorpay_signature: 'signature',
+          }),
+        ).resolves.toEqual({
+          alreadyProcessed: false,
+          refundRequired: true,
+          refundAmount: 6000,
+        });
+
+        expect(transaction.payment.updateMany).toHaveBeenCalledWith({
+          where: {
+            id: 'payment-closed',
+            status: 'Failed',
+            reference: { not: null },
+          },
+          data: expect.objectContaining({
+            razorpayPaymentId: 'pay_1',
+            razorpaySignature: 'signature',
+            amount: 6000,
+            refundAmount: 6000,
+            status: 'RefundRequired',
+          }),
+        });
+        expect(transaction.payment.updateMany).toHaveBeenCalledTimes(1);
+        expect(transaction.payment.update).not.toHaveBeenCalled();
+        expect(transaction.$executeRaw).not.toHaveBeenCalled();
+        expect(notifications.notifyUsers).not.toHaveBeenCalled();
+      },
+    );
 
     /**
      * Test mode captures instantly, so a walkthrough there never reaches this
@@ -546,6 +640,13 @@ describe('FeesService', () => {
         paidAmount: 10000,
         balanceAmount: 0,
       });
+      expect(notifications.notifyUsers).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyUsers).toHaveBeenCalledWith(
+        ['student-1'],
+        'PaymentSuccessful',
+        'Payment Successful',
+        'Your fee payment of ₹60 has been recorded.',
+      );
     });
 
     it('records a part payment and keeps a reference', async () => {
@@ -677,6 +778,56 @@ describe('FeesService', () => {
         data: { status: 'RefundRequired', refundAmount: 5000 },
       });
       expect(transaction.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyUsers).not.toHaveBeenCalled();
+    });
+
+    it('treats a late capture on an expired order as RefundRequired, not Success', async () => {
+      transaction.payment.findUnique.mockResolvedValue({
+        id: 'payment-expired',
+        invoiceId: 'invoice-1',
+        studentId: 'student-1',
+        amount: 6000,
+        refundAmount: 0,
+        method: 'RAZORPAY',
+        status: 'Failed',
+        reference: 'Expired',
+      });
+      const body = Buffer.from(
+        JSON.stringify({
+          event: 'payment.captured',
+          payload: {
+            payment: {
+              entity: {
+                id: 'pay_late_expired',
+                order_id: 'order_expired',
+                amount: 6000,
+                currency: 'INR',
+              },
+            },
+          },
+        }),
+      );
+
+      await expect(
+        service.handleWebhookEvent(body, sign(body.toString())),
+      ).resolves.toEqual({ received: true });
+
+      expect(transaction.payment.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'payment-expired',
+          status: 'Failed',
+          reference: { not: null },
+        },
+        data: expect.objectContaining({
+          razorpayPaymentId: 'pay_late_expired',
+          amount: 6000,
+          refundAmount: 6000,
+          status: 'RefundRequired',
+        }),
+      });
+      expect(transaction.payment.update).not.toHaveBeenCalled();
+      expect(transaction.$executeRaw).not.toHaveBeenCalled();
+      expect(notifications.notifyUsers).not.toHaveBeenCalled();
     });
 
     /**
@@ -717,6 +868,12 @@ describe('FeesService', () => {
 
       expect(razorpay.capturePayment).toHaveBeenCalledWith('pay_1', 6000);
       expect(transaction.payment.updateMany).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyUsers).toHaveBeenCalledWith(
+        ['student-1'],
+        'PaymentSuccessful',
+        'Payment Successful',
+        'Your fee payment of ₹60 has been recorded.',
+      );
     });
 
     it('ignores unrelated event types', async () => {
