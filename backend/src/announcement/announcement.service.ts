@@ -144,6 +144,7 @@ export class AnnouncementService {
       title: string;
       body: string;
       type: latest['type'];
+      isPinned: boolean;
       examEndsAt: Date | null;
       imageUrl: string | null;
       author: { details?: { name: string; profilePic: string } | null };
@@ -156,6 +157,7 @@ export class AnnouncementService {
       body: announcement.body,
       type: announcement.type,
       id: announcement.id,
+      isPinned: announcement.isPinned,
       examEndsAt: announcement.examEndsAt
         ? announcement.examEndsAt.toISOString()
         : null,

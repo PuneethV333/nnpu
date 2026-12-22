@@ -32,7 +32,8 @@ export const latestAnnouncementSchema = z.object({
   type: announcementTypeSchema,
   profilePic: z.string(),
   // `nullish` for the same reason as the app: pre-existing Redis cache
-  // entries predate this field.
+  // entries predate these fields.
+  isPinned: z.boolean().nullish(),
   examEndsAt: z.string().nullish(),
   imageUrl: z.string().nullish(),
 });

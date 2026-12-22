@@ -8,6 +8,7 @@ export const latestSchema = z.object({
   body: z.string(),
   profilePic: z.string(),
   id: z.string(),
+  isPinned: z.boolean(),
   examEndsAt: z.string().nullable(),
   imageUrl: z.string().nullable(),
 });

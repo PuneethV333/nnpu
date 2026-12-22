@@ -35,8 +35,10 @@ export const latestSchema = z.object({
   body: z.string(),
   profilePic: z.string(),
   id: z.string(),
-  // `nullish` rather than `nullable`: announcements cached in Redis before this
-  // field existed omit it, and a strict parse would blank the feed until TTL.
+  // `nullish` rather than `nullable` for the fields added later: announcements
+  // cached in Redis before they existed omit them, and a strict parse would
+  // blank the feed until TTL.
+  isPinned: z.boolean().nullish(),
   examEndsAt: z.string().nullish(),
   imageUrl: z.string().nullish(),
 });

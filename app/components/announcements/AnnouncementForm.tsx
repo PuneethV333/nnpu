@@ -75,11 +75,13 @@ const IMAGE_PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
  * Mounted only while open, so every field initialises fresh from `initial`
  * without a reset effect.
  *
- * Edit semantics follow `UpdateAnnouncementBody`: the read payload does not
- * carry audience / section / pinned, so they cannot be pre-filled. They are
- * only sent when the admin explicitly chooses to re-scope — and then
+ * Edit semantics follow `UpdateAnnouncementBody`: the read payload carries
+ * `isPinned` but not audience / section, so the latter cannot be pre-filled and
+ * are only sent when the admin explicitly chooses to re-scope — and then
  * `audience` and `sectionId` always travel together, because the server
- * answers 400 to a lone `sectionId`.
+ * answers 400 to a lone `sectionId`. Pinning is independent of audience and is
+ * only sent when the admin actually toggles it, so re-scoping can never clear
+ * an existing pin by accident.
  */
 const AnnouncementForm = ({ initial = null, onClose }: Props) => {
   const isEdit = !!initial;
@@ -99,7 +101,8 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
     hasSchool ? 'School' : 'Global',
   );
   const [sectionId, setSectionId] = useState('');
-  const [isPinned, setIsPinned] = useState(false);
+  const [isPinned, setIsPinned] = useState(initial?.isPinned ?? false);
+  const [pinTouched, setPinTouched] = useState(false);
   const initialExamEndDate = initial?.examEndsAt
     ? ymdFromIso(initial.examEndsAt)
     : '';
@@ -224,13 +227,11 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
       if (examEndIso && examEndDate !== initialExamEndDate) {
         diff.examEndsAt = examEndIso;
       }
-      if (rescope) {
-        diff.audience = audience;
-        if (audience === 'Section') diff.sectionId = sectionId;
-      }
-    } else if (rescope) {
-      diff.audience = audience;
+    } else if (pinTouched) {
       diff.isPinned = isPinned;
+    }
+    if (rescope) {
+      diff.audience = audience;
       if (audience === 'Section') diff.sectionId = sectionId;
     }
 
@@ -459,27 +460,27 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
             </View>
           ) : null}
 
-          {!isExam ? (
-            <View className="flex-row items-center justify-between mb-5">
-              <View className="flex-1 pr-3">
-                <Text className="text-sm font-medium text-gray-900">Pin to top</Text>
-                <Text className="text-xs text-gray-500 mt-0.5">
-                  Pinned posts stay above newer ones.
-                </Text>
-              </View>
-              <Switch
-                value={isPinned}
-                onValueChange={setIsPinned}
-                trackColor={{ true: colors.accent, false: '#E5E7EB' }}
-              />
-            </View>
-          ) : (
-            <View className="mb-2" />
-          )}
         </>
-      ) : (
-        <View className="mb-2" />
-      )}
+      ) : null}
+
+      {!isExam ? (
+        <View className="flex-row items-center justify-between mb-5">
+          <View className="flex-1 pr-3">
+            <Text className="text-sm font-medium text-gray-900">Pin to top</Text>
+            <Text className="text-xs text-gray-500 mt-0.5">
+              Pinned posts stay above newer ones.
+            </Text>
+          </View>
+          <Switch
+            value={isPinned}
+            onValueChange={(value) => {
+              setIsPinned(value);
+              setPinTouched(true);
+            }}
+            trackColor={{ true: colors.accent, false: '#E5E7EB' }}
+          />
+        </View>
+      ) : null}
 
       <PrimaryButton
         label={isEdit ? 'Save changes' : 'Post announcement'}

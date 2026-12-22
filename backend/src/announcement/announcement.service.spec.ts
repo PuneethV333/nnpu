@@ -219,6 +219,7 @@ describe('AnnouncementService writes', () => {
         examEndsAt: new Date(examEndsAt),
       });
       expect(result.examEndsAt).toBe(examEndsAt);
+      expect(result.isPinned).toBe(true);
     });
 
     it('rejects an Exam announcement without an end date', async () => {
@@ -397,6 +398,8 @@ describe('AnnouncementService writes', () => {
       });
 
       expect(updateData()).toMatchObject({ schoolId: null, sectionId: null });
+      // Re-scoping alone must not clear a manual pin.
+      expect(updateData()).not.toHaveProperty('isPinned');
     });
 
     it('rejects a sectionId sent without an audience change', async () => {
@@ -570,6 +573,25 @@ describe('AnnouncementService writes', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
 
       expect(prisma.announcement.create).not.toHaveBeenCalled();
+    });
+
+    it('projects isPinned so clients can display and preserve it on edit', async () => {
+      prisma.announcement.findMany.mockResolvedValue([
+        {
+          id: 'ann-1',
+          title: 'Pinned notice',
+          body: 'Read me',
+          type: AnnouncementTypes.Normal,
+          isPinned: true,
+          examEndsAt: null,
+          imageUrl: null,
+          author: { details: { name: 'Admin One', profilePic: '' } },
+        },
+      ]);
+
+      const result = await service.findLatest('admin-1');
+
+      expect(result.data[0].isPinned).toBe(true);
     });
 
     it('includes class-teacher sections even with no subject assignments', async () => {
