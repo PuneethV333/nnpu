@@ -60,8 +60,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     (async () => {
-      const accessToken = await tokenStore.getAccessToken();
-      if (!accessToken) {
+      const [accessToken, refreshToken] = await Promise.all([
+        tokenStore.getAccessToken(),
+        tokenStore.getRefreshToken(),
+      ]);
+
+      // A missing access token does not mean the session is gone: it expires
+      // after 30 minutes while the refresh token stays valid. Clearing here
+      // signed the user out on every cold start after that. Let `getMe()` go
+      // through the client interceptor, which refreshes on its 401 when a
+      // refresh token is available; only an empty store is a logged-out state.
+      if (!accessToken && !refreshToken) {
         await clearSession();
         return;
       }
