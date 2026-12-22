@@ -32,8 +32,8 @@ const PassOutResult = ({ result }: { result: PassOutResponse }) => (
             lower than expected:
           </Text>
           {result.classTeachersUntouched.map((t) => (
-            <Text key={t} className="text-xs font-semibold mt-0.5" style={{ color: '#92400E' }}>
-              • {t}
+            <Text key={t.name} className="text-xs font-semibold mt-0.5" style={{ color: '#92400E' }}>
+              • {t.name} — {t.reason}
             </Text>
           ))}
         </View>

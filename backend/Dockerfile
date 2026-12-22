@@ -10,6 +10,9 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
+# npm 10 (shipped with node:22-slim) rejects the lockfile; npm 11 accepts it.
+RUN npm install -g npm@11
+
 # Copy the Prisma inputs before npm ci: package.json's postinstall runs
 # `prisma generate`, which loads prisma.config.ts and prisma/schema.prisma.
 COPY package*.json ./

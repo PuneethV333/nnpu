@@ -1,10 +1,448 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client-js"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model User {
+  id                  String                  @id @default(uuid())
+  role                Role                    @default(Student)
+  isActive            Boolean                 @default(true)
+  schoolId            String?
+  sectionId           String?
+  combinationId       String?
+  language            SecondLanguage?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  announcements       Announcement[]          @relation("AnnouncementsAuthored")
+  markedAttendances   Attendance[]            @relation("MarkedByTeacher")
+  studentAttendances  Attendance[]            @relation("StudentAttendance")
+  auth                Auth?
+  deviceTokens        DeviceToken[]
+  invoices            Invoice[]
+  enteredMarks        Mark[]                  @relation("MarksEnteredBy")
+  studentMarks        Mark[]                  @relation("StudentMarks")
+  notifications       Notification[]
+  payments            Payment[]
+  details             PersonalDetails?
+  ReportCard          ReportCard[]
+  classTeacherOf      Section?                @relation("ClassTeacherOf")
+  teachingAssignments SectionSubjectTeacher[] @relation("TeacherAssignments")
+  subjectsTaught      TeacherSubject[]
+  timetableSlots      TimetableSlot[]
+  combination         Combination?            @relation(fields: [combinationId], references: [id])
+  school              School?                 @relation(fields: [schoolId], references: [id])
+  section             Section?                @relation("StudentSection", fields: [sectionId], references: [id])
+}
+
+model Auth {
+  id            String         @id @default(cuid())
+  userId        String         @unique
+  authId        String         @unique
+  password      String
+  tokenVersion  Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  user          User           @relation(fields: [userId], references: [id])
+  refreshTokens RefreshToken[]
+}
+
+model PersonalDetails {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  name       String
+  profilePic String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  email      String?  @unique
+  user       User     @relation(fields: [userId], references: [id])
+}
+
+model School {
+  id            String         @id @default(cuid())
+  name          String
+  noOfStudents  Int            @default(0)
+  noOfGirls     Int            @default(0)
+  noOfBoys      Int            @default(0)
+  noOfTeacher   Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  announcements Announcement[]
+  users         User[]
+}
+
+model AcademicYear {
+  id            String         @id @default(cuid())
+  label         String         @unique
+  startDate     DateTime       @db.Date
+  endDate       DateTime       @db.Date
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  feeStructures FeeStructure[]
+  ReportCard    ReportCard[]
+  sections      Section[]
+}
+
+model Class {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  sections  Section[]
+}
+
+model Combination {
+  id             String          @id @default(cuid())
+  stream         Stream
+  code           String          @unique
+  idCode         String
+  name           String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  timetableSlots TimetableSlot[]
+  students       User[]
+
+  @@unique([stream, idCode])
+}
+
+model Timetable {
+  id        String          @id @default(cuid())
+  sectionId String          @unique
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  section   Section         @relation(fields: [sectionId], references: [id])
+  slots     TimetableSlot[]
+}
+
+model Period {
+  id        String          @id @default(cuid())
+  stream    Stream
+  order     Int             @unique
+  startTime DateTime        @db.Time(6)
+  endTime   DateTime        @db.Time(6)
+  isBreak   Boolean         @default(false)
+  label     String?
+  slots     TimetableSlot[]
+}
+
+model TimetableSlot {
+  id            String          @id @default(cuid())
+  sectionId     String
+  periodId      String
+  day           Week
+  subjectId     String
+  teacherId     String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  timetableId   String?
+  combinationId String?
+  language      SecondLanguage?
+  combination   Combination?    @relation(fields: [combinationId], references: [id])
+  period        Period          @relation(fields: [periodId], references: [id])
+  section       Section         @relation(fields: [sectionId], references: [id])
+  subject       Subject         @relation(fields: [subjectId], references: [id])
+  teacher       User?           @relation(fields: [teacherId], references: [id])
+  timetable     Timetable?      @relation(fields: [timetableId], references: [id])
+
+  @@index([sectionId, day, periodId])
+}
+
+model Section {
+  id             String           @id @default(cuid())
+  name           String
+  classId        String
+  session        String           @default("A")
+  academicYearId String
+  classTeacherId String?          @unique
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  announcements  Announcement[]
+  assessments    Assessment[]
+  attendances    Attendance[]
+  feeStructures  FeeStructure[]
+  academicYear   AcademicYear     @relation(fields: [academicYearId], references: [id])
+  class          Class            @relation(fields: [classId], references: [id])
+  classTeacher   User?            @relation("ClassTeacherOf", fields: [classTeacherId], references: [id])
+  subjects       SectionSubject[]
+  timetable      Timetable?
+  timetableSlots TimetableSlot[]
+  students       User[]           @relation("StudentSection")
+
+  @@unique([classId, session, academicYearId])
+}
+
+model Subject {
+  id             String           @id @default(cuid())
+  name           String           @unique
+  hasPractical   Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  assessments    Assessment[]
+  sections       SectionSubject[]
+  teachers       TeacherSubject[]
+  timetableSlots TimetableSlot[]
+}
+
+model SectionSubject {
+  id        String                  @id @default(cuid())
+  sectionId String
+  subjectId String
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+  section   Section                 @relation(fields: [sectionId], references: [id])
+  subject   Subject                 @relation(fields: [subjectId], references: [id])
+  teachers  SectionSubjectTeacher[]
+
+  @@unique([sectionId, subjectId])
+}
+
+/// A subject a teacher teaches — a fact about the teacher, not an assignment.
+///
+/// Deliberately separate from `SectionSubjectTeacher`, which records which
+/// teacher takes a subject *in one section*, and deliberately not tied to a
+/// session. A teacher is created before they are staffed anywhere, and the
+/// staffing pickers have to be able to offer them before they hold any section
+/// assignment; nothing here decides who marks whose marks.
+model TeacherSubject {
+  id        String   @id @default(cuid())
+  teacherId String
+  subjectId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  subject   Subject  @relation(fields: [subjectId], references: [id])
+  teacher   User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, subjectId])
+  @@index([subjectId])
+}
+
+/// One teacher on one `SectionSubject`.
+///
+/// This was a singular, nullable `SectionSubject.teacherId`. A subject can be
+/// taught by more than one teacher, so it became its own row rather than
+/// multiple `SectionSubject` rows per subject — which would have broken the
+/// `[sectionId, subjectId]` unique that makes "the subject list of a section"
+/// well-defined at all.
+model SectionSubjectTeacher {
+  id               String         @id @default(cuid())
+  sectionSubjectId String
+  teacherId        String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  sectionSubject   SectionSubject @relation(fields: [sectionSubjectId], references: [id], onDelete: Cascade)
+  teacher          User           @relation("TeacherAssignments", fields: [teacherId], references: [id])
+
+  @@unique([sectionSubjectId, teacherId])
+  @@index([teacherId])
+}
+
+model AcademicCalendarDay {
+  id        String   @id @default(cuid())
+  date      DateTime @unique @db.Date
+  type      DayType
+  label     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type])
+}
+
+model Attendance {
+  id         String           @id @default(cuid())
+  studentId  String
+  sectionId  String
+  date       DateTime         @db.Date
+  status     AttendanceStatus @default(NotMarked)
+  markedById String?
+  markedAt   DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  markedBy   User?            @relation("MarkedByTeacher", fields: [markedById], references: [id])
+  section    Section          @relation(fields: [sectionId], references: [id])
+  student    User             @relation("StudentAttendance", fields: [studentId], references: [id])
+
+  @@unique([studentId, date])
+  @@index([sectionId, date])
+  @@index([studentId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@index([userId, isRead])
+}
+
+model RefreshToken {
+  id           String   @id @default(uuid())
+  tokenId      String   @unique
+  tokenHash    String
+  authId       String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  tokenVersion Int      @default(0)
+  auth         Auth     @relation(fields: [authId], references: [authId])
+
+  @@index([authId])
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  platform  Platform
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Assessment {
+  id        String             @id @default(cuid())
+  name      String
+  category  AssessmentCategory
+  subjectId String
+  sectionId String
+  maxMarks  Int
+  date      DateTime?          @db.Date
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  section   Section            @relation(fields: [sectionId], references: [id])
+  subject   Subject            @relation(fields: [subjectId], references: [id])
+  marks     Mark[]
+
+  @@index([sectionId, subjectId])
+}
+
+model Mark {
+  id            String     @id @default(cuid())
+  studentId     String
+  assessmentId  String
+  marksObtained Float
+  remarks       String?
+  enteredById   String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  assessment    Assessment @relation(fields: [assessmentId], references: [id])
+  enteredBy     User?      @relation("MarksEnteredBy", fields: [enteredById], references: [id])
+  student       User       @relation("StudentMarks", fields: [studentId], references: [id])
+
+  @@unique([studentId, assessmentId])
+  @@index([studentId])
+}
+
+model FeeStructure {
+  id             String       @id @default(cuid())
+  sectionId      String
+  academicYearId String
+  tuitionFee     Int
+  examFee        Int          @default(0)
+  transportFee   Int          @default(0)
+  hostelFee      Int          @default(0)
+  otherFee       Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
+  section        Section      @relation(fields: [sectionId], references: [id])
+  invoices       Invoice[]
+
+  @@unique([sectionId, academicYearId])
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  studentId      String
+  feeStructureId String
+  totalAmount    Int
+  paidAmount     Int           @default(0)
+  status         InvoiceStatus @default(Pending)
+  dueDate        DateTime      @db.Date
+  description    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  feeStructure   FeeStructure  @relation(fields: [feeStructureId], references: [id])
+  student        User          @relation(fields: [studentId], references: [id])
+  payments       Payment?
+
+  @@unique([studentId, feeStructureId])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  invoiceId         String        @unique(map: "Payment_one_pending_per_invoice", where: raw("(status = 'Pending'::\"PaymentStatus\")"))
+  studentId         String
+  amount            Int
+  method            PaymentMethod
+  status            PaymentStatus @default(Pending)
+  reference         String?
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?       @unique
+  razorpaySignature String?
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  refundAmount      Int           @default(0)
+  invoice           Invoice       @relation(fields: [invoiceId], references: [id])
+  student           User          @relation(fields: [studentId], references: [id])
+
+  @@index([invoiceId])
+  @@index([studentId])
+}
+
+model IdSequence {
+  id        String   @id
+  lastValue Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model Announcement {
+  id         String            @id @default(cuid())
+  title      String
+  body       String
+  isPinned   Boolean           @default(false)
+  type       AnnouncementTypes @default(Normal)
+  authorId   String
+  schoolId   String?
+  sectionId  String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  /// Set only for `type: Exam`. When the exam period ends; the post is pinned
+  /// until this instant and then unpinned by the scheduled sweep.
+  examEndsAt DateTime?
+  /// Optional Cloudinary image URL attached to an Exam (the timetable).
+  imageUrl   String?
+  author     User              @relation("AnnouncementsAuthored", fields: [authorId], references: [id])
+  school     School?           @relation(fields: [schoolId], references: [id])
+  section    Section?          @relation(fields: [sectionId], references: [id])
+
+  @@index([schoolId, createdAt])
+  @@index([sectionId, createdAt])
+}
+
+model ReportCard {
+  id             String           @id
+  studentId      String
+  academicYearId String
+  status         ReportCardStatus @default(Pending)
+  url            String?
+  failureReason  String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime
+  AcademicYear   AcademicYear     @relation(fields: [academicYearId], references: [id])
+  User           User             @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, academicYearId])
 }
 
 enum Role {
@@ -47,128 +485,6 @@ enum AnnouncementTypes {
   Exam
 }
 
-model User {
-  id       String  @id @default(uuid())
-  role     Role    @default(Student)
-  isActive Boolean @default(true)
-
-  school   School? @relation(fields: [schoolId], references: [id])
-  schoolId String?
-
-  section   Section? @relation("StudentSection", fields: [sectionId], references: [id])
-  sectionId String?
-
-  combination   Combination?    @relation(fields: [combinationId], references: [id])
-  combinationId String?
-  language      SecondLanguage?
-
-  auth               Auth?
-  details            PersonalDetails?
-  teachingAssignments SectionSubjectTeacher[] @relation("TeacherAssignments")
-  /// Subjects this teacher teaches, as a fact about the teacher rather than an
-  /// assignment to a section. Distinct from `teachingAssignments`.
-  subjectsTaught     TeacherSubject[]
-  studentAttendances Attendance[]     @relation("StudentAttendance")
-  markedAttendances  Attendance[]     @relation("MarkedByTeacher")
-  classTeacherOf     Section?         @relation("ClassTeacherOf")
-  /// Relation field only — not a column, so this rename needs no migration.
-  /// Nothing outside the generated client referenced the typo'd name.
-  notifications      Notification[]
-  deviceTokens       DeviceToken[]
-  studentMarks       Mark[]           @relation("StudentMarks")
-  enteredMarks       Mark[]           @relation("MarksEnteredBy")
-
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  invoices       Invoice[]
-  payments       Payment[]
-  announcements  Announcement[]  @relation("AnnouncementsAuthored")
-  timetableSlots TimetableSlot[]
-}
-
-model Auth {
-  id           String @id @default(cuid())
-  user         User   @relation(fields: [userId], references: [id])
-  userId       String @unique
-  authId       String @unique
-  password     String
-  tokenVersion Int    @default(0)
-
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  refreshTokens RefreshToken[]
-}
-
-model PersonalDetails {
-  id         String  @id @default(cuid())
-  user       User    @relation(fields: [userId], references: [id])
-  userId     String  @unique
-  name       String
-  profilePic String? // nullable; null = no image uploaded yet
-  // Nullable because onboarding creates staff/students without an email and used
-  // to write `email: ''`. `''` is a *value*, so the unique index treated every
-  // such account as a duplicate and the second insert failed with P2002
-  // (surfacing as a 500). Postgres excludes NULLs from unique indexes, so
-  // several accounts may now have no email at all.
-  email      String? @unique
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model School {
-  id           String @id @default(cuid())
-  name         String
-  noOfStudents Int    @default(0)
-  noOfGirls    Int    @default(0)
-  noOfBoys     Int    @default(0)
-  noOfTeacher  Int    @default(0)
-  users        User[]
-
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  announcements Announcement[]
-}
-
-model AcademicYear {
-  id        String    @id @default(cuid())
-  label     String    @unique
-  startDate DateTime  @db.Date
-  endDate   DateTime  @db.Date
-  sections  Section[]
-
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  feeStructures FeeStructure[]
-}
-
-model Class {
-  id       String    @id @default(cuid())
-  name     String
-  sections Section[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([name])
-}
-
-model Combination {
-  id     String @id @default(cuid())
-  stream Stream
-  code   String @unique
-  idCode String
-  name   String
-
-  students User[]
-
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  timetableSlots TimetableSlot[]
-
-  @@unique([stream, idCode])
-}
-
 enum Week {
   MONDAY
   TUESDAY
@@ -176,196 +492,6 @@ enum Week {
   THURSDAY
   FRIDAY
   SATURDAY
-}
-
-model Timetable {
-  id        String  @id @default(cuid())
-  sectionId String
-  section   Section @relation(fields: [sectionId], references: [id])
-
-  slots TimetableSlot[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([sectionId])
-}
-
-model Period {
-  id        String   @id @default(cuid())
-  stream    Stream
-  order     Int
-  startTime DateTime @db.Time
-  endTime   DateTime @db.Time
-  isBreak   Boolean  @default(false)
-  label     String?
-
-  slots TimetableSlot[]
-
-  @@unique([stream, order])
-}
-
-model TimetableSlot {
-  id        String  @id @default(cuid())
-  sectionId String
-  section   Section @relation(fields: [sectionId], references: [id])
-  periodId  String
-  period    Period  @relation(fields: [periodId], references: [id])
-  day       Week
-
-  language      SecondLanguage?
-  combinationId String?
-  combination   Combination?    @relation(fields: [combinationId], references: [id])
-
-  subjectId String
-  subject   Subject @relation(fields: [subjectId], references: [id])
-
-  teacherId String?
-  teacher   User?   @relation(fields: [teacherId], references: [id])
-
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-  timetable   Timetable? @relation(fields: [timetableId], references: [id])
-  timetableId String?
-
-  @@index([sectionId, day, periodId])
-}
-
-model Section {
-  id             String       @id @default(cuid())
-  name           String
-  class          Class        @relation(fields: [classId], references: [id])
-  classId        String
-  session        String       @default("A")
-  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
-  academicYearId String
-
-  classTeacher   User?   @relation("ClassTeacherOf", fields: [classTeacherId], references: [id])
-  classTeacherId String? @unique
-
-  students    User[]           @relation("StudentSection")
-  subjects    SectionSubject[]
-  attendances Attendance[]
-
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  assessments    Assessment[]
-  feeStructures  FeeStructure[]
-  announcements  Announcement[]
-  timetable      Timetable?
-  timetableSlots TimetableSlot[]
-
-  @@unique([classId, session, academicYearId])
-}
-
-model Subject {
-  id           String  @id @default(cuid())
-  name         String  @unique
-  hasPractical Boolean @default(false)
-
-  sections    SectionSubject[]
-  assessments Assessment[]
-  /// Teachers who teach this subject, independent of any section.
-  teachers    TeacherSubject[]
-
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  timetableSlots TimetableSlot[]
-}
-
-model SectionSubject {
-  id        String  @id @default(cuid())
-  section   Section @relation(fields: [sectionId], references: [id])
-  sectionId String
-  subject   Subject @relation(fields: [subjectId], references: [id])
-  subjectId String
-
-  /// Teachers on this subject in this section. More than one is allowed
-  /// (co-teaching) and they are equal — every reader treats "is any member
-  /// this user" as the assignment check.
-  teachers SectionSubjectTeacher[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([sectionId, subjectId])
-}
-
-/// A subject a teacher teaches — a fact about the teacher, not an assignment.
-///
-/// Deliberately separate from `SectionSubjectTeacher`, which records which
-/// teacher takes a subject *in one section*, and deliberately not tied to a
-/// session. A teacher is created before they are staffed anywhere, and the
-/// staffing pickers have to be able to offer them before they hold any section
-/// assignment; nothing here decides who marks whose marks.
-model TeacherSubject {
-  id        String  @id @default(cuid())
-  teacher   User    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  teacherId String
-  subject   Subject @relation(fields: [subjectId], references: [id])
-  subjectId String
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([teacherId, subjectId])
-  /// "Who teaches this subject?" — the lookup the staffing pickers make.
-  @@index([subjectId])
-}
-
-/// One teacher on one `SectionSubject`.
-///
-/// This was a singular, nullable `SectionSubject.teacherId`. A subject can be
-/// taught by more than one teacher, so it became its own row rather than
-/// multiple `SectionSubject` rows per subject — which would have broken the
-/// `[sectionId, subjectId]` unique that makes "the subject list of a section"
-/// well-defined at all.
-model SectionSubjectTeacher {
-  id               String         @id @default(cuid())
-  sectionSubject   SectionSubject @relation(fields: [sectionSubjectId], references: [id], onDelete: Cascade)
-  sectionSubjectId String
-  teacher          User           @relation("TeacherAssignments", fields: [teacherId], references: [id])
-  teacherId        String
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([sectionSubjectId, teacherId])
-  /// The hot lookup: "every section-subject this teacher is on" (timetable,
-  /// teacher announcements, `/auth/me`) filters on this column alone.
-  @@index([teacherId])
-}
-
-model AcademicCalendarDay {
-  id    String   @id @default(cuid())
-  date  DateTime @unique @db.Date
-  type  DayType
-  label String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([type])
-}
-
-model Attendance {
-  id         String           @id @default(cuid())
-  student    User             @relation("StudentAttendance", fields: [studentId], references: [id])
-  studentId  String
-  section    Section          @relation(fields: [sectionId], references: [id])
-  sectionId  String
-  date       DateTime         @db.Date
-  status     AttendanceStatus @default(NotMarked)
-  markedBy   User?            @relation("MarkedByTeacher", fields: [markedById], references: [id])
-  markedById String?
-  markedAt   DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([studentId, date])
-  @@index([sectionId, date])
-  @@index([studentId])
 }
 
 enum NotificationType {
@@ -378,52 +504,9 @@ enum NotificationType {
   PaymentSuccessful
 }
 
-model Notification {
-  id     String           @id @default(cuid())
-  userId String
-  user   User             @relation(fields: [userId], references: [id])
-  type   NotificationType
-  title  String
-  body   String
-  isRead Boolean          @default(false)
-
-  createdAt DateTime @default(now())
-
-  @@index([userId, isRead])
-}
-
-model RefreshToken {
-  id String @id @default(uuid())
-
-  tokenId   String @unique
-  tokenHash String
-
-  authId String
-  auth   Auth   @relation(fields: [authId], references: [authId])
-
-  expiresAt    DateTime
-  tokenVersion Int      @default(0)
-  createdAt    DateTime @default(now())
-
-  @@index([authId])
-}
-
 enum Platform {
   android
   ios
-}
-
-model DeviceToken {
-  id       String   @id @default(cuid())
-  userId   String
-  user     User     @relation(fields: [userId], references: [id])
-  token    String   @unique
-  platform Platform
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([userId])
 }
 
 enum AssessmentCategory {
@@ -432,43 +515,6 @@ enum AssessmentCategory {
   FinalTheory
   FinalPractical
   Internal
-}
-
-model Assessment {
-  id        String             @id @default(cuid())
-  name      String
-  category  AssessmentCategory
-  subjectId String
-  subject   Subject            @relation(fields: [subjectId], references: [id])
-  sectionId String
-  section   Section            @relation(fields: [sectionId], references: [id])
-  maxMarks  Int
-  date      DateTime?          @db.Date
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  marks Mark[]
-
-  @@index([sectionId, subjectId])
-}
-
-model Mark {
-  id            String     @id @default(cuid())
-  student       User       @relation("StudentMarks", fields: [studentId], references: [id])
-  studentId     String
-  assessment    Assessment @relation(fields: [assessmentId], references: [id])
-  assessmentId  String
-  marksObtained Float
-  remarks       String?
-  enteredBy     User?      @relation("MarksEnteredBy", fields: [enteredById], references: [id])
-  enteredById   String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([studentId, assessmentId])
-  @@index([studentId])
 }
 
 enum InvoiceStatus {
@@ -484,47 +530,6 @@ enum PaymentStatus {
   RefundRequired
 }
 
-model FeeStructure {
-  id             String       @id @default(cuid())
-  sectionId      String
-  section        Section      @relation(fields: [sectionId], references: [id])
-  academicYearId String
-  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
-
-  tuitionFee   Int
-  examFee      Int @default(0)
-  transportFee Int @default(0)
-  hostelFee    Int @default(0)
-  otherFee     Int @default(0)
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  invoices  Invoice[]
-
-  @@unique([sectionId, academicYearId])
-}
-
-model Invoice {
-  id             String       @id @default(cuid())
-  studentId      String
-  student        User         @relation(fields: [studentId], references: [id])
-  feeStructureId String
-  feeStructure   FeeStructure @relation(fields: [feeStructureId], references: [id])
-
-  totalAmount Int
-  paidAmount  Int           @default(0)
-  status      InvoiceStatus @default(Pending)
-  dueDate     DateTime      @db.Date
-  description String?
-
-  payments Payment[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([studentId, feeStructureId])
-}
-
 enum PaymentMethod {
   RAZORPAY
   CASH
@@ -533,67 +538,9 @@ enum PaymentMethod {
   BANK_TRANSFER
 }
 
-model Payment {
-  id String @id @default(cuid())
-
-  invoiceId String
-  invoice   Invoice @relation(fields: [invoiceId], references: [id])
-
-  studentId String
-  student   User   @relation(fields: [studentId], references: [id])
-
-  amount       Int
-  refundAmount Int            @default(0)
-
-  method PaymentMethod
-  status PaymentStatus @default(Pending)
-
-  reference String?
-
-  razorpayOrderId   String? @unique
-  razorpayPaymentId String? @unique
-  razorpaySignature String?
-
-  paidAt DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([invoiceId])
-  @@index([studentId])
-}
-
-model IdSequence {
-  id        String @id
-  lastValue Int    @default(0)
-
-  updatedAt DateTime @updatedAt
-}
-
-model Announcement {
-  id       String            @id @default(cuid())
-  title    String
-  body     String
-  isPinned Boolean           @default(false)
-  type     AnnouncementTypes @default(Normal)
-  /// Set only for `type: Exam`. When the exam period ends; the post is pinned
-  /// until this instant and then unpinned by the scheduled sweep.
-  examEndsAt DateTime?
-  /// Optional Cloudinary image URL attached to an Exam (the timetable).
-  imageUrl   String?
-
-  author   User   @relation("AnnouncementsAuthored", fields: [authorId], references: [id])
-  authorId String
-
-  school   School? @relation(fields: [schoolId], references: [id])
-  schoolId String?
-
-  section   Section? @relation(fields: [sectionId], references: [id])
-  sectionId String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([schoolId, createdAt])
-  @@index([sectionId, createdAt])
+enum ReportCardStatus {
+  Pending
+  Processing
+  Ready
+  Failed
 }

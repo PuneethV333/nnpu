@@ -107,8 +107,15 @@ export const passOutResponseSchema = z.object({
    * "passed out" that has a teacher on staff. The server refuses to deactivate
    * them — this list is how the admin finds out why the count is lower than
    * they expected.
+   *
+   * Each entry has the teacher's name and the reason they were not deactivated.
    */
-  classTeachersUntouched: z.array(z.string()),
+  classTeachersUntouched: z.array(
+    z.object({
+      name: z.string(),
+      reason: z.string(),
+    }),
+  ),
 });
 export type PassOutResponse = z.infer<typeof passOutResponseSchema>;
 

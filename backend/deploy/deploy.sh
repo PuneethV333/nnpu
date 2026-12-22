@@ -298,6 +298,10 @@ ENV_VARS+=("CRON_AUDIENCE=${EXISTING_URL:-https://placeholder.invalid}")
 
 # Use a delimiter that cannot appear in values like FIREBASE_CLIENT_EMAIL
 # (which contains '@'); gcloud lets us choose the list delimiter with ^~^.
+# --no-cpu-throttling keeps CPU available after the request completes so
+# background work (emails, push notifications) is not stalled by Cloud Run's
+# default post-request throttling. This changes billing from request-duration
+# to instance-duration.
 gcloud run deploy "${SERVICE}" \
   --source="${BACKEND_DIR}" \
   --project="${PROJECT_ID}" \
@@ -308,6 +312,7 @@ gcloud run deploy "${SERVICE}" \
   --timeout=600 \
   --min-instances=0 \
   --max-instances="${MAX_INSTANCES}" \
+  --no-cpu-throttling \
   --set-secrets="${SECRETS_FLAG}" \
   --set-env-vars="^~^$(join_with '~' "${ENV_VARS[@]}")" \
   --quiet
