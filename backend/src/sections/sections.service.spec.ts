@@ -99,6 +99,9 @@ describe('SectionsService assignments', () => {
       // list still says the save did not work for the TTL.
       expect(redis.delPattern).toHaveBeenCalledWith('sections:teacher:*');
       expect(redis.del).toHaveBeenCalledWith('sections:all');
+      // `/auth/me` embeds `classTeacherOf` (and students' section.classTeacher),
+      // so section caches alone left profiles stale for five minutes.
+      expect(redis.delPattern).toHaveBeenCalledWith('me:*');
 
       expect(prisma.section.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -311,6 +314,8 @@ describe('SectionsService assignments', () => {
       // teacher-old no longer holds sub-1 and must not keep seeing the section.
       expect(redis.delPattern).toHaveBeenCalledWith('sections:teacher:*');
       expect(redis.del).toHaveBeenCalledWith('sections:all');
+      // The cached profile's teachingSubjects list changes on reassignment too.
+      expect(redis.delPattern).toHaveBeenCalledWith('me:*');
       expect(prisma.timetableSlot.updateMany).toHaveBeenCalledWith({
         where: {
           sectionId: 'section-1',

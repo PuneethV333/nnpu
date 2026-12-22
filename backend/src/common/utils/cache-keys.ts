@@ -63,6 +63,17 @@ export const ANNOUNCEMENT_CACHE_PREFIXES = [
   'announcement:*',
 ] as const;
 
+/**
+ * Every cached `/auth/me` profile, keyed `me:<authId>`.
+ *
+ * Section and class-teacher assignments are embedded in profiles (a teacher's
+ * `classTeacherOf` / `teachingSubjects`, a student's `section.classTeacher`),
+ * so those writes cannot leave the 300s profile cache in place. They don't know
+ * every affected authId cheaply (a class-teacher change reaches every student
+ * in the section), so they clear the whole namespace.
+ */
+export const PROFILE_CACHE_PREFIX = 'me:*';
+
 /** A user's own cached profile. Cleared on transfer, password change, deactivation. */
 export const profileCacheKey = (authId: string): string => `me:${authId}`;
 

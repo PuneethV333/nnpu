@@ -11,6 +11,11 @@ import {
 import { Prisma } from '@/generated/prisma';
 import { SectionArray } from './types/section.type';
 import type { AssignSubjectsDto, SetClassTeacherDto } from './dto';
+import {
+  ALL_SECTIONS_CACHE_KEY,
+  PROFILE_CACHE_PREFIX,
+  TEACHER_SECTIONS_CACHE_PREFIX,
+} from '@/common/utils/cache-keys';
 
 @Injectable()
 export class SectionsService {
@@ -72,7 +77,7 @@ export class SectionsService {
   async getAllSections(): Promise<SectionArray> {
     this.logger.log('[sections-all]');
 
-    const cacheKey = 'sections:all';
+    const cacheKey = ALL_SECTIONS_CACHE_KEY;
     const cached = await this.redis.get<SectionArray>(cacheKey);
     if (cached) return cached;
 
@@ -162,6 +167,14 @@ export class SectionsService {
    * exactly the field `setClassTeacher` writes. So an admin assigning a class
    * teacher saw the change fail to appear in the section list for five minutes,
    * which reads as "the save did not work" and invites a second identical save.
+   *
+   * `me:*` is the other cache that embeds these rows: a profile carries the
+   * teacher's `classTeacherOf` and `teachingSubjects`, and a student's
+   * `section.classTeacher`. Clearing only `sections:*` left a reassigned
+   * teacher showing their old class (or none) for the profile TTL. A class
+   * teacher change also touches every student in that section, so the whole
+   * profile namespace is invalidated rather than trying to resolve each
+   * affected authId.
    */
   private async invalidateTeacherSectionCache(
     ...teacherIds: (string | null | undefined)[]
@@ -169,10 +182,13 @@ export class SectionsService {
     const ids = teacherIds.filter((id): id is string => typeof id === 'string');
 
     try {
-      await this.redis.delPattern('sections:teacher:*');
+      await this.redis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX);
       // `sections:all` carries `isClassTeacher`, so it goes stale on the very
       // write this method is called from.
-      await this.redis.del('sections:all');
+      await this.redis.del(ALL_SECTIONS_CACHE_KEY);
+      // Profiles embed the section/class-teacher/subject assignments written
+      // by both `setClassTeacher` and `assignSubjects`.
+      await this.redis.delPattern(PROFILE_CACHE_PREFIX);
 
       this.logger.log(
         `[sections-assign] invalidated section caches for ${ids.join(', ') || 'n/a'}`,
