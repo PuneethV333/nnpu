@@ -13,8 +13,16 @@ import { NotificationService } from '@/notification/notification.service';
 import { zonedToday } from '@/common/utils/date.util';
 import type { MarkAttendanceDto } from './dto/mark-attendance.dto';
 import type { AttendanceStatus } from '@/generated/prisma';
+import { AppConstants } from '@/common/constants/app.constants';
 
 const WORKING_DAY = { date: new Date(), type: 'Working', label: null };
+
+const mockAppConstants = {
+  attendanceEditGraceDays: 1,
+  defaultPassword: 'nnpu123',
+  unlinkedPendingTtlMs: 120_000,
+  linkedPendingTtlMs: 1_800_000,
+};
 
 describe('AttendanceService', () => {
   let service: AttendanceService;
@@ -60,6 +68,10 @@ describe('AttendanceService', () => {
         {
           provide: NotificationService,
           useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
+        },
+        {
+          provide: AppConstants,
+          useValue: mockAppConstants,
         },
       ],
     }).compile();

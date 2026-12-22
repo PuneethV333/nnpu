@@ -12,14 +12,15 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { hash } from 'bcrypt';
-import { DEFAULT_PASSWORD } from '@/common/utils/default-password';
 import type { Prisma } from '@/generated/prisma';
+import { PaymentStatus } from '@/generated/prisma';
 import type { PassOutStudentsDto, TransferStudentDto } from './dto';
 import {
   ATTENDANCE_CACHE_PREFIX,
   profileCacheKey,
 } from '@/common/utils/cache-keys';
 import { sectionStream } from '@/common/utils/section-session.util';
+import { AppConstants } from '@/common/constants/app.constants';
 
 /**
  * Ongoing user lifecycle: deactivation, reactivation, section transfer and
@@ -38,6 +39,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly mail: MailService,
+    private readonly constants: AppConstants,
   ) {}
 
   private async loadUser(userId: string) {
@@ -566,7 +568,8 @@ export class UsersService {
         : null;
 
       if (oldInvoice) {
-        const hasActivePayments = oldInvoice.payments.some(
+        const payments = (oldInvoice.payments as unknown as Array<{ id: string; status: PaymentStatus }>) ?? [];
+        const hasActivePayments = payments.some(
           (payment) => payment.status !== 'Failed',
         );
         if (oldInvoice.paidAmount === 0 && !hasActivePayments) {
@@ -595,7 +598,7 @@ export class UsersService {
           }
 
           if (shouldDelete) {
-            const failedPaymentIds = oldInvoice.payments
+            const failedPaymentIds = payments
               .filter((payment) => payment.status === 'Failed')
               .map((payment) => payment.id);
             if (failedPaymentIds.length > 0) {
@@ -790,7 +793,7 @@ export class UsersService {
       await this.mail.send({
         to: email,
         subject: 'Your School Portal login details',
-        body: `Hi ${name},\n\nYour login details are:\n\nAuth ID: ${user.auth.authId}\nPassword: ${DEFAULT_PASSWORD}, unless you have already changed it.\n\nIf the password does not work, ask your school office to reset it.`,
+        body: `Hi ${name},\n\nYour login details are:\n\nAuth ID: ${user.auth.authId}\nPassword: ${this.constants.defaultPassword}, unless you have already changed it.\n\nIf the password does not work, ask your school office to reset it.`,
       });
     } catch (err) {
       this.logger.error(

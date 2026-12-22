@@ -1,12 +1,5 @@
 import { zonedToday } from '@/common/utils/date.util';
 
-/**
- * How long after a date attendance may still be edited.
- *
- * 1 = the date itself plus the following day.
- */
-export const ATTENDANCE_EDIT_GRACE_DAYS = 1;
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -25,7 +18,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *   |---------------------------------------|---------|---------|
  *   | yesterday marked 08:00, now 09:00     | ALLOW   | LOCKED  |
  *   | 2 days ago, never marked              | 403     | OPEN    |
- *   | tomorrow (a working day)              | 400     | OPEN    |
+ *   | tomorrow (a working day)              | 400     | OPEN    *
  *
  * The calendar-day rule is the authoritative one: the previous `markedAt`
  * approach meant a past date that had never been marked had no lock at all and
@@ -40,6 +33,7 @@ export type AttendanceEditWindow =
 
 export const attendanceEditWindow = (
   date: Date,
+  graceDays: number,
   today: Date = zonedToday(),
 ): AttendanceEditWindow => {
   if (date.getTime() > today.getTime()) {
@@ -48,7 +42,7 @@ export const attendanceEditWindow = (
 
   const daysAgo = Math.floor((today.getTime() - date.getTime()) / DAY_MS);
 
-  return daysAgo > ATTENDANCE_EDIT_GRACE_DAYS
+  return daysAgo > graceDays
     ? { editable: false, reason: 'expired', daysAgo }
     : { editable: true, daysAgo };
 };
@@ -56,5 +50,6 @@ export const attendanceEditWindow = (
 /** Convenience for read paths, which only need a boolean. */
 export const isAttendanceEditable = (
   date: Date,
+  graceDays: number,
   today: Date = zonedToday(),
-): boolean => attendanceEditWindow(date, today).editable;
+): boolean => attendanceEditWindow(date, graceDays, today).editable;

@@ -8,6 +8,7 @@ import { AuthModule } from '@/auth/auth.module';
 import { AttendanceReminderService } from './attendance-reminder.service';
 import { FirebaseModule } from '@/firebase/firebase.module';
 import { NotificationModule } from '@/notification/notification.module';
+import { ConstantsModule } from '@/common/constants/constants.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { NotificationModule } from '@/notification/notification.module';
     AuthModule,
     FirebaseModule,
     NotificationModule,
+    ConstantsModule,
   ],
   controllers: [AttendanceController],
   providers: [AttendanceService, AttendanceReminderService],

@@ -24,7 +24,7 @@ import {
 import { Prisma } from '@/generated/prisma';
 import { SecondLanguage } from '@/generated/prisma';
 import { CreateSectionsBulkDto } from './dto/create-sections-bulk.dto';
-import { DEFAULT_PASSWORD } from '@/common/utils/default-password';
+import { AppConstants } from '@/common/constants/app.constants';
 
 const STAFF_ROLE_CODE: Record<'Teacher' | 'Admin', string> = {
   Teacher: 'T',
@@ -51,6 +51,7 @@ export class OnboardingService {
     private readonly logger: LoggerService,
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly constants: AppConstants,
   ) {}
 
   async createSchool(name: string) {
@@ -190,7 +191,7 @@ export class OnboardingService {
       const serial = String(seq.lastValue).padStart(3, '0');
       const authId = `${prefix}${serial}`;
 
-      const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+      const hashedPassword = await bcrypt.hash(this.constants.defaultPassword, 10);
 
       const user = await tx.user.create({
         data: {
@@ -334,7 +335,7 @@ export class OnboardingService {
       const serial = String(seq.lastValue).padStart(3, '0');
       const authId = `${prefix}${serial}`;
 
-      const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+      const hashedPassword = await bcrypt.hash(this.constants.defaultPassword, 10);
 
       const user = await tx.user.create({
         data: {
@@ -390,7 +391,7 @@ export class OnboardingService {
           'Your NNPU staff portal account is now active.',
           '',
           `Login ID: ${created.authId}`,
-          `Password: ${DEFAULT_PASSWORD}`,
+          `Password: ${this.constants.defaultPassword}`,
           '',
           'Please change your password after your first login and do not share these details with anyone.',
           '',

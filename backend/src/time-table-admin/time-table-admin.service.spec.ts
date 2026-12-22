@@ -207,7 +207,7 @@ describe('TimetableAdminService', () => {
     });
 
     it('rejects a duplicate order with the global-order message', async () => {
-      prisma.period.findUnique.mockResolvedValue({ id: 'other' });
+      prisma.period.findUnique.mockResolvedValue({ id: 'other', stream: Stream.Science });
 
       await expect(
         service.createPeriod({
@@ -331,7 +331,7 @@ describe('TimetableAdminService', () => {
     it('409s updating order to one already used', async () => {
       prisma.period.findUnique
         .mockResolvedValueOnce(periodRow())
-        .mockResolvedValueOnce({ id: 'other' });
+        .mockResolvedValueOnce({ id: 'other', stream: Stream.Science });
 
       await expect(
         service.updatePeriod('p1', { order: 2 }),

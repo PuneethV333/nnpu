@@ -87,15 +87,16 @@ import { SubjectsModule } from './subjects/subjects.module';
             );
             return value;
           } catch {
-            // `helpers.message`, not `helpers.error`: the latter takes a code
-            // from Joi's own message catalogue and substituted the generic
-            // `"value" contains an invalid value`, which tells the operator
-            // nothing about what to type instead.
             return helpers.message({
               custom: `"${value}" is not a valid IANA time zone. Pick one from Intl.supportedValuesOf('timeZone') — for NNPU that is "Asia/Kolkata".`,
             });
           }
         }, 'iana-timezone'),
+        // Configurable constants (with defaults matching current hardcoded values)
+        DEFAULT_PASSWORD: Joi.string().min(6).default('nnpu123'),
+        ATTENDANCE_EDIT_GRACE_DAYS: Joi.number().integer().min(0).max(30).default(1),
+        UNLINKED_PENDING_TTL_MS: Joi.number().integer().min(1000).default(120000),
+        LINKED_PENDING_TTL_MS: Joi.number().integer().min(1000).default(1800000),
       }),
     }),
     ThrottlerModule.forRootAsync({

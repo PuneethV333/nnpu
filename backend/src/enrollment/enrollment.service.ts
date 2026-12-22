@@ -26,7 +26,7 @@ import {
   type StudentCsvRow,
   type StudentCsvRowError,
 } from './csv/parse-student-csv';
-import { DEFAULT_PASSWORD } from '@/common/utils/default-password';
+import { AppConstants } from '@/common/constants/app.constants';
 
 export interface ImportedStudent {
   name: string;
@@ -54,6 +54,7 @@ export class EnrollmentService {
     private readonly logger: LoggerService,
     private readonly mail: MailService,
     private readonly redis: RedisService,
+    private readonly constants: AppConstants,
   ) {}
 
   /**
@@ -107,7 +108,7 @@ export class EnrollmentService {
     // One bcrypt hash reused for every student. Hashing the same password once
     // per row would cost a full bcrypt round-trip per student on a CPU already
     // chosen for being small.
-    const hashedPassword = await hash(DEFAULT_PASSWORD, 10);
+    const hashedPassword = await hash(this.constants.defaultPassword, 10);
     const puYear = extractPuYear(section.class.name);
     const joinYear = section.academicYear.startDate.getFullYear();
     const sessionCode = authIdSessionSegment(section.session);
@@ -362,7 +363,7 @@ export class EnrollmentService {
         'Welcome to NNPU. Your student portal account is now active.',
         '',
         `Login ID: ${student.authId}`,
-        `Password: ${DEFAULT_PASSWORD}`,
+        `Password: ${this.constants.defaultPassword}`,
         '',
         'Please change your password after your first login and do not share these details with anyone.',
         '',

@@ -16,8 +16,16 @@ import { MailService } from '@/mail/mail.service';
 import * as bcrypt from 'bcrypt';
 import { CreateStudentDto } from './dto/create-student.dto';
 import { CreateTeacherDto } from './dto/create-teacher.dto';
+import { AppConstants } from '@/common/constants/app.constants';
 
 jest.mock('bcrypt');
+
+const mockAppConstants = {
+  attendanceEditGraceDays: 1,
+  defaultPassword: 'nnpu123',
+  unlinkedPendingTtlMs: 120_000,
+  linkedPendingTtlMs: 1_800_000,
+};
 
 describe('OnboardingService', () => {
   let service: OnboardingService;
@@ -74,6 +82,7 @@ describe('OnboardingService', () => {
         { provide: LoggerService, useValue: mockLogger },
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: mockMail },
+        { provide: AppConstants, useValue: mockAppConstants },
       ],
     }).compile();
 

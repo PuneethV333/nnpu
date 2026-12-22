@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { EnrollmentService } from './enrollment.service';
 import type { ImportStudentsDto } from './dto/import-students.dto';
+import { AppConstants } from '@/common/constants/app.constants';
 
 const SECTION_ID = 'section-1';
 
@@ -22,6 +23,13 @@ const section = (
   },
   ...overrides,
 });
+
+const mockAppConstants = {
+  attendanceEditGraceDays: 1,
+  defaultPassword: 'nnpu123',
+  unlinkedPendingTtlMs: 120_000,
+  linkedPendingTtlMs: 1_800_000,
+};
 
 const dto = (
   overrides: Partial<ImportStudentsDto> = {},
@@ -120,6 +128,7 @@ describe('EnrollmentService.importStudentsFromCsv', () => {
       logger as never,
       mail as never,
       redis as never,
+      mockAppConstants,
     );
   });
 

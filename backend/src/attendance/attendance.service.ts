@@ -17,16 +17,15 @@ import {
 } from './dto/mark-attendance.dto';
 import { AttendanceStatus, NotificationType, Prisma } from '@/generated/prisma';
 import { NotificationService } from '@/notification/notification.service';
-import {
-  ATTENDANCE_EDIT_GRACE_DAYS,
-  attendanceEditWindow,
-} from './utils/edit-window.util';
+import { attendanceEditWindow } from './utils/edit-window.util';
 import {
   assertNoDuplicateStudents,
   assertSectionAccess,
   assertStudentsInSection,
 } from '@/common/utils/section-students.util';
 import { zonedToday } from '@/common/utils/date.util';
+import { ATTENDANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
+import { AppConstants } from '@/common/constants/app.constants';
 
 /**
  * Budget for the attendance write transaction.
@@ -45,6 +44,7 @@ export class AttendanceService {
     private readonly logger: LoggerService,
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly constants: AppConstants,
   ) {}
 
   /**
@@ -368,17 +368,18 @@ export class AttendanceService {
     // actually means.
     const today = zonedToday();
 
+    const graceDays = this.constants.attendanceEditGraceDays;
+
     // Same function getAttendanceStatus uses, so the UI and this endpoint can
     // never disagree about whether a day is editable.
-    const editWindow = attendanceEditWindow(dateObj, today);
-
-    if (!editWindow.editable && editWindow.reason === 'future') {
-      throw new BadRequestException('Cannot mark attendance for a future date');
-    }
+    const editWindow = attendanceEditWindow(dateObj, graceDays, today);
 
     if (!editWindow.editable) {
+      if (editWindow.reason === 'future') {
+        throw new BadRequestException('Cannot mark attendance for a future date');
+      }
       throw new ForbiddenException(
-        `Attendance for ${dto.date} is locked — it can only be edited up to ${ATTENDANCE_EDIT_GRACE_DAYS} day(s) after the date`,
+        `Attendance for ${dto.date} is locked — it can only be edited up to ${graceDays} day(s) after the date`,
       );
     }
 
@@ -534,7 +535,7 @@ export class AttendanceService {
       });
     }
 
-    await this.redis.delPattern('attendance:*');
+    await this.redis.delPattern(ATTENDANCE_CACHE_PREFIX);
 
     void this.notifications.notifyUsers(
       uniqueSubmittedIds,
@@ -598,7 +599,7 @@ export class AttendanceService {
     // calendar-day rule: a day marked at 08:00 yesterday read as LOCKED at 09:00
     // today while the API still accepted the edit, and an unmarked date two days
     // back read as OPEN while the API rejected it with 403.
-    const isLocked = !attendanceEditWindow(dateObj).editable;
+    const isLocked = !attendanceEditWindow(dateObj, this.constants.attendanceEditGraceDays).editable;
 
     // still surface the earliest markedAt for display purposes
     const markedTimestamps = [...rowsByStudent.values()]

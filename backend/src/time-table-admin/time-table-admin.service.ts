@@ -169,11 +169,11 @@ export class TimetableAdminService {
     excludeId?: string,
   ): Promise<void> {
     const existing = await this.prisma.period.findUnique({
-      where: { stream_order: { stream, order } },
-      select: { id: true },
+      where: { order },
+      select: { id: true, stream: true },
     });
 
-    if (existing && existing.id !== excludeId) {
+    if (existing && existing.id !== excludeId && existing.stream === stream) {
       throw new ConflictException(orderConflictMessage(order));
     }
   }

@@ -29,7 +29,6 @@ model User {
   notifications       Notification[]
   payments            Payment[]
   details             PersonalDetails?
-  ReportCard          ReportCard[]
   classTeacherOf      Section?                @relation("ClassTeacherOf")
   teachingAssignments SectionSubjectTeacher[] @relation("TeacherAssignments")
   subjectsTaught      TeacherSubject[]
@@ -83,7 +82,6 @@ model AcademicYear {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   feeStructures FeeStructure[]
-  ReportCard    ReportCard[]
   sections      Section[]
 }
 
@@ -430,21 +428,6 @@ model Announcement {
   @@index([sectionId, createdAt])
 }
 
-model ReportCard {
-  id             String           @id
-  studentId      String
-  academicYearId String
-  status         ReportCardStatus @default(Pending)
-  url            String?
-  failureReason  String?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime
-  AcademicYear   AcademicYear     @relation(fields: [academicYearId], references: [id])
-  User           User             @relation(fields: [studentId], references: [id])
-
-  @@unique([studentId, academicYearId])
-}
-
 enum Role {
   Student
   Teacher
@@ -536,11 +519,4 @@ enum PaymentMethod {
   UPI
   CHEQUE
   BANK_TRANSFER
-}
-
-enum ReportCardStatus {
-  Pending
-  Processing
-  Ready
-  Failed
 }

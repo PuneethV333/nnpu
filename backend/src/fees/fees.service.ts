@@ -13,7 +13,7 @@ import { CreateFeeStructureDto } from './dto/create-fee-structure.dto';
 import { UpdateFeeStructureDto } from './dto/update-fee-structure.dto';
 import { GenerateInvoicesDto } from './dto/generate-invoices.dto';
 import { RazorpayService } from './razorpay.service';
-import { Prisma, Role, NotificationType } from '@/generated/prisma';
+import { Prisma, Role, NotificationType, PaymentMethod, PaymentStatus } from '@/generated/prisma';
 import { NotificationService } from '@/notification/notification.service';
 import { ConfigService } from '@nestjs/config';
 import { HandleRazorpayWebhookDto } from './dto/handle-razorpay-webhook.dto';
@@ -24,9 +24,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { StudentInvoice, StudentInvoices } from './type/studentInvoice.type';
 import { RazorpayWebhookEvent } from './type/razorpay-webhook.type';
 import { assertSectionAccess } from '@/common/utils/section-students.util';
-
-const UNLINKED_PENDING_TTL_MS = 2 * 60 * 1000;
-const LINKED_PENDING_TTL_MS = 30 * 60 * 1000;
+import { AppConstants } from '@/common/constants/app.constants';
 
 type ConfirmPaymentResult = {
   alreadyProcessed: boolean;
@@ -44,6 +42,7 @@ export class FeesService {
     private readonly razorpay: RazorpayService,
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly constants: AppConstants,
   ) {}
 
   private async resolveUser(
@@ -284,7 +283,7 @@ export class FeesService {
         other: invoice.feeStructure.otherFee,
       },
 
-      payments: invoice.payments.map((payment) => ({
+      payments: (invoice.payments as unknown as Array<{ id: string; amount: number; refundAmount: number; method: PaymentMethod; status: PaymentStatus; reference: string | null; paidAt: Date | null }>)?.map((payment) => ({
         id: payment.id,
         amount: payment.amount,
         refundAmount: payment.refundAmount,
@@ -292,7 +291,7 @@ export class FeesService {
         status: payment.status,
         reference: payment.reference,
         paidAt: payment.paidAt,
-      })),
+      })) ?? [],
     }));
   }
 
@@ -667,8 +666,8 @@ export class FeesService {
       return false;
     }
     const ttlMs = payment.razorpayOrderId
-      ? LINKED_PENDING_TTL_MS
-      : UNLINKED_PENDING_TTL_MS;
+      ? this.constants.linkedPendingTtlMs
+      : this.constants.unlinkedPendingTtlMs;
     return now.getTime() - payment.createdAt.getTime() >= ttlMs;
   }
 
@@ -678,8 +677,8 @@ export class FeesService {
    * an invoice indefinitely.
    */
   async expireStalePendingPayments(now: Date = new Date()) {
-    const unlinkedCutoff = new Date(now.getTime() - UNLINKED_PENDING_TTL_MS);
-    const linkedCutoff = new Date(now.getTime() - LINKED_PENDING_TTL_MS);
+    const unlinkedCutoff = new Date(now.getTime() - this.constants.unlinkedPendingTtlMs);
+    const linkedCutoff = new Date(now.getTime() - this.constants.linkedPendingTtlMs);
 
     const result = await this.prisma.payment.updateMany({
       where: {
