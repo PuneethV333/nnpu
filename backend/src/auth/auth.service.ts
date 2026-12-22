@@ -1,5 +1,6 @@
 import { PrismaService } from '@/prisma/prisma.service';
 import {
+  BadRequestException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -475,6 +476,12 @@ export class AuthService {
 
     if (!oldPasswordMatches) {
       throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    if (dto.newPassWord === dto.oldPassWord) {
+      throw new BadRequestException(
+        'New password must be different from the old one',
+      );
     }
 
     const newHash = await bcrypt.hash(dto.newPassWord, 10);

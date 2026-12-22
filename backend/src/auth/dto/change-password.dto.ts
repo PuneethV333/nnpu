@@ -8,7 +8,7 @@ export class changePasswordDto {
   oldPassWord!: string;
 
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
   @ApiProperty({ example: 'mamatha44' })
   newPassWord!: string;
 }

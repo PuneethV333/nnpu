@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/unbound-method */
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
@@ -494,6 +498,22 @@ describe('AuthService', () => {
           newPassWord: 'newPass',
         }),
       ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('throws BadRequestException when new password equals the old one', async () => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue(mockAuth);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await expect(
+        service.changePassword(mockAuth.authId, {
+          oldPassWord: 'correct',
+          newPassWord: 'correct',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Must not touch the DB when the new password reuses the old one.
+      expect(prisma.auth.update).not.toHaveBeenCalled();
+      expect(bcrypt.hash).not.toHaveBeenCalled();
     });
 
     it('updates password, revokes old refresh tokens, and returns a new token pair', async () => {
