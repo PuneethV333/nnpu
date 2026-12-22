@@ -231,9 +231,9 @@ are excluded from throttling and Swagger, and are protected by
 ## Deployment
 
 Cloud Run deployment (GCP APIs, Secret Manager, service accounts, Cloud
-Scheduler jobs) is scripted in `deploy/deploy.sh`; see `deploy/README.md` for
-environment variables, first-deploy order, manual Scheduler testing, startup
-probe, and the separate `prisma migrate deploy` step (using `DIRECT_URL`).
+Scheduler jobs, and the `prisma migrate deploy` step run before release) is
+scripted in `deploy/deploy.sh`; see `deploy/README.md` for environment
+variables, first-deploy order, manual Scheduler testing, and startup probe.
 
 **Requirements**: PostgreSQL, Redis, Firebase credentials, Razorpay keys, SMTP server.
 

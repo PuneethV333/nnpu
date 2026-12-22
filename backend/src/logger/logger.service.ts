@@ -14,6 +14,27 @@ import pino from 'pino';
  */
 let logger: pino.Logger | undefined;
 
+// Cloud Logging reads `severity`, not pino's numeric `level`. Its accepted
+// values differ from pino's labels (`warn` → `WARNING`, `trace` → `DEBUG`),
+// and an unrecognised value is silently treated as DEFAULT, hiding errors.
+const toCloudSeverity = (label: string): string => {
+  switch (label) {
+    case 'trace':
+    case 'debug':
+      return 'DEBUG';
+    case 'info':
+      return 'INFO';
+    case 'warn':
+      return 'WARNING';
+    case 'error':
+      return 'ERROR';
+    case 'fatal':
+      return 'CRITICAL';
+    default:
+      return label.toUpperCase();
+  }
+};
+
 const getLogger = (): pino.Logger => {
   if (logger) return logger;
 
@@ -21,6 +42,9 @@ const getLogger = (): pino.Logger => {
 
   logger = pino({
     level: isDev ? 'debug' : 'info',
+    formatters: {
+      level: (label) => ({ severity: toCloudSeverity(label) }),
+    },
     transport: isDev
       ? {
           target: 'pino-pretty',

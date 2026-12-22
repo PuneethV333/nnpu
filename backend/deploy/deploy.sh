@@ -46,7 +46,7 @@ if [[ -z "${PROJECT_ID}" || "${PROJECT_ID}" == "your-gcp-project-id" ]]; then
   exit 1
 fi
 
-for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID; do
+for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID SMTP_USER SMTP_FROM; do
   if [[ -z "${!var:-}" ]]; then
     echo "ERROR: ${var} must be set in the environment before running this script." >&2
     exit 1
@@ -153,8 +153,13 @@ gcloud iam service-accounts add-iam-policy-binding "${SCHEDULER_SA}" \
   --quiet >/dev/null
 
 # --- 3. Secret Manager ------------------------------------------------------
+MIGRATION_DATABASE_URL=""
 for secret in "${SECRET_NAMES[@]}"; do
   read_secret_value "${secret}"
+
+  if [[ "${secret}" == "DATABASE_URL" ]]; then
+    MIGRATION_DATABASE_URL="${SECRET_VALUE}"
+  fi
 
   if gcloud secrets describe "${secret}" \
     --project="${PROJECT_ID}" >/dev/null 2>&1; then
@@ -182,7 +187,27 @@ for secret in "${SECRET_NAMES[@]}"; do
 done
 SECRETS_FLAG="$(join_with ',' "${SECRET_MAPPINGS[@]}")"
 
-# --- 4. Cloud Run deploy ----------------------------------------------------
+# --- 4. Database migrations ------------------------------------------------
+# Apply pending migrations before Cloud Run starts serving the new revision:
+# new code that expects a column must never reach traffic before the column
+# exists. Prefer DIRECT_URL (Neon direct/non-pooled) when exported; otherwise
+# fall back to the DATABASE_URL read above for Secret Manager.
+MIGRATION_URL="${DIRECT_URL:-${MIGRATION_DATABASE_URL}}"
+if [[ -z "${MIGRATION_URL}" ]]; then
+  echo "ERROR: DIRECT_URL (or DATABASE_URL) is required to run prisma migrate deploy." >&2
+  exit 1
+fi
+if [[ ! -x "${BACKEND_DIR}/node_modules/.bin/prisma" ]]; then
+  echo "ERROR: backend dependencies are not installed; run 'npm ci' in backend/ first." >&2
+  exit 1
+fi
+(
+  cd "${BACKEND_DIR}"
+  DIRECT_URL="${MIGRATION_URL}" npx prisma migrate deploy
+)
+unset MIGRATION_URL MIGRATION_DATABASE_URL
+
+# --- 5. Cloud Run deploy ----------------------------------------------------
 # Build the non-secret environment list. Optional vars are omitted when empty
 # because empty strings fail Joi's string validation at boot.
 ENV_VARS=(
@@ -207,15 +232,14 @@ if [[ -n "${SMTP_FROM}" ]]; then
   ENV_VARS+=("SMTP_FROM=${SMTP_FROM}")
 fi
 
-# On re-runs, keep the existing URL in CRON_AUDIENCE during the deploy so the
-# new revision doesn't briefly lose scheduler authentication.
+# Always set CRON_AUDIENCE during the deploy: keep the existing URL on re-runs
+# so the new revision doesn't briefly lose scheduler authentication, and use a
+# placeholder on the first deploy until the real URL is resolved below.
 EXISTING_URL="$(gcloud run services describe "${SERVICE}" \
   --region="${REGION}" \
   --project="${PROJECT_ID}" \
   --format='value(status.url)' 2>/dev/null || true)"
-if [[ -n "${EXISTING_URL}" ]]; then
-  ENV_VARS+=("CRON_AUDIENCE=${EXISTING_URL}")
-fi
+ENV_VARS+=("CRON_AUDIENCE=${EXISTING_URL:-https://placeholder.invalid}")
 
 # Use a delimiter that cannot appear in values like FIREBASE_CLIENT_EMAIL
 # (which contains '@'); gcloud lets us choose the list delimiter with ^~^.
@@ -250,7 +274,7 @@ gcloud run services update "${SERVICE}" \
   --update-env-vars="CRON_AUDIENCE=${URL}" \
   --quiet
 
-# --- 5. Cloud Scheduler -----------------------------------------------------
+# --- 6. Cloud Scheduler -----------------------------------------------------
 gcloud run services add-iam-policy-binding "${SERVICE}" \
   --member="serviceAccount:${SCHEDULER_SA}" \
   --role="roles/run.invoker" \
@@ -273,7 +297,8 @@ upsert_scheduler_job \
   "15 * * * *" \
   "/v1/internal/announcements/unpin-expired"
 
-# --- Migrations -------------------------------------------------------------
-# Not run here. Apply migrations separately from CI or a workstation with the
-# Neon DIRECT URL:
-#   cd backend && DIRECT_URL='postgresql://...' npx prisma migrate deploy
+upsert_scheduler_job \
+  "${SERVICE}-fees-expire-pending" \
+  "0 * * * *" \
+  "/v1/internal/fees/expire-pending"
+

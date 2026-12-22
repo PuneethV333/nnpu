@@ -51,14 +51,14 @@ omitted because Joi rejects empty strings for optional string variables.
 | `FIREBASE_CLIENT_EMAIL` | Firebase service-account email (required) |
 | `RAZORPAY_KEY_ID` | Razorpay API key ID (required) |
 | `SCHEDULER_SA_EMAIL` | `scheduler-invoker@<project>.iam.gserviceaccount.com` |
-| `CRON_AUDIENCE` | Cloud Run service URL, set after the first deploy by `deploy.sh` |
+| `CRON_AUDIENCE` | Cloud Run service URL (placeholder on first deploy), updated to the real URL after deploy by `deploy.sh` |
 | `DB_POOL_MAX` | Optional; defaults to `5` (pg pool size per instance) |
 
 ### Variables not set on Cloud Run
 
 | Variable | Notes |
 |---|---|
-| `DIRECT_URL` | Neon **direct** (non-pooled) connection string. Used **only** by `prisma migrate deploy` from CI or a workstation; `prisma.config.ts` prefers it over `DATABASE_URL`. Never needed by the container runtime. |
+| `DIRECT_URL` | Neon **direct** (non-pooled) connection string. Used **only** by `prisma migrate deploy` (automatically run by `deploy.sh` when exported, or from CI/a workstation); `prisma.config.ts` prefers it over `DATABASE_URL`. Never needed by the container runtime. |
 | `PORT` | Injected by Cloud Run (defaults to `8080`); `main.ts` reads it and binds `0.0.0.0`. Do not hardcode. |
 
 ## First-deploy order
@@ -80,23 +80,29 @@ omitted because Joi rejects empty strings for optional string variables.
 3. Export the seven secrets (`DATABASE_URL`, `JWT_SECRET`, `REDIS_URL`,
    `FIREBASE_PRIVATE_KEY`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
    `SMTP_PASS`) or enter them at the hidden prompts.
-4. Apply database migrations separately (see below) before serving traffic.
+4. Install backend dependencies locally (`cd backend && npm ci`) so
+   `deploy.sh` can run `prisma migrate deploy`. Optionally export `DIRECT_URL`
+   (Neon direct connection string); otherwise `deploy.sh` falls back to the
+   `DATABASE_URL` supplied in step 3.
 5. Run `./deploy/deploy.sh`. It:
    - enables Run, Cloud Build, Artifact Registry, Secret Manager, and Cloud
      Scheduler APIs;
    - creates the `nnpu-backend-runtime` and `scheduler-invoker` service accounts;
    - creates/updates the secrets and grants the runtime SA `secretAccessor`;
+   - runs `npx prisma migrate deploy` before releasing the new revision;
    - deploys the Cloud Run service (`--source .`, `--allow-unauthenticated`,
      `--timeout=600`, `--min-instances=0`, `--max-instances=3` since rate
      limiting is Redis-backed);
    - reads the service URL and updates `CRON_AUDIENCE` to it;
-   - creates or updates the three Cloud Scheduler jobs:
+   - creates or updates the four Cloud Scheduler jobs:
      - `<service>-attendance-seed`: `0 6 * * *` Asia/Kolkata →
        `POST $URL/v1/internal/attendance/seed`
      - `<service>-attendance-remind`: `30 9 * * 1-6` Asia/Kolkata →
        `POST $URL/v1/internal/attendance/remind`
      - `<service>-announcements-unpin-expired`: `15 * * * *` Asia/Kolkata →
        `POST $URL/v1/internal/announcements/unpin-expired`
+     - `<service>-fees-expire-pending`: `0 * * * *` Asia/Kolkata →
+       `POST $URL/v1/internal/fees/expire-pending`
 6. Verify: `curl https://<service-url>/v1/health` returns
    `{ "status": "ok", ... }`, and both Scheduler jobs show the expected target.
    Note that during the very first deploy `CRON_AUDIENCE` is not yet set until
@@ -122,7 +128,13 @@ notifications or push sends.
 
 ## Migrations
 
-Run Prisma migrations **separately** from CI or a local machine using the Neon
+`deploy.sh` runs `npx prisma migrate deploy` after updating the secrets and
+**before** `gcloud run deploy`, so a new revision never starts serving before
+its schema changes exist. It prefers `DIRECT_URL` when exported and otherwise
+falls back to the `DATABASE_URL` supplied for Secret Manager; `prisma.config.ts`
+applies the same preference. It requires local `backend/node_modules` (`npm ci`).
+
+You can still run migrations manually from CI or a local machine with the Neon
 direct connection string (never at container start):
 
 ```bash
@@ -132,7 +144,6 @@ DIRECT_URL='postgresql://<user>:<password>@<neon-direct-host>/<db>?sslmode=requi
   npx prisma migrate deploy
 ```
 
-`prisma.config.ts` uses `DIRECT_URL` when set and falls back to `DATABASE_URL`.
 The running Cloud Run service continues to use the pooled `DATABASE_URL` from
 Secret Manager.
 
