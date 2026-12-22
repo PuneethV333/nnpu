@@ -260,6 +260,61 @@ describe('AttendanceService', () => {
         service.getRoster('section-1', '2026-08-01', 'auth-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
+
+    it('rejects a cached roster when the day was switched to Holiday', async () => {
+      asTeacher();
+      const redisGet = jest
+        .fn()
+        .mockResolvedValue([{ studentId: 's1', name: 'Asha' }]);
+      (service as unknown as { redis: RedisService }).redis.get = redisGet;
+      (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue({
+        date: new Date('2026-08-01'),
+        type: 'Holiday',
+        label: 'Independence Day',
+      });
+
+      await expect(
+        service.getRoster('section-1', '2026-08-01', 'auth-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      // The calendar check must run before the roster cache is consulted so a
+      // holiday override takes effect immediately instead of waiting for TTL.
+      expect(redisGet).not.toHaveBeenCalled();
+    });
+
+    it('serves a cached roster on a Working day after the calendar check', async () => {
+      asTeacher();
+      const cachedRoster = [
+        {
+          id: 'att-1',
+          studentId: 's1',
+          sectionId: 'section-1',
+          date: new Date('2026-08-01'),
+          status: 'NotMarked',
+          markedById: null,
+          markedAt: null,
+          name: 'Asha',
+          profilePic: null,
+        },
+      ];
+      (service as unknown as { redis: RedisService }).redis.get = jest
+        .fn()
+        .mockResolvedValue(cachedRoster);
+      (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue({
+        date: new Date('2026-08-01'),
+        type: 'Working',
+        label: null,
+      });
+
+      const result = await service.getRoster(
+        'section-1',
+        '2026-08-01',
+        'auth-1',
+      );
+
+      expect(result).toEqual({ data: cachedRoster, source: 'redis' });
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+    });
   });
   /**
    * The invariant that motivated extracting attendanceEditWindow: the read and

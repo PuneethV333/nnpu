@@ -129,6 +129,7 @@ describe('CalendarAdminService', () => {
         timeout: 30_000,
       });
       expect(redis.delPattern).toHaveBeenCalledWith('calendar:range:v2:*');
+      expect(redis.delPattern).toHaveBeenCalledWith('attendance:*');
     });
 
     it('counts 366 days for a leap year', async () => {
@@ -428,6 +429,7 @@ describe('CalendarAdminService', () => {
       });
       expect(prisma.attendance.findMany).not.toHaveBeenCalled();
       expect(redis.delPattern).toHaveBeenCalledWith('calendar:range:v2:*');
+      expect(redis.delPattern).toHaveBeenCalledWith('attendance:*');
     });
 
     it('does not write or clear cache when the single day is unchanged', async () => {

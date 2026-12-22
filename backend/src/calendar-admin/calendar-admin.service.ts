@@ -13,7 +13,10 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { RedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
-import { CALENDAR_CACHE_PREFIX } from '@/common/utils/cache-keys';
+import {
+  ATTENDANCE_CACHE_PREFIX,
+  CALENDAR_CACHE_PREFIX,
+} from '@/common/utils/cache-keys';
 import { toDayKey } from '@/common/utils/date.util';
 import { UpdateYearCalendarDto } from './dto/update-year-calendar.dto';
 import { UpdateCalendarDayDto } from './dto/update-calendar-day.dto';
@@ -131,13 +134,15 @@ export class CalendarAdminService {
     );
   }
 
-  private async invalidateRangeCache(): Promise<void> {
-    try {
-      await this.redis.delPattern(CALENDAR_CACHE_PREFIX);
-    } catch (err) {
-      this.logger.warn(
-        `[calendar-admin] could not invalidate range cache: ${(err as Error).message}`,
-      );
+  private async invalidateCaches(): Promise<void> {
+    for (const pattern of [CALENDAR_CACHE_PREFIX, ATTENDANCE_CACHE_PREFIX]) {
+      try {
+        await this.redis.delPattern(pattern);
+      } catch (err) {
+        this.logger.warn(
+          `[calendar-admin] could not invalidate ${pattern}: ${(err as Error).message}`,
+        );
+      }
     }
   }
 
@@ -300,7 +305,7 @@ export class CalendarAdminService {
 
       await this.prisma.$transaction(operations, { timeout: WRITE_TIMEOUT_MS });
 
-      await this.invalidateRangeCache();
+      await this.invalidateCaches();
     }
 
     const daysInYear = this.daysInYear(year);
@@ -369,7 +374,7 @@ export class CalendarAdminService {
       { timeout: WRITE_TIMEOUT_MS },
     );
 
-    await this.invalidateRangeCache();
+    await this.invalidateCaches();
 
     if (dto.type === DayType.Holiday || dto.type === DayType.Exam) {
       void this.notifyCalendarChange(key, dto.type, label);

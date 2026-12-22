@@ -14,9 +14,10 @@
 /**
  * Attendance rosters, per-student history and per-student summaries.
  *
- * Invalidated when attendance is marked AND when the student roster of a
- * section changes. The roster is derived from `User.sectionId` + `isActive`,
- * so anything that moves, adds or deactivates a student invalidates it.
+ * Invalidated when attendance is marked, when the student roster of a section
+ * changes, and when calendar overrides change whether a day can have a roster.
+ * The roster is derived from `User.sectionId` + `isActive`, so anything that
+ * moves, adds or deactivates a student invalidates it.
  */
 export const ATTENDANCE_CACHE_PREFIX = 'attendance:*';
 

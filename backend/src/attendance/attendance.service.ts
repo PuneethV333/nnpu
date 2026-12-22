@@ -243,14 +243,11 @@ export class AttendanceService {
     // resolved and authorised.
     await this.assertSectionAccess(sectionId, authId);
 
-    const cacheKey = `attendance:roster:${sectionId}:${date}`;
-    const cached = await this.redis.get<RosterArray>(cacheKey);
-    if (cached) {
-      return { data: cached, source: 'redis' };
-    }
-
     const dateObj = new Date(date);
 
+    // Check the calendar before reading the cache: an admin can switch a
+    // Working day to Holiday after its roster was cached, and that override
+    // must take effect immediately rather than waiting for the roster TTL.
     const calendarDay = await this.prisma.academicCalendarDay.findUnique({
       where: { date: dateObj },
     });
@@ -259,6 +256,12 @@ export class AttendanceService {
       throw new BadRequestException(
         `Cannot mark attendance on a ${calendarDay?.type ?? 'undefined'} day`,
       );
+    }
+
+    const cacheKey = `attendance:roster:${sectionId}:${date}`;
+    const cached = await this.redis.get<RosterArray>(cacheKey);
+    if (cached) {
+      return { data: cached, source: 'redis' };
     }
 
     const students = await this.prisma.user.findMany({
