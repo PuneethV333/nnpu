@@ -1,0 +1,41 @@
+name: Daily DB backup
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 2:00 AM IST
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PG_IMAGE: postgres:18 # match your Neon Postgres version
+  R2_BUCKET: YOUR-BUCKET # change this
+
+jobs:
+  backup:
+    name: db · dump and upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Dump database
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: docker run --rm "$PG_IMAGE" pg_dump "$DATABASE_URL" -Fc --no-owner > backup.dump
+
+      - name: Check the dump is readable
+        run: docker run --rm -i "$PG_IMAGE" pg_restore --list < backup.dump > /dev/null
+
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          aws s3 cp backup.dump "s3://$R2_BUCKET/db/$(date -u +%F-%H%M).dump" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
