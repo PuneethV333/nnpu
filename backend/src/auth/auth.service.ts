@@ -34,7 +34,8 @@ const INVALID_REFRESH = 'Invalid refresh token';
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_LOCK_SECONDS = 300;
 
-const loginFailureKey = (authId: string): string => `login:fail:${authId}`;
+const loginFailureKey = (authId: string, ip: string): string =>
+  `login:fail:${authId}:${ip}`;
 
 @Injectable()
 export class AuthService {
@@ -76,7 +77,7 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  async login(dto: LoginDto): Promise<login> {
+  async login(dto: LoginDto, ip = 'unknown'): Promise<login> {
     this.logger.log('[auth]');
 
     // The login id is case-insensitive end to end.
@@ -95,8 +96,9 @@ export class AuthService {
     // one counter — keying it on the submitted casing would let an attacker
     // reset the attempt budget by toggling case.
     const throttleKey = submittedId.toLowerCase();
+    const clientIp = ip?.trim() || 'unknown';
 
-    await this.assertLoginNotLocked(throttleKey);
+    await this.assertLoginNotLocked(throttleKey, clientIp);
 
     // `findFirst`, not `findUnique`: the generated unique input takes a plain
     // string and exposes no `mode`, so a case-insensitive match cannot go
@@ -118,11 +120,11 @@ export class AuthService {
     // One message for all three failures. Deactivating an account used to be
     // announced to whoever guessed its auth id.
     if (!auth || !passwordMatches || !auth.user.isActive) {
-      await this.recordLoginFailure(throttleKey);
+      await this.recordLoginFailure(throttleKey, clientIp);
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
-    await this.clearLoginFailures(throttleKey);
+    await this.clearLoginFailures(throttleKey, clientIp);
 
     const { accessToken, refreshToken } = await this.issueTokens(
       auth.authId,
@@ -138,20 +140,28 @@ export class AuthService {
   }
 
   /**
-   * Per-auth-id lockout.
+   * Per-auth-id-and-IP lockout.
    *
    * The route throttle is keyed on IP by default, so a whole school behind one
    * NAT shared a single 5-per-minute budget and locked each other out at 8:30am.
-   * Counting per auth id keeps the protection where it belongs — against
-   * repeated attempts on one account — without punishing shared egress.
+   * Counting per auth id alone fixed that, but let anyone who knew an auth id
+   * lock its owner out by failing five logins repeatedly from anywhere. Keying
+   * on auth id and IP together keeps the protection against repeated attempts
+   * on one account from one host without letting another host burn the victim's
+   * budget, and without punishing shared egress.
    *
    * Fails *open* if Redis is unavailable: an infrastructure outage must not stop
    * the school from logging in.
    */
-  private async assertLoginNotLocked(throttleKey: string): Promise<void> {
+  private async assertLoginNotLocked(
+    throttleKey: string,
+    clientIp: string,
+  ): Promise<void> {
     try {
       const attempts = Number(
-        (await this.redis.get<number>(loginFailureKey(throttleKey))) ?? 0,
+        (await this.redis.get<number>(
+          loginFailureKey(throttleKey, clientIp),
+        )) ?? 0,
       );
 
       if (attempts >= LOGIN_MAX_FAILURES) {
@@ -167,9 +177,12 @@ export class AuthService {
     }
   }
 
-  private async recordLoginFailure(throttleKey: string): Promise<void> {
+  private async recordLoginFailure(
+    throttleKey: string,
+    clientIp: string,
+  ): Promise<void> {
     try {
-      const key = loginFailureKey(throttleKey);
+      const key = loginFailureKey(throttleKey, clientIp);
       const attempts = await this.redis.incr(key);
 
       if (attempts === 1) {
@@ -180,9 +193,12 @@ export class AuthService {
     }
   }
 
-  private async clearLoginFailures(throttleKey: string): Promise<void> {
+  private async clearLoginFailures(
+    throttleKey: string,
+    clientIp: string,
+  ): Promise<void> {
     try {
-      await this.redis.del(loginFailureKey(throttleKey));
+      await this.redis.del(loginFailureKey(throttleKey, clientIp));
     } catch (err) {
       this.logger.warn(`[auth] could not clear login failures: ${String(err)}`);
     }

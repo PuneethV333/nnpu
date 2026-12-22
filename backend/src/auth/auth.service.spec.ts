@@ -714,7 +714,11 @@ describe('AuthService', () => {
       );
     });
   });
-  describe('per-auth-id login lockout', () => {
+  describe('per-auth-id-and-IP login lockout', () => {
+    const ip = '203.0.113.10';
+    const keyFor = (authId: string, clientIp = ip) =>
+      `login:fail:${authId}:${clientIp}`;
+
     const asRealUser = () => {
       (prisma.auth.findFirst as jest.Mock).mockResolvedValue(mockAuth);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
@@ -727,7 +731,7 @@ describe('AuthService', () => {
       (redis.incr as jest.Mock).mockResolvedValue(1);
 
       await expect(
-        service.login({ authId: mockAuth.authId, password: 'wrong' }),
+        service.login({ authId: mockAuth.authId, password: 'wrong' }, ip),
       ).rejects.toMatchObject({ status: 429 });
 
       // Must not even reach the credential check once locked.
@@ -743,29 +747,47 @@ describe('AuthService', () => {
       (redis.incr as jest.Mock).mockResolvedValue(1);
 
       await service
-        .login({ authId: mockAuth.authId.toUpperCase(), password: 'wrong' })
+        .login({ authId: mockAuth.authId.toUpperCase(), password: 'wrong' }, ip)
         .catch(() => undefined);
 
       expect(redis.incr).toHaveBeenCalledWith(
-        `login:fail:${mockAuth.authId.toLowerCase()}`,
+        keyFor(mockAuth.authId.toLowerCase()),
       );
     });
 
-    it('records each failure against the auth id, not the IP', async () => {
-      // Regression: the route throttle was keyed on IP at 5/min, so a school
-      // behind one NAT locked each other out.
+    it('records each failure against both the auth id and the IP', async () => {
+      // Keyed on the auth id alone, anyone who knew it could lock its owner out
+      // by failing five logins from anywhere. The IP in the key keeps one
+      // attacker's failures from consuming the victim's budget.
       (prisma.auth.findFirst as jest.Mock).mockResolvedValue(mockAuth);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
       (redis.get as jest.Mock).mockResolvedValue(0);
       (redis.incr as jest.Mock).mockResolvedValue(1);
 
       await service
-        .login({ authId: mockAuth.authId, password: 'wrong' })
+        .login({ authId: mockAuth.authId, password: 'wrong' }, ip)
         .catch(() => undefined);
 
       expect(redis.incr).toHaveBeenCalledWith(
-        `login:fail:${mockAuth.authId.toLowerCase()}`,
+        keyFor(mockAuth.authId.toLowerCase()),
       );
+    });
+
+    it('does not lock the same auth id out from a different IP', async () => {
+      const attackerIp = '198.51.100.7';
+      // The attacker's lock is spent, but the victim's IP has its own budget.
+      (redis.get as jest.Mock).mockImplementation((key: string) =>
+        Promise.resolve(
+          key === keyFor(mockAuth.authId.toLowerCase(), attackerIp) ? 5 : 0,
+        ),
+      );
+      asRealUser();
+      (prisma.refreshToken.create as jest.Mock).mockResolvedValue({});
+      (jwtService.signAsync as jest.Mock).mockResolvedValue('signed-token');
+
+      await expect(
+        service.login({ authId: mockAuth.authId, password: 'correct' }, ip),
+      ).resolves.toHaveProperty('accessToken');
     });
 
     it('sets the lock TTL only on the first failure', async () => {
@@ -775,7 +797,7 @@ describe('AuthService', () => {
       (redis.incr as jest.Mock).mockResolvedValue(3);
 
       await service
-        .login({ authId: mockAuth.authId, password: 'wrong' })
+        .login({ authId: mockAuth.authId, password: 'wrong' }, ip)
         .catch(() => undefined);
 
       expect(redis.expire).not.toHaveBeenCalled();
@@ -785,10 +807,10 @@ describe('AuthService', () => {
       asRealUser();
       (redis.get as jest.Mock).mockResolvedValue(0);
 
-      await service.login({ authId: mockAuth.authId, password: 'correct' });
+      await service.login({ authId: mockAuth.authId, password: 'correct' }, ip);
 
       expect(redis.del).toHaveBeenCalledWith(
-        `login:fail:${mockAuth.authId.toLowerCase()}`,
+        keyFor(mockAuth.authId.toLowerCase()),
       );
     });
 
