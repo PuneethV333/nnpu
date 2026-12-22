@@ -146,6 +146,17 @@ describe('AttendanceReminderService', () => {
     });
   });
 
+  it('only loads device tokens for active users', async () => {
+    await service.remindPendingAttendance();
+
+    expect(prisma.deviceToken.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: { in: ['teacher-1'] },
+        user: { isActive: true },
+      },
+    });
+  });
+
   it('skips non-working days', async () => {
     prisma.academicCalendarDay.findUnique.mockResolvedValue({
       date: zonedToday(),

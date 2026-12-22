@@ -101,7 +101,10 @@ export class AttendanceReminderService {
 
     const notifyTeacherIds = toNotify.map((s) => s.classTeacherId as string);
     const deviceTokens = await this.prisma.deviceToken.findMany({
-      where: { userId: { in: notifyTeacherIds } },
+      where: {
+        userId: { in: notifyTeacherIds },
+        user: { isActive: true },
+      },
     });
 
     const tokensByTeacher = new Map<string, string[]>();

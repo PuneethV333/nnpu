@@ -45,6 +45,7 @@ describe('UsersService', () => {
     user: { update: jest.fn(), updateMany: jest.fn() },
     auth: { update: jest.fn(), updateMany: jest.fn() },
     refreshToken: { deleteMany: jest.fn() },
+    deviceToken: { deleteMany: jest.fn() },
     feeStructure: { findUnique: jest.fn() },
     invoice: {
       findFirst: jest.fn(),
@@ -82,6 +83,7 @@ describe('UsersService', () => {
     tx.auth.update.mockResolvedValue({});
     tx.auth.updateMany.mockResolvedValue({ count: 1 });
     tx.refreshToken.deleteMany.mockResolvedValue({ count: 2 });
+    tx.deviceToken.deleteMany.mockResolvedValue({ count: 1 });
     tx.feeStructure.findUnique.mockResolvedValue(null);
     tx.invoice.findFirst.mockResolvedValue(null);
     tx.invoice.findUnique.mockResolvedValue(null);
@@ -217,6 +219,10 @@ describe('UsersService', () => {
       expect(tx.refreshToken.deleteMany).toHaveBeenCalledWith({
         where: { authId: { in: ['nnpu1SB26KA001'] } },
       });
+      // A deactivated account must not keep receiving FCM pushes either.
+      expect(tx.deviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: { in: ['student-1'] } },
+      });
       expect(redis.delPattern).toHaveBeenCalledWith('me:nnpu1SB26KA001');
       expect(redis.delPattern).toHaveBeenCalledWith('attendance:*');
     });
@@ -276,6 +282,7 @@ describe('UsersService', () => {
       });
       expect(tx.auth.updateMany).not.toHaveBeenCalled();
       expect(tx.refreshToken.deleteMany).not.toHaveBeenCalled();
+      expect(tx.deviceToken.deleteMany).not.toHaveBeenCalled();
       expect(redis.delPattern).toHaveBeenCalledWith('attendance:*');
     });
 
@@ -677,6 +684,10 @@ describe('UsersService', () => {
       });
       expect(tx.refreshToken.deleteMany).toHaveBeenCalledWith({
         where: { authId: { in: ['nnpu1SB26KA001', 'nnpu1SB26KA002'] } },
+      });
+      // Otherwise the passed-out cohort keeps getting push notifications.
+      expect(tx.deviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: { in: ['s1', 's2'] } },
       });
       expect(redis.delMany).toHaveBeenCalledWith([
         'me:nnpu1SB26KA001',

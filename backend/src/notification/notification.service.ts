@@ -90,8 +90,14 @@ export class NotificationService {
         })),
       });
 
+      // Deactivation deletes device tokens, but an already-stored token for an
+      // inactive account (e.g. from before that cleanup) must still never be
+      // pushed to.
       const deviceTokens = await this.prisma.deviceToken.findMany({
-        where: { userId: { in: uniqueUserIds } },
+        where: {
+          userId: { in: uniqueUserIds },
+          user: { isActive: true },
+        },
         select: { token: true },
       });
 

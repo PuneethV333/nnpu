@@ -223,13 +223,19 @@ export class UsersService {
         });
 
         if (!active) {
-          await this.revokeSessions(tx, [authId]);
+          await this.revokeSessions(tx, [authId], [userId]);
         }
       });
     } else {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { isActive: active },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: userId },
+          data: { isActive: active },
+        });
+
+        if (!active) {
+          await this.revokeSessions(tx, [], [userId]);
+        }
       });
     }
 
@@ -256,21 +262,33 @@ export class UsersService {
    * carry their own expiry, and any refresh token could mint a fresh pair.
    * Bumping tokenVersion covers access tokens; deleting the rows covers
    * refresh.
+   *
+   * Device tokens go in the same transaction. They are keyed by `userId`, not
+   * authId, and a deactivated account with a live device token kept receiving
+   * FCM pushes from every later `notifyUsers` call — logout already deletes
+   * them, so deactivation must too.
    */
   private async revokeSessions(
     tx: Prisma.TransactionClient,
     authIds: string[],
+    userIds: string[],
   ): Promise<void> {
-    if (authIds.length === 0) return;
+    if (authIds.length > 0) {
+      await tx.auth.updateMany({
+        where: { authId: { in: authIds } },
+        data: { tokenVersion: { increment: 1 } },
+      });
 
-    await tx.auth.updateMany({
-      where: { authId: { in: authIds } },
-      data: { tokenVersion: { increment: 1 } },
-    });
+      await tx.refreshToken.deleteMany({
+        where: { authId: { in: authIds } },
+      });
+    }
 
-    await tx.refreshToken.deleteMany({
-      where: { authId: { in: authIds } },
-    });
+    if (userIds.length > 0) {
+      await tx.deviceToken.deleteMany({
+        where: { userId: { in: userIds } },
+      });
+    }
   }
 
   /**
@@ -387,7 +405,7 @@ export class UsersService {
         data: { isActive: false },
       });
 
-      await this.revokeSessions(tx, authIds);
+      await this.revokeSessions(tx, authIds, ids);
 
       return count;
     });

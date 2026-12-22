@@ -5,14 +5,18 @@ import { NotificationService } from './notification.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { FirebaseService } from '@/firebase/firebase.service';
+import { NotificationType } from '@/generated/prisma';
 
 describe('NotificationService', () => {
   let service: NotificationService;
   let prisma: jest.Mocked<PrismaService>;
+  let firebase: { sendPush: jest.Mock };
 
   const mockAuth = { userId: 'user-1' };
 
   beforeEach(async () => {
+    firebase = { sendPush: jest.fn() };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationService,
@@ -34,9 +38,7 @@ describe('NotificationService', () => {
         },
         {
           provide: FirebaseService,
-          useValue: {
-            sendPush: jest.fn(),
-          },
+          useValue: firebase,
         },
         {
           provide: LoggerService,
@@ -153,6 +155,57 @@ describe('NotificationService', () => {
           platform: 'android',
         },
       });
+    });
+  });
+
+  describe('notifyUsers', () => {
+    it('sends pushes only to device tokens of active users', async () => {
+      (prisma.notification.createMany as jest.Mock).mockResolvedValue({
+        count: 2,
+      });
+      (prisma.deviceToken.findMany as jest.Mock).mockResolvedValue([
+        { token: 'token-active' },
+      ]);
+      firebase.sendPush.mockResolvedValue({
+        successCount: 1,
+        invalidTokens: [],
+      });
+
+      await service.notifyUsers(
+        ['user-1', 'user-2', 'user-1'],
+        NotificationType.AttendanceUpdated,
+        'Attendance Updated',
+        'Updated',
+      );
+
+      expect(prisma.deviceToken.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: { in: ['user-1', 'user-2'] },
+          user: { isActive: true },
+        },
+        select: { token: true },
+      });
+      expect(firebase.sendPush).toHaveBeenCalledWith(
+        ['token-active'],
+        'Attendance Updated',
+        'Updated',
+      );
+    });
+
+    it('does not call FCM when only inactive users have tokens', async () => {
+      (prisma.notification.createMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+      (prisma.deviceToken.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.notifyUsers(
+        ['user-1'],
+        NotificationType.AttendanceUpdated,
+        'Attendance Updated',
+        'Updated',
+      );
+
+      expect(firebase.sendPush).not.toHaveBeenCalled();
     });
   });
 });
