@@ -465,6 +465,14 @@ export class UsersService {
       throw new NotFoundException(`Section ${dto.sectionId} not found`);
     }
 
+    const targetAcademicYearId =
+      section.academicYearId ?? section.academicYear?.id;
+    if (!targetAcademicYearId) {
+      throw new BadRequestException(
+        `Target section ${section.name} has no academic year`,
+      );
+    }
+
     const targetStream = section.session
       ? sectionStream(section.session)
       : null;
@@ -480,7 +488,7 @@ export class UsersService {
 
     if (
       student.section?.academicYearId &&
-      section.academicYearId !== student.section.academicYearId
+      targetAcademicYearId !== student.section.academicYearId
     ) {
       throw new BadRequestException(
         'Cannot transfer a student into a section from a different academic year',
@@ -505,15 +513,11 @@ export class UsersService {
         data: { sectionId: dto.sectionId },
       });
 
-      if (!section.academicYearId) {
-        return;
-      }
-
       const targetFeeStructure = await tx.feeStructure.findUnique({
         where: {
           sectionId_academicYearId: {
             sectionId: dto.sectionId,
-            academicYearId: section.academicYearId,
+            academicYearId: targetAcademicYearId,
           },
         },
       });
@@ -532,22 +536,23 @@ export class UsersService {
               studentId,
               feeStructure: {
                 sectionId: fromSectionId,
-                academicYearId: section.academicYearId,
+                academicYearId: targetAcademicYearId,
               },
             },
             include: {
               payments: {
-                where: {
-                  status: { in: ['Pending', 'Success', 'RefundRequired'] },
-                },
-                select: { id: true },
+                select: { id: true, status: true },
               },
             },
           })
         : null;
 
       if (oldInvoice) {
-        if (oldInvoice.paidAmount === 0 && oldInvoice.payments.length === 0) {
+        const hasActivePayments = oldInvoice.payments.some(
+          (payment) => payment.status !== 'Failed',
+        );
+        if (oldInvoice.paidAmount === 0 && !hasActivePayments) {
+          let shouldDelete = !targetFeeStructure;
           if (targetFeeStructure) {
             const existingTarget = await tx.invoice.findUnique({
               where: {
@@ -558,7 +563,9 @@ export class UsersService {
               },
               select: { id: true },
             });
-            if (!existingTarget) {
+            if (existingTarget) {
+              shouldDelete = true;
+            } else {
               await tx.invoice.update({
                 where: { id: oldInvoice.id },
                 data: {
@@ -567,7 +574,17 @@ export class UsersService {
                 },
               });
             }
-          } else {
+          }
+
+          if (shouldDelete) {
+            const failedPaymentIds = oldInvoice.payments
+              .filter((payment) => payment.status === 'Failed')
+              .map((payment) => payment.id);
+            if (failedPaymentIds.length > 0) {
+              await tx.payment.deleteMany({
+                where: { id: { in: failedPaymentIds } },
+              });
+            }
             await tx.invoice.delete({ where: { id: oldInvoice.id } });
           }
         } else {
@@ -609,14 +626,13 @@ export class UsersService {
     });
 
     // The cached profile carries the section name, and cached rosters are keyed
-    // per section — both are now wrong.
-    if (student.auth) {
-      await this.invalidate(
-        `me:${student.auth.authId}`,
-        'attendance:roster:*',
-        'sections:teacher:*',
-      );
-    }
+    // per section — both are now wrong. A student without an auth row still
+    // moves between sections, so the roster caches must be cleared regardless.
+    await this.invalidate(
+      ...(student.auth ? [profileCacheKey(student.auth.authId)] : []),
+      'attendance:roster:*',
+      'sections:teacher:*',
+    );
 
     return {
       studentId,

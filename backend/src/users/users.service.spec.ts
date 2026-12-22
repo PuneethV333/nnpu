@@ -53,6 +53,7 @@ describe('UsersService', () => {
       delete: jest.fn(),
       create: jest.fn(),
     },
+    payment: { deleteMany: jest.fn() },
   };
 
   const student = (over: Record<string, unknown> = {}) => ({
@@ -87,6 +88,7 @@ describe('UsersService', () => {
     tx.invoice.update.mockResolvedValue({});
     tx.invoice.delete.mockResolvedValue({});
     tx.invoice.create.mockResolvedValue({});
+    tx.payment.deleteMany.mockResolvedValue({ count: 0 });
 
     prisma = {
       user: {
@@ -405,6 +407,109 @@ describe('UsersService', () => {
       });
     });
 
+    it('deletes the old unpaid invoice when the target fee structure already has one', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(targetSection());
+      tx.feeStructure.findUnique.mockResolvedValue({
+        id: 'fs-b',
+        tuitionFee: 50000,
+        examFee: 5000,
+        transportFee: 0,
+        hostelFee: 0,
+        otherFee: 0,
+      });
+      tx.invoice.findFirst.mockResolvedValueOnce({
+        id: 'inv-old',
+        paidAmount: 0,
+        payments: [],
+      });
+      tx.invoice.findUnique.mockResolvedValueOnce({ id: 'inv-target' });
+
+      await service.transferStudent('student-1', { sectionId: 'section-b' });
+
+      expect(tx.invoice.update).not.toHaveBeenCalled();
+      expect(tx.invoice.delete).toHaveBeenCalledWith({
+        where: { id: 'inv-old' },
+      });
+      expect(tx.payment.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('removes failed payment attempts before deleting a superseded unpaid invoice', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(targetSection());
+      tx.feeStructure.findUnique.mockResolvedValue({
+        id: 'fs-b',
+        tuitionFee: 50000,
+        examFee: 0,
+        transportFee: 0,
+        hostelFee: 0,
+        otherFee: 0,
+      });
+      tx.invoice.findFirst.mockResolvedValueOnce({
+        id: 'inv-old',
+        paidAmount: 0,
+        payments: [{ id: 'pay-failed', status: 'Failed' }],
+      });
+      tx.invoice.findUnique.mockResolvedValueOnce({ id: 'inv-target' });
+
+      await service.transferStudent('student-1', { sectionId: 'section-b' });
+
+      expect(tx.payment.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ['pay-failed'] } },
+      });
+      expect(tx.invoice.delete).toHaveBeenCalledWith({
+        where: { id: 'inv-old' },
+      });
+    });
+
+    it('still moves fees when the section academicYearId is missing but its relation is present', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(
+        targetSection({ academicYearId: undefined }),
+      );
+      tx.feeStructure.findUnique.mockResolvedValue({
+        id: 'fs-b',
+        tuitionFee: 50000,
+        examFee: 0,
+        transportFee: 0,
+        hostelFee: 0,
+        otherFee: 0,
+      });
+      tx.invoice.findFirst.mockResolvedValueOnce({
+        id: 'inv-1',
+        paidAmount: 0,
+        payments: [],
+      });
+
+      await service.transferStudent('student-1', { sectionId: 'section-b' });
+
+      expect(tx.feeStructure.findUnique).toHaveBeenCalledWith({
+        where: {
+          sectionId_academicYearId: {
+            sectionId: 'section-b',
+            academicYearId: 'ay-1',
+          },
+        },
+      });
+      expect(tx.invoice.update).toHaveBeenCalledWith({
+        where: { id: 'inv-1' },
+        data: { feeStructureId: 'fs-b', totalAmount: 50000 },
+      });
+    });
+
+    it('rejects a target section with no academic year instead of skipping its fees', async () => {
+      prisma.user.findUnique.mockResolvedValue(student());
+      prisma.section.findUnique.mockResolvedValue(
+        targetSection({ academicYearId: undefined, academicYear: undefined }),
+      );
+
+      await expect(
+        service.transferStudent('student-1', { sectionId: 'section-b' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('leaves a paid invoice untouched during transfer', async () => {
       prisma.user.findUnique.mockResolvedValue(student());
       prisma.section.findUnique.mockResolvedValue(targetSection());
@@ -428,6 +533,19 @@ describe('UsersService', () => {
       expect(tx.invoice.delete).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('paid or active invoice inv-1'),
+      );
+    });
+
+    it('clears roster caches for a student without an auth record', async () => {
+      prisma.user.findUnique.mockResolvedValue(student({ auth: null }));
+      prisma.section.findUnique.mockResolvedValue(targetSection());
+
+      await service.transferStudent('student-1', { sectionId: 'section-b' });
+
+      expect(redis.delPattern).toHaveBeenCalledWith('attendance:roster:*');
+      expect(redis.delPattern).toHaveBeenCalledWith('sections:teacher:*');
+      expect(redis.delPattern).not.toHaveBeenCalledWith(
+        expect.stringMatching(/^me:/),
       );
     });
 
