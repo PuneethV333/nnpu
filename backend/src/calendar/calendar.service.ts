@@ -91,6 +91,10 @@ export class CalendarService {
       throw new BadRequestException('from and to must be valid dates');
     }
 
+    if (spanDays < 0) {
+      throw new BadRequestException('from must be on or before to');
+    }
+
     if (spanDays > MAX_RANGE_DAYS) {
       throw new BadRequestException(
         `Range too large: ${spanDays} days (max ${MAX_RANGE_DAYS}).`,

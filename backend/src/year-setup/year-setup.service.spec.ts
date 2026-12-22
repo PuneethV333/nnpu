@@ -16,6 +16,7 @@ describe('YearSetupService', () => {
   let tx: {
     academicYear: {
       findFirst: jest.Mock;
+      findUnique: jest.Mock;
       create: jest.Mock;
     };
     section: {
@@ -53,6 +54,7 @@ describe('YearSetupService', () => {
     tx = {
       academicYear: {
         findFirst: jest.fn(),
+        findUnique: jest.fn(),
         create: jest.fn(),
       },
       section: {
@@ -106,13 +108,15 @@ describe('YearSetupService', () => {
   });
 
   it('creates academic year, 1st PUC sections, copies active staffing, and writes 365 calendar days', async () => {
-    // 1st call: target year lookup (missing); 2nd: reference year; 3rd: previous year
+    // 1st: findUnique by label (missing); 2nd: reference year; 3rd: overlap check (none);
+    // 4th: previous year for staffing copy
+    tx.academicYear.findUnique.mockResolvedValueOnce(null);
     tx.academicYear.findFirst
-      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         startDate: utc('2026-06-01'),
         endDate: utc('2027-03-31'),
       })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 'ay-2026' });
 
     tx.academicYear.create.mockResolvedValue({
@@ -279,7 +283,7 @@ describe('YearSetupService', () => {
   });
 
   it('skips creating existing sections and preserves existing calendar days', async () => {
-    tx.academicYear.findFirst.mockResolvedValueOnce({
+    tx.academicYear.findUnique.mockResolvedValueOnce({
       id: 'ay-2027',
       label: '2027-28',
       startDate: utc('2027-06-01'),
@@ -301,8 +305,8 @@ describe('YearSetupService', () => {
       ]);
 
     tx.academicCalendarDay.findMany.mockResolvedValueOnce([
-      { date: utc('2027-01-01') },
-      { date: utc('2027-01-26') },
+      { date: utc('2027-01-01'), type: DayType.Working, label: null },
+      { date: utc('2027-01-26'), type: DayType.Holiday, label: 'Republic Day' },
     ]);
 
     const result = await service.setupYear({
@@ -318,7 +322,21 @@ describe('YearSetupService', () => {
     expect(result.calendar.existing).toBe(2);
   });
 
-  it('rejects duplicate or out-of-year custom holidays', async () => {
+  it('rejects duplicate or out-of-span custom holidays', async () => {
+    tx.academicYear.findUnique.mockResolvedValue(null);
+    tx.academicYear.findFirst
+      .mockResolvedValue(null)
+      .mockResolvedValueOnce({
+        startDate: utc('2026-06-01'),
+        endDate: utc('2027-03-31'),
+      });
+    tx.academicYear.create.mockResolvedValue({
+      id: 'ay-2027',
+      label: '2027-28',
+      startDate: utc('2027-06-01'),
+      endDate: utc('2028-03-31'),
+    });
+
     await expect(
       service.setupYear({
         year: 2027,
@@ -336,9 +354,9 @@ describe('YearSetupService', () => {
         year: 2027,
         scienceSections: 1,
         commerceSections: 1,
-        holidays: [{ date: '2026-08-15', label: 'Wrong year' }],
+        holidays: [{ date: '2028-08-15', label: 'Outside span' }],
       }),
-    ).rejects.toThrow(/outside year 2027/);
+    ).rejects.toThrow(/outside the calendar span/);
   });
 
   it('throws when Class "1" is missing', async () => {

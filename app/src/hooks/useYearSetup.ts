@@ -15,6 +15,10 @@ export const useSetupYear = () => {
       queryClient.invalidateQueries({ queryKey: ['section-assignments'] });
       queryClient.invalidateQueries({ queryKey: ['calendar'] });
       queryClient.invalidateQueries({ queryKey: ['time-table'] });
+      // Year setup changes section/staffing data that the admin dashboard and
+      // teacher pickers read, so invalidate those caches too.
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
     },
   });
 };

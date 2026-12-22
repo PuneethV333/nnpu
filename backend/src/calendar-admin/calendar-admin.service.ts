@@ -100,9 +100,11 @@ export class CalendarAdminService {
 
   /**
    * Rejects a write that would turn a day with recorded attendance into a
-   * non-working day. Seeded rows are all `NotMarked`, so they do not block the
-   * change. One query covers every date in the request; the distinct keeps the
-   * result to one row per day even when a whole section was marked.
+   * non-working day. Applies to both existing rows being changed and newly
+   * created rows: a day that already has marked attendance must not become
+   * Holiday, Exam, or Weekend. Seeded rows are all `NotMarked`, so they do not
+   * block the change. One query covers every date in the request; the distinct
+   * keeps the result to one row per day even when a whole section was marked.
    */
   private async assertNoMarkedAttendanceOnWorkingToNonWorking(
     dates: Date[],
@@ -130,7 +132,7 @@ export class CalendarAdminService {
     if (blocked.length === 0) return;
 
     throw new ConflictException(
-      `Cannot change ${blocked.join(', ')} from Working to a non-Working day: attendance has already been marked on ${blocked.length === 1 ? 'that date' : 'those dates'}`,
+      `Cannot change ${blocked.join(', ')} to a non-Working day: attendance has already been marked on ${blocked.length === 1 ? 'that date' : 'those dates'}`,
     );
   }
 
@@ -242,9 +244,8 @@ export class CalendarAdminService {
     const workingToNonWorking = changes
       .filter(
         (change) =>
-          change.existed &&
-          change.previousType === DayType.Working &&
-          change.type !== DayType.Working,
+          change.type !== DayType.Working &&
+          (!change.existed || change.previousType === DayType.Working),
       )
       .map((change) => change.date);
 
@@ -306,6 +307,19 @@ export class CalendarAdminService {
       await this.prisma.$transaction(operations, { timeout: WRITE_TIMEOUT_MS });
 
       await this.invalidateCaches();
+
+      // Notify users of Holiday/Exam changes, mirroring updateDay(). Fire and
+      // forget: a push failure must not roll back the calendar write.
+      for (const change of changes) {
+        if (change.type !== DayType.Holiday && change.type !== DayType.Exam) {
+          continue;
+        }
+        void this.notifyCalendarChange(
+          toDayKey(change.date),
+          change.type,
+          change.label,
+        );
+      }
     }
 
     const daysInYear = this.daysInYear(year);

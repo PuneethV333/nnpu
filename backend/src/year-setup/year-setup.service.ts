@@ -177,7 +177,11 @@ export class YearSetupService {
     private readonly logger: LoggerService,
   ) {}
 
-  private normalizeHolidays(dto: SetupYearDto): SetupHolidayView[] {
+  private normalizeHolidays(
+    dto: SetupYearDto,
+    minDate: Date,
+    maxDate: Date,
+  ): SetupHolidayView[] {
     const raw = dto.holidays ?? defaultFixedHolidaysForYear(dto.year);
     const errors: string[] = [];
     const seen = new Map<string, number>();
@@ -194,8 +198,10 @@ export class YearSetupService {
       }
 
       const key = toDayKey(parsed);
-      if (parsed.getUTCFullYear() !== dto.year) {
-        errors.push(`${at}: date "${key}" is outside year ${dto.year}`);
+      if (parsed < minDate || parsed > maxDate) {
+        errors.push(
+          `${at}: date "${key}" is outside the calendar span (${toDayKey(minDate)} to ${toDayKey(maxDate)})`,
+        );
         continue;
       }
 
@@ -245,8 +251,11 @@ export class YearSetupService {
 
   async setupYear(dto: SetupYearDto): Promise<SetupYearResult> {
     const copyStaffing = dto.copyStaffing ?? true;
-    const holidays = this.normalizeHolidays(dto);
-    const holidayByKey = new Map(holidays.map((h) => [h.date, h.label]));
+    const yearStartUtc = new Date(Date.UTC(dto.year, 0, 1));
+    const yearEndUtc = new Date(Date.UTC(dto.year, 11, 31));
+    const derivedLabel = `${dto.year}-${String(dto.year + 1).slice(-2)}`;
+
+    const daysInYear = isLeapYear(dto.year) ? 366 : 365;
 
     const classOne = await this.prisma.class.findUnique({
       where: { name: '1' },
@@ -265,29 +274,18 @@ export class YearSetupService {
       dto.commerceSections,
     );
 
-    const yearStartUtc = new Date(Date.UTC(dto.year, 0, 1));
-    const yearEndUtc = new Date(Date.UTC(dto.year, 11, 31));
-    const derivedLabel = `${dto.year}-${String(dto.year + 1).slice(-2)}`;
-
-    const daysInYear = isLeapYear(dto.year) ? 366 : 365;
-
     const txResult = await this.prisma.$transaction(
       async (tx) => {
-        let academicYear = await tx.academicYear.findFirst({
-          where: {
-            OR: [
-              { label: derivedLabel },
-              {
-                startDate: {
-                  gte: yearStartUtc,
-                  lte: yearEndUtc,
-                },
-              },
-            ],
-          },
-          orderBy: { startDate: 'asc' },
+        // Look up the academic year by its unique label first. The old OR query
+        // (label OR startDate within the calendar year) could match a different
+        // year whose start date merely falls inside the current calendar year,
+        // silently reusing the wrong record.
+        let academicYear = await tx.academicYear.findUnique({
+          where: { label: derivedLabel },
         });
         let academicYearCreated = false;
+        let created = 0;
+        let updated = 0;
 
         if (!academicYear) {
           const reference = await tx.academicYear.findFirst({
@@ -295,9 +293,37 @@ export class YearSetupService {
             select: { startDate: true, endDate: true },
           });
           const bounds = deriveAcademicYearBounds(dto.year, reference);
+
+          // Reject overlapping academic years before creating.
+          const overlapping = await tx.academicYear.findFirst({
+            where: {
+              AND: [
+                { startDate: { lte: bounds.endDate } },
+                { endDate: { gte: bounds.startDate } },
+              ],
+            },
+          });
+          if (overlapping) {
+            throw new BadRequestException(
+              `Academic year "${derivedLabel}" (${toDayKey(bounds.startDate)} to ${toDayKey(bounds.endDate)}) overlaps with existing year "${overlapping.label}" (${toDayKey(overlapping.startDate)} to ${toDayKey(overlapping.endDate)})`,
+            );
+          }
+
           academicYear = await tx.academicYear.create({ data: bounds });
           academicYearCreated = true;
         }
+
+        // The calendar spans from Jan 1 of dto.year to the academic year's end
+        // date (which may reach into the following year). Validate and apply
+        // holidays against that span, not just dto.year.
+        const calendarEndUtc =
+          academicYear.endDate > yearEndUtc ? academicYear.endDate : yearEndUtc;
+        const holidays = this.normalizeHolidays(
+          dto,
+          yearStartUtc,
+          calendarEndUtc,
+        );
+        const holidayByKey = new Map(holidays.map((h) => [h.date, h.label]));
 
         const priorYearSections = await tx.section.findMany({
           where: {
@@ -481,8 +507,6 @@ export class YearSetupService {
           }
         }
 
-        const calendarEndUtc =
-          academicYear.endDate > yearEndUtc ? academicYear.endDate : yearEndUtc;
         const allCalendarDays = buildDateRangeDays(
           yearStartUtc,
           calendarEndUtc,
@@ -493,25 +517,74 @@ export class YearSetupService {
           where: {
             date: { gte: yearStartUtc, lte: calendarEndUtc },
           },
-          select: { date: true },
+          select: { date: true, type: true, label: true },
         });
-        const existingDateKeys = new Set(
-          existingCalendarRows.map((row) => toDayKey(row.date)),
+        const existingByKey = new Map(
+          existingCalendarRows.map((row) => [toDayKey(row.date), row]),
         );
 
-        const missingDays = allCalendarDays.filter(
-          (day) => !existingDateKeys.has(day.key),
-        );
+        const toCreate: {
+          date: Date;
+          type: DayType;
+          label: string | null;
+        }[] = [];
+        const updatesByBucket = new Map<
+          string,
+          { type: DayType; label: string | null; dates: Date[] }
+        >();
 
-        if (missingDays.length > 0) {
+        for (const day of allCalendarDays) {
+          const existing = existingByKey.get(day.key);
+          if (!existing) {
+            toCreate.push(day);
+            continue;
+          }
+          if (
+            existing.type === day.type &&
+            (existing.label ?? null) === day.label
+          ) {
+            continue;
+          }
+          const key = `${day.type}\0${day.label ?? ''}\0${
+            day.label === null ? '0' : '1'
+          }`;
+          const bucket = updatesByBucket.get(key);
+          if (bucket) {
+            bucket.dates.push(day.date);
+          } else {
+            updatesByBucket.set(key, {
+              type: day.type,
+              label: day.label,
+              dates: [day.date],
+            });
+          }
+        }
+
+        if (toCreate.length > 0) {
           await tx.academicCalendarDay.createMany({
-            data: missingDays.map((day) => ({
+            data: toCreate.map((day) => ({
               date: day.date,
               type: day.type,
               label: day.label,
             })),
             skipDuplicates: true,
           });
+          created = toCreate.length;
+        }
+
+        if (updatesByBucket.size > 0) {
+          await tx.$transaction(
+            [...updatesByBucket.values()].map((bucket) =>
+              tx.academicCalendarDay.updateMany({
+                where: { date: { in: bucket.dates } },
+                data: { type: bucket.type, label: bucket.label },
+              }),
+            ),
+          );
+          updated = [...updatesByBucket.values()].reduce(
+            (sum, b) => sum + b.dates.length,
+            0,
+          );
         }
 
         const allSections = await tx.section.findMany({
@@ -558,8 +631,8 @@ export class YearSetupService {
           },
           calendar: {
             year: dto.year,
-            created: missingDays.length,
-            existing: existingDateKeys.size,
+            created,
+            existing: existingByKey.size,
             daysInYear,
             holidaysApplied: holidays,
           },

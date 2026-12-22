@@ -49,6 +49,7 @@ describe('CalendarAdminService', () => {
       updateMany: jest.Mock;
     };
     attendance: { findMany: jest.Mock };
+    user: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
   let redis: { delPattern: jest.Mock };
@@ -58,6 +59,7 @@ describe('CalendarAdminService', () => {
     error: jest.Mock;
     verbose: jest.Mock;
   };
+  let notifyUsers: jest.Mock;
 
   const createManyCalls = (): CreateManyArg[] =>
     (prisma.academicCalendarDay.createMany.mock.calls as [CreateManyArg][]).map(
@@ -79,6 +81,7 @@ describe('CalendarAdminService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       attendance: { findMany: jest.fn().mockResolvedValue([]) },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn().mockResolvedValue([]),
     };
     redis = { delPattern: jest.fn().mockResolvedValue(1) };
@@ -88,6 +91,7 @@ describe('CalendarAdminService', () => {
       error: jest.fn(),
       verbose: jest.fn(),
     };
+    notifyUsers = jest.fn().mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -96,7 +100,7 @@ describe('CalendarAdminService', () => {
         { provide: RedisService, useValue: redis },
         {
           provide: NotificationService,
-          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
+          useValue: { notifyUsers },
         },
         { provide: LoggerService, useValue: logger },
       ],
@@ -384,6 +388,46 @@ describe('CalendarAdminService', () => {
       expect(result.updated).toBe(1);
       expect(prisma.$transaction).toHaveBeenCalled();
       expect(redis.delPattern).toHaveBeenCalledWith('calendar:range:v2:*');
+    });
+
+    it('409s when a newly created non-Working day has marked attendance', async () => {
+      prisma.academicCalendarDay.findMany.mockResolvedValue([]); // no existing rows
+      prisma.attendance.findMany.mockResolvedValue([
+        { date: utc('2026-01-05') },
+      ]);
+
+      const error = await service
+        .updateYear(2026, {
+          days: [{ date: '2026-01-05', type: DayType.Holiday, label: 'x' }],
+        })
+        .catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as Error).message).toContain('2026-01-05');
+      expect(prisma.attendance.findMany).toHaveBeenCalledWith({
+        where: {
+          date: { in: [utc('2026-01-05')] },
+          status: { not: AttendanceStatus.NotMarked },
+        },
+        select: { date: true },
+        distinct: ['date'],
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('notifies users when updateYear creates a Holiday', async () => {
+      prisma.academicCalendarDay.findMany.mockResolvedValue([]);
+
+      await service.updateYear(2026, {
+        days: [{ date: '2026-01-05', type: DayType.Holiday, label: 'x' }],
+      });
+
+      expect(notifyUsers).toHaveBeenCalledWith(
+        [],
+        expect.anything(),
+        'Holiday: x',
+        '2026-01-05 has been marked as Holiday (x).',
+      );
     });
 
     it('swallows cache-clear failures after a successful write', async () => {

@@ -220,6 +220,15 @@ describe('CalendarService', () => {
       expect(prisma.academicCalendarDay.findMany).not.toHaveBeenCalled();
     });
 
+    it('rejects from after to before touching Redis', async () => {
+      await expect(
+        service.getRange('2026-12-01', '2026-01-01'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(redis.get).not.toHaveBeenCalled();
+      expect(prisma.academicCalendarDay.findMany).not.toHaveBeenCalled();
+    });
+
     it('rejects an unparseable date rather than caching under it', async () => {
       await expect(
         service.getRange('not-a-date', 'also-not-a-date'),
