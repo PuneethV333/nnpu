@@ -47,8 +47,8 @@ export class SectionsController {
   @Roles('Teacher', 'Admin')
   @Get()
   @ApiOperation({ summary: 'All sections (Teacher or Admin)' })
-  getAllSections() {
-    return this.sectionsService.getAllSections();
+  getAllSections(@CurrentUser() user: JwtPayload) {
+    return this.sectionsService.getAllSections(user.authId);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

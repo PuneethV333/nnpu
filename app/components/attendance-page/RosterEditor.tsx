@@ -78,14 +78,25 @@ const RosterEditor = ({
             type: "success",
             message: "Attendance updated successfully.",
           }),
-        onError: (err: unknown) =>
+        onError: (err: unknown) => {
+          const raw =
+            (err as { response?: { data?: { message?: unknown } } })?.response
+              ?.data?.message ?? "Something went wrong. Try again.";
+          // class-validator can return a string, an array of constraint
+          // messages, or a nested object. Normalize so the modal never renders
+          // `[object Object]` or a raw comma-joined array.
+          const message =
+            typeof raw === 'string'
+              ? raw
+              : Array.isArray(raw)
+              ? raw.join(' ')
+              : String(raw);
           setResultModal({
             visible: true,
             type: "error",
-            message:
-              (err as { response?: { data?: { message?: string } } })?.response
-                ?.data?.message ?? "Something went wrong. Try again.",
-          }),
+            message,
+          });
+        },
       },
     );
   };

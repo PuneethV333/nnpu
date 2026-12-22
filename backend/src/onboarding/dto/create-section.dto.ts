@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsIn } from 'class-validator';
+import { IsString, IsNotEmpty, IsIn, MaxLength } from 'class-validator';
 import { Stream } from '@/generated/prisma';
 
 export class CreateSectionDto {
@@ -7,7 +7,8 @@ export class CreateSectionDto {
 
   @IsString()
   @IsNotEmpty()
-  session!: string; // display label, e.g. "A"
+  @MaxLength(1)
+  session!: string; // display label, e.g. "A" — single character only
 
   /**
    * Required because `Section` is unique on [classId, session, academicYearId]

@@ -2,6 +2,7 @@ import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { AdminDashboard } from './types/dashboard.type';
+import { DayType } from '@/generated/prisma';
 import { toDayKey, zonedToday } from '@/common/utils/date.util';
 
 @Injectable()
@@ -120,5 +121,22 @@ export class DashboardService {
     };
 
     return dashboard;
+  }
+
+  async getToday(): Promise<{
+    date: string;
+    type: DayType | null;
+    label: string | null;
+  }> {
+    const today = zonedToday();
+    const calendarDay = await this.prisma.academicCalendarDay.findUnique({
+      where: { date: today },
+    });
+
+    return {
+      date: toDayKey(today),
+      type: calendarDay?.type ?? null,
+      label: calendarDay?.label ?? null,
+    };
   }
 }

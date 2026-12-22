@@ -104,6 +104,11 @@ export const useVerifyPayment = () => {
     mutationFn: verifyPayment,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
+      // Verifying a payment settles the invoice (creates a Payment row and
+      // credits the invoice). Both the single-invoice view and the admin
+      // dashboard totals are stale until refreshed.
+      queryClient.invalidateQueries({ queryKey: ['invoice'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
     },
   });
 };

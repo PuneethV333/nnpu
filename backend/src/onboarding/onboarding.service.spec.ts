@@ -520,7 +520,7 @@ describe('OnboardingService', () => {
         data: {
           userId: 'user-1',
           name: 'Ravi Kumar',
-          profilePic: '',
+          profilePic: null,
           email: 'ravi@school.test',
         },
       });

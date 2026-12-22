@@ -324,12 +324,10 @@ describe('YearSetupService', () => {
 
   it('rejects duplicate or out-of-span custom holidays', async () => {
     tx.academicYear.findUnique.mockResolvedValue(null);
-    tx.academicYear.findFirst
-      .mockResolvedValue(null)
-      .mockResolvedValueOnce({
-        startDate: utc('2026-06-01'),
-        endDate: utc('2027-03-31'),
-      });
+    tx.academicYear.findFirst.mockResolvedValue(null).mockResolvedValueOnce({
+      startDate: utc('2026-06-01'),
+      endDate: utc('2027-03-31'),
+    });
     tx.academicYear.create.mockResolvedValue({
       id: 'ay-2027',
       label: '2027-28',

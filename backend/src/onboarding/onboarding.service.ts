@@ -210,8 +210,10 @@ export class OnboardingService {
         data: {
           userId: user.id,
           name: dto.name,
-          profilePic: dto.profilePic ?? '',
-          // `null`, not `''`: the column is @unique, and an empty string is a
+          profilePic: dto.profilePic ?? null,
+          // `null`, not `''`: the column is not @unique but an empty string is a
+          // real value that wastes space; `null` is the correct "no image" value.
+          // `null`, not `''`: the email column is @unique, and an empty string is a
           // real value, so every manually-created account collided with the
           // previous one (P2002 -> 500). Postgres excludes NULLs from unique
           // indexes.
@@ -349,7 +351,7 @@ export class OnboardingService {
         data: {
           userId: user.id,
           name: dto.name,
-          profilePic: dto.profilePic ?? '',
+          profilePic: dto.profilePic ?? null,
           // The address the credentials go to. Nullable-unique, so `null` is the
           // only safe "no address" value.
           email,

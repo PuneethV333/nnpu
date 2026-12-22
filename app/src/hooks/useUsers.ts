@@ -38,6 +38,12 @@ const useInvalidateUserState = () => {
     queryClient.invalidateQueries({ queryKey: ['sections'] });
     queryClient.invalidateQueries({ queryKey: ['all-sections'] });
     queryClient.invalidateQueries({ queryKey: ['my-sections'] });
+    // Teacher pickers (used by staffing screens) and section-assignments
+    // (used by teacher subject lists) must be refreshed when a user is
+    // deactivated/activated/transferred/passed-out — otherwise a deactivated
+    // teacher stays in the picker and stale assignments show in the UI.
+    queryClient.invalidateQueries({ queryKey: ['teachers'] });
+    queryClient.invalidateQueries({ queryKey: ['section-assignments'] });
   };
 };
 
@@ -178,12 +184,19 @@ export const useSendCredentials = () => {
  */
 export const usePassOutStudents = () => {
   const invalidate = useInvalidateUserState();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationKey: ['users', 'pass-out'],
     mutationFn: (body: PassOutBody) => passOutStudents(body),
     onSuccess: (result) => {
       if (result.dryRun) return;
       invalidate();
+      // Pass-out may settle or void pending invoices for the passing-out
+      // students, so fee-related caches are stale.
+      queryClient.invalidateQueries({ queryKey: ['student-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['invoice'] });
+      queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
     },
   });
 };

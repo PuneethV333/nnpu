@@ -112,6 +112,10 @@ export class AttendanceService {
   async getMy(authId: string, from: string, to: string): Promise<GetMyType> {
     this.logger.log('[my]');
 
+    if (new Date(from) > new Date(to)) {
+      throw new BadRequestException('from must be earlier than or equal to to');
+    }
+
     const cacheKey = `attendance:user:${authId}:${from}:${to}`;
     const cached = await this.redis.get<AttendanceArray>(cacheKey);
 
@@ -163,6 +167,10 @@ export class AttendanceService {
   async mySummary(authId: string, from: string, to: string) {
     this.logger.log('[my-summary]');
 
+    if (new Date(from) > new Date(to)) {
+      throw new BadRequestException('from must be earlier than or equal to to');
+    }
+
     const cacheKey = `attendance:summary:${authId}:${from}:${to}`;
     const cached = await this.redis.get<AttendanceSummary>(cacheKey);
 
@@ -185,6 +193,13 @@ export class AttendanceService {
     // Future working days must not count towards the denominator. They can never
     // be attended, so including them reported every in-progress month as a poor
     // attendance rate — on the 3rd of a 30-day month the ceiling was 10%.
+    //
+    // Today counts only once it has an attended record: before the 06:00 seed
+    // runs, or before the teacher marks, today has no Present/Absent/Late record,
+    // so it must not count against the student. Both the calendar count and the
+    // attendance query are capped at today, and the rate is computed over days
+    // that were actually marked (Present / Absent / Late), so unmarked days —
+    // today included — are excluded from the denominator.
     const today = zonedToday();
     const countedToDate = toDate > today ? today : toDate;
 
@@ -199,7 +214,7 @@ export class AttendanceService {
         by: ['status'],
         where: {
           studentId: auth.userId,
-          date: { gte: fromDate, lte: toDate },
+          date: { gte: fromDate, lte: countedToDate },
         },
         _count: true,
       }),
@@ -212,8 +227,11 @@ export class AttendanceService {
     }
 
     const present = counts.Present + counts.Late;
+    // Denominator = days actually marked. Today, before the seed or before
+    // marking, has no attended record and must not count against the student.
+    const marked = counts.Present + counts.Absent + counts.Late;
     const percentage =
-      workingDays > 0 ? Number(((present / workingDays) * 100).toFixed(2)) : 0;
+      marked > 0 ? Number(((present / marked) * 100).toFixed(2)) : 0;
 
     const summary: AttendanceSummary = {
       from,
@@ -264,81 +282,56 @@ export class AttendanceService {
       return { data: cached, source: 'redis' };
     }
 
+    // Read-only from here on: a GET must not seed or re-point rows. Every
+    // current student is listed, left-joined with their attendance row for this
+    // date, so transfer-ins and not-yet-seeded students appear as NotMarked
+    // placeholders the teacher can mark. `markAttendance` creates or re-points
+    // the actual rows on submit, so no write belongs here.
     const students = await this.prisma.user.findMany({
       where: { sectionId, role: 'Student', isActive: true },
       select: {
         id: true,
         details: { select: { name: true, profilePic: true } },
+        studentAttendances: {
+          where: { date: dateObj },
+          select: {
+            id: true,
+            status: true,
+            markedById: true,
+            markedAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
+      orderBy: { details: { name: 'asc' } },
     });
 
     if (students.length === 0) {
       throw new BadRequestException('No students found in this section');
     }
 
-    const studentIds = students.map((s) => s.id);
-
-    // Re-point rows belonging to students who transferred INTO this section
-    // after the 06:00 seed. `Attendance` is unique on [studentId, date] and that
-    // key says nothing about section, so a transfer-in already has a row that
-    // still points at their old section — `createMany` below skips them as
-    // duplicates, they never appear in this section's roster, and
-    // markAttendance's "must include every active student" check then rejects
-    // every submission for this section for this date. Verified against the dev
-    // database: omittedIds was the entire section.
-    await this.prisma.attendance.updateMany({
-      where: {
-        date: dateObj,
-        studentId: { in: studentIds },
-        sectionId: { not: sectionId },
-      },
-      data: { sectionId },
-    });
-
-    await this.prisma.attendance.createMany({
-      data: students.map((s) => ({
+    const roster: RosterArray = students.map((s) => {
+      const row = s.studentAttendances[0];
+      return {
+        id: row?.id ?? `roster-${s.id}`,
         studentId: s.id,
         sectionId,
         date: dateObj,
-      })),
-      skipDuplicates: true,
+        status: row?.status ?? AttendanceStatus.NotMarked,
+        markedById: row?.markedById ?? null,
+        markedAt: row?.markedAt ?? null,
+        createdAt: row?.createdAt ?? dateObj,
+        updatedAt: row?.updatedAt ?? dateObj,
+        name: s.details?.name,
+        profilePic: s.details?.profilePic,
+      };
     });
-
-    const roster = await this.prisma.attendance.findMany({
-      // Scoped to the section's CURRENT students, not just rows stamped with
-      // this sectionId. Rows are created by the 06:00 seed, so a student
-      // deactivated or transferred out afterwards still had a row here — the
-      // roster showed them, markAttendance's `assertStudentsInSection` rejected
-      // them, and the teacher could not submit at all. Deactivated and
-      // transferred-away students are filtered out of the response rather than
-      // deleted, so reactivation or a transfer back is not lossy.
-      where: {
-        sectionId,
-        date: dateObj,
-        student: { isActive: true, sectionId },
-      },
-      include: {
-        student: {
-          select: {
-            id: true,
-            details: { select: { name: true, profilePic: true } },
-          },
-        },
-      },
-      orderBy: { student: { details: { name: 'asc' } } },
-    });
-
-    const result: RosterArray = roster.map(({ student, ...attendance }) => ({
-      ...attendance,
-      studentId: student.id,
-      name: student.details?.name,
-      profilePic: student.details?.profilePic,
-    }));
 
     // fixed: was missing a TTL, so this key never expired on its own
-    await this.redis.set<RosterArray>(cacheKey, result, 300);
+    await this.redis.set<RosterArray>(cacheKey, roster, 300);
 
-    return { data: result, source: 'db' };
+    return { data: roster, source: 'db' };
   }
 
   async markAttendance(dto: MarkAttendanceDto, authId: string) {

@@ -285,7 +285,6 @@ export class YearSetupService {
         });
         let academicYearCreated = false;
         let created = 0;
-        let updated = 0;
 
         if (!academicYear) {
           const reference = await tx.academicYear.findFirst({
@@ -580,10 +579,6 @@ export class YearSetupService {
                 data: { type: bucket.type, label: bucket.label },
               }),
             ),
-          );
-          updated = [...updatesByBucket.values()].reduce(
-            (sum, b) => sum + b.dates.length,
-            0,
           );
         }
 

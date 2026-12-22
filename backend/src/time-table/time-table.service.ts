@@ -83,12 +83,24 @@ export class TimetableService {
       return this.getTeacherTimetable(user.id);
     }
 
-    return this.getStudentTimetable(user.sectionId, user.combinationId ?? null);
+    // Admins are not attached to a section either — they should get an empty
+    // timetable (or a 404) rather than falling into the student branch which
+    // requires a sectionId and throws NotFoundException.
+    if (user.role === Role.Admin) {
+      return [];
+    }
+
+    return this.getStudentTimetable(
+      user.sectionId,
+      user.combinationId ?? null,
+      user.language ?? null,
+    );
   }
 
   private async getStudentTimetable(
     sectionId: string | null,
     studentCombinationId: string | null,
+    studentLanguage: import('@/generated/prisma').SecondLanguage | null,
   ): Promise<TimetableDayType[]> {
     if (!sectionId) {
       throw new NotFoundException('user has no associated section');
@@ -200,11 +212,17 @@ export class TimetableService {
         // Slots with no combination (i.e. not a split/elective period) are
         // common to everyone and always pass through. Slots tied to a
         // combination are narrowed down to this student's own combination.
+        // Also filter by the student's second language — a slot with a
+        // specific language is only shown to students with that language.
         // A student always has a combination here, so there is no "unknown
         // student" case to fall back to.
-        const filtered = candidates.filter(
-          (s) => !s.combination || s.combination.id === studentCombinationId,
-        );
+        const filtered = candidates.filter((s) => {
+          const combinationMatches =
+            !s.combination || s.combination.id === studentCombinationId;
+          const languageMatches =
+            s.language === null || s.language === studentLanguage;
+          return combinationMatches && languageMatches;
+        });
 
         return {
           periodId: period.id,

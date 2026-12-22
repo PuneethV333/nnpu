@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsArray,
   ArrayMinSize,
+  MaxLength,
 } from 'class-validator';
 import { Stream } from '@/generated/prisma';
 
@@ -18,7 +19,8 @@ export class CreateSectionsBulkDto {
   @IsArray()
   @ArrayMinSize(1)
   @IsString({ each: true })
-  sessions!: string[]; // display labels, e.g. ["A", "B"]
+  @MaxLength(1, { each: true })
+  sessions!: string[]; // display labels, e.g. ["A", "B"] — single character each
 
   /**
    * Required because `Section` is unique on [classId, session, academicYearId]

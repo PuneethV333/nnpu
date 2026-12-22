@@ -18,13 +18,24 @@ import {
 import { useTabBarClearance } from '@/src/hooks/useTabBarClearance';
 
 /**
+ * Safe chip color for a non-working day type. 'Unscheduled' (no calendar row)
+ * is not a `DayType`, so fall back to gray rather than indexing with an
+ * unknown key.
+ */
+const chipColor = (type: string | null): string => {
+  if (!type) return '#6B7280';
+  return (DAY_CHIP_COLOR as Record<string, string>)[type] ?? '#6B7280';
+};
+
+/**
  * School-wide attendance view for Admins.
  *
- * Deliberately read-only: per-section rosters/marking live behind
- * `@Roles('Teacher')` on `/attendance/roster|mark|status`, so the only
- * Admin-guaranteed attendance surface is `GET /dashboard/admin`
- * (`attendanceToday`) plus the shared calendar. Admins who also need to
- * mark attendance should be given the Teacher role for that section.
+ * Deliberately read-only: per-section rosters live behind
+ * `@Roles('Teacher', 'Admin')` on `GET /attendance/roster`, so any Admin can
+ * load a roster; marking (`POST /attendance/mark`) is open to both roles too.
+ * The only Admin-guaranteed attendance surface is `GET /dashboard/admin`
+ * (`attendanceToday`) plus the shared calendar. Admins who also need to mark
+ * attendance should be given the Teacher role for that section.
  */
 const Admin = () => {
   const tabBarClearance = useTabBarClearance();
@@ -67,15 +78,14 @@ const Admin = () => {
     : 0;
 
   /**
-   * The dashboard reports what kind of day this is from the calendar, but the
-   * coverage card ignored it: on a holiday it announced that every student was
-   * "still unmarked", which is true of the data and wrong about the day.
-   *
-   * A date with no calendar row reads as working rather than as a day off — an
-   * unseeded day must not be able to hide a real gap in marking.
+   * The dashboard reports what kind of day this is from the calendar. The
+   * backend blocks marking on any day without a Working calendar row, so a
+   * date with no row must not be displayed as a working day with misleading
+   * "still unmarked" counts. Treat a missing row as non-working for display
+   * purposes.
    */
   const dayType = dashboard?.today?.type ?? null;
-  const nonWorkingType = dayType && dayType !== 'Working' ? dayType : null;
+  const nonWorkingType = dayType === 'Working' ? null : (dayType ?? 'Unscheduled');
   const markedToday = coverage?.marked ?? 0;
 
   const events = useMemo(
@@ -123,12 +133,12 @@ const Admin = () => {
                   <View
                     className="rounded-full px-2 py-0.5"
                     style={{
-                      backgroundColor: `${DAY_CHIP_COLOR[nonWorkingType]}1A`,
+                      backgroundColor: `${chipColor(nonWorkingType)}1A`,
                     }}
                   >
                     <Text
                       className="text-xs font-semibold"
-                      style={{ color: DAY_CHIP_COLOR[nonWorkingType] }}
+                      style={{ color: chipColor(nonWorkingType) }}
                     >
                       {nonWorkingType}
                     </Text>
@@ -137,7 +147,9 @@ const Admin = () => {
                     className="flex-1 text-base font-semibold text-gray-900"
                     numberOfLines={1}
                   >
-                    {dashboard?.today?.label ?? 'Not a working day'}
+                    {nonWorkingType === 'Unscheduled'
+                      ? 'No calendar row for today — marking is not possible'
+                      : dashboard?.today?.label ?? 'Not a working day'}
                   </Text>
                 </View>
 
@@ -250,8 +262,8 @@ const Admin = () => {
             )}
 
             <Text className="px-4 mt-4 text-xs text-gray-400 leading-4">
-              Marking attendance for a section is a Teacher action. This screen
-              shows school-wide coverage only.
+              Marking attendance for a section is open to Teachers and Admins.
+              This screen shows school-wide coverage only.
             </Text>
           </>
         )}

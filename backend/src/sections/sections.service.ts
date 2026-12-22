@@ -74,12 +74,35 @@ export class SectionsService {
     return result;
   }
 
-  async getAllSections(): Promise<SectionArray> {
+  async getAllSections(authId: string): Promise<SectionArray> {
     this.logger.log('[sections-all]');
+
+    // `isClassTeacher` is per-caller: the shared list cannot cache one
+    // teacher's flag and hand it to everyone. Read the caller's own class-
+    // teacher section and overlay it on the cached list below.
+    const auth = await this.prisma.auth.findUnique({
+      where: { authId },
+      select: {
+        user: {
+          select: { classTeacherOf: { select: { id: true } } },
+        },
+      },
+    });
+
+    if (!auth) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    const classTeacherSectionId = auth.user.classTeacherOf?.id ?? null;
 
     const cacheKey = ALL_SECTIONS_CACHE_KEY;
     const cached = await this.redis.get<SectionArray>(cacheKey);
-    if (cached) return cached;
+    if (cached) {
+      return cached.map((section) => ({
+        ...section,
+        isClassTeacher: section.id === classTeacherSectionId,
+      }));
+    }
 
     const sections = await this.prisma.section.findMany({
       include: { class: true, academicYear: true },
@@ -90,6 +113,8 @@ export class SectionsService {
       ],
     });
 
+    // Store a neutral flag: the shared cache is not any one caller's view.
+    // Every response overlays `isClassTeacher` from the caller above.
     const result: SectionArray = sections.map((s) => ({
       id: s.id,
       name: s.name,
@@ -103,7 +128,10 @@ export class SectionsService {
 
     await this.redis.set<SectionArray>(cacheKey, result, 300);
 
-    return result;
+    return result.map((section) => ({
+      ...section,
+      isClassTeacher: section.id === classTeacherSectionId,
+    }));
   }
 
   /**

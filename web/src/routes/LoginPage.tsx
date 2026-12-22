@@ -360,7 +360,7 @@ export default function LoginPage() {
 
               <div className="mt-6 border-t border-border pt-4">
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Can’t get in? Ask your class teacher to reset your password.
+                  Can’t get in? Ask an admin to reset your password.
                   Passwords can’t be recovered — only reset.
                 </p>
               </div>

@@ -31,7 +31,10 @@ export class AttendanceReminderService {
     }
 
     const sections = await this.prisma.section.findMany({
-      where: { classTeacherId: { not: null } },
+      where: {
+        classTeacherId: { not: null },
+        classTeacher: { isActive: true },
+      },
       select: {
         id: true,
         name: true,
@@ -77,8 +80,13 @@ export class AttendanceReminderService {
 
     const toNotify = pending.filter((s) => {
       const teacherId = s.classTeacherId as string;
+      // Match the exact notification body, not a substring: section names can
+      // be prefixes of one another (e.g. "1-SCI-A" vs "1-SCI-AB"), so `includes`
+      // could suppress a notification for one section because another's was
+      // already sent. The body is deterministic, so exact equality is safe.
+      const expectedBody = `Attendance for ${s.name} hasn't been marked yet.`;
       return !existingToday.some(
-        (n) => n.userId === teacherId && n.body.includes(s.name),
+        (n) => n.userId === teacherId && n.body === expectedBody,
       );
     });
 

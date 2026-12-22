@@ -790,7 +790,7 @@ export class UsersService {
       await this.mail.send({
         to: email,
         subject: 'Your School Portal login details',
-        body: `Hi ${name},\n\nYour login details are:\n\nAuth ID: ${user.auth.authId}\nPassword: ${DEFAULT_PASSWORD}, unless you have already changed it.\n\nIf the password does not work, use "Forgot password" or ask your school office to reset it.`,
+        body: `Hi ${name},\n\nYour login details are:\n\nAuth ID: ${user.auth.authId}\nPassword: ${DEFAULT_PASSWORD}, unless you have already changed it.\n\nIf the password does not work, ask your school office to reset it.`,
       });
     } catch (err) {
       this.logger.error(

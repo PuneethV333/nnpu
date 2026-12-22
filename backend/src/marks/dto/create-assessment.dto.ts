@@ -8,6 +8,7 @@ import {
   Min,
 } from 'class-validator';
 import { AssessmentCategory } from '@/generated/prisma';
+import { IsBoundedId } from '@/common/decorators/is-bounded-id.decorator';
 
 export class CreateAssessmentDto {
   @ApiProperty({ example: 'Unit Test 1' })
@@ -19,11 +20,11 @@ export class CreateAssessmentDto {
   category!: AssessmentCategory;
 
   @ApiProperty()
-  @IsString()
+  @IsBoundedId()
   subjectId!: string;
 
   @ApiProperty()
-  @IsString()
+  @IsBoundedId()
   sectionId!: string;
 
   @ApiProperty({ example: 20 })

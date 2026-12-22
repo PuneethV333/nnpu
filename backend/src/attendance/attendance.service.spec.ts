@@ -12,6 +12,7 @@ import { RedisService } from '@/redis/redis.service';
 import { NotificationService } from '@/notification/notification.service';
 import { zonedToday } from '@/common/utils/date.util';
 import type { MarkAttendanceDto } from './dto/mark-attendance.dto';
+import type { AttendanceStatus } from '@/generated/prisma';
 
 const WORKING_DAY = { date: new Date(), type: 'Working', label: null };
 
@@ -115,9 +116,12 @@ describe('AttendanceService', () => {
         WORKING_DAY,
       );
       (prisma.user.findMany as jest.Mock).mockResolvedValue([
-        { id: 's1', details: { name: 'Asha', profilePic: null } },
+        {
+          id: 's1',
+          details: { name: 'Asha', profilePic: null },
+          studentAttendances: [],
+        },
       ]);
-      (prisma.attendance.findMany as jest.Mock).mockResolvedValue([]);
 
       // Attendance is a shared duty — covering for an absent class teacher
       // must not be blocked by the class-teacher / subject-teacher rule that
@@ -206,17 +210,19 @@ describe('AttendanceService', () => {
         WORKING_DAY,
       );
       (prisma.user.findMany as jest.Mock).mockResolvedValue([
-        { id: 's1', details: { name: 'Asha', profilePic: null } },
-      ]);
-      (prisma.attendance.findMany as jest.Mock).mockResolvedValue([
         {
-          studentId: 's1',
-          status: 'NotMarked',
-          markedAt: null,
-          date: new Date(),
-          markedById: null,
-          sectionId: 'section-1',
-          student: { id: 's1', details: { name: 'Asha', profilePic: null } },
+          id: 's1',
+          details: { name: 'Asha', profilePic: null },
+          studentAttendances: [
+            {
+              id: 'att-1',
+              status: 'NotMarked',
+              markedById: null,
+              markedAt: null,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+          ],
         },
       ]);
 
@@ -228,6 +234,8 @@ describe('AttendanceService', () => {
 
       expect(result.source).toBe('db');
       expect(result.data).toHaveLength(1);
+      expect(result.data[0].status).toBe('NotMarked');
+      expect(result.data[0].name).toBe('Asha');
     });
 
     it('lets an Admin through without a section lookup', async () => {
@@ -239,9 +247,12 @@ describe('AttendanceService', () => {
         WORKING_DAY,
       );
       (prisma.user.findMany as jest.Mock).mockResolvedValue([
-        { id: 's1', details: { name: 'Asha', profilePic: null } },
+        {
+          id: 's1',
+          details: { name: 'Asha', profilePic: null },
+          studentAttendances: [],
+        },
       ]);
-      (prisma.attendance.findMany as jest.Mock).mockResolvedValue([]);
 
       await service.getRoster('section-1', '2026-08-01', 'auth-1');
 
@@ -465,95 +476,135 @@ describe('AttendanceService', () => {
       });
     };
 
-    const studentRow = (id: string) => ({
-      id: `att-${id}`,
-      studentId: id,
-      sectionId: 'section-1',
-      date: new Date('2026-10-04'),
-      status: 'NotMarked',
-      markedById: null,
-      markedAt: null,
+    // A GET must never seed or re-point rows: no attendance writes may happen.
+    const noWrites = () => {
+      expect(prisma.attendance.updateMany).not.toHaveBeenCalled();
+      expect(prisma.attendance.createMany).not.toHaveBeenCalled();
+    };
+
+    const attendanceRow = (
+      overrides: Partial<{
+        status: AttendanceStatus;
+        markedById: string | null;
+        markedAt: Date | null;
+      }> = {},
+    ) => ({
+      id: 'att-1',
+      status: overrides.status ?? 'NotMarked',
+      markedById: overrides.markedById ?? null,
+      markedAt: overrides.markedAt ?? null,
       createdAt: new Date('2026-10-04'),
       updatedAt: new Date('2026-10-04'),
-      student: { id, details: { name: `S ${id}`, profilePic: null } },
     });
 
-    it("scopes the roster query to the section's current students", async () => {
+    it('lists every current student, left-joined to their attendance row', async () => {
       prime('2026-10-04');
       (prisma.user.findMany as jest.Mock).mockResolvedValue([
-        { id: 's1', details: { name: 'S1', profilePic: null } },
+        {
+          id: 's1',
+          details: { name: 'Asha', profilePic: null },
+          studentAttendances: [attendanceRow({ status: 'Present' })],
+        },
+        {
+          id: 's2',
+          details: { name: 'Ben', profilePic: null },
+          studentAttendances: [],
+        },
       ]);
-      (prisma.attendance.findMany as jest.Mock).mockResolvedValue([
-        studentRow('s1'),
+
+      const result = await service.getRoster(
+        'section-1',
+        '2026-10-04',
+        'auth-1',
+      );
+
+      expect(result.source).toBe('db');
+      expect(result.data).toHaveLength(2);
+      expect(result.data[0].studentId).toBe('s1');
+      expect(result.data[0].status).toBe('Present');
+      expect(result.data[0].name).toBe('Asha');
+      // A student with no row yet reads as a NotMarked placeholder.
+      expect(result.data[1].studentId).toBe('s2');
+      expect(result.data[1].status).toBe('NotMarked');
+      expect(result.data[1].name).toBe('Ben');
+      noWrites();
+    });
+
+    it('scopes to current students only — inactive and transferred-out students are excluded', async () => {
+      prime('2026-10-04');
+      (prisma.user.findMany as jest.Mock).mockResolvedValue([
+        {
+          id: 's1',
+          details: { name: 'Asha', profilePic: null },
+          studentAttendances: [],
+        },
       ]);
 
       await service.getRoster('section-1', '2026-10-04', 'auth-1');
 
-      // Rows are seeded at 06:00, so without this a student deactivated or
-      // transferred out later still had a row here: the roster listed them and
-      // assertStudentsInSection then rejected the whole submission.
-      //
-      // Asserting the captured `where` directly rather than via
-      // expect.objectContaining: the latter is typed `any` and trips
-      // no-unsafe-assignment. Same re-typing approach as the upsert assertion.
-      const findManyMock = prisma.attendance.findMany as unknown as jest.Mock<
+      const findManyMock = prisma.user.findMany as unknown as jest.Mock<
         unknown,
         [{ where: Record<string, unknown> }]
       >;
       expect(findManyMock.mock.calls[0][0].where).toEqual({
         sectionId: 'section-1',
-        date: new Date('2026-10-04'),
-        student: { isActive: true, sectionId: 'section-1' },
+        role: 'Student',
+        isActive: true,
       });
+      noWrites();
     });
 
-    it('re-points rows of students who transferred in after the seed', async () => {
+    it('does not seed or re-point rows — a GET is read-only', async () => {
       prime('2026-10-04');
       (prisma.user.findMany as jest.Mock).mockResolvedValue([
-        { id: 's1', details: { name: 'S1', profilePic: null } },
-      ]);
-      (prisma.attendance.findMany as jest.Mock).mockResolvedValue([
-        studentRow('s1'),
-      ]);
-
-      await service.getRoster('section-1', '2026-10-04', 'auth-1');
-
-      // Unique key is [studentId, date], so a transfer-in already has a row
-      // pointing at the old section and createMany skips them as a duplicate —
-      // leaving them absent from the roster while markAttendance still requires
-      // them, which blocked every submission for the section.
-      expect(prisma.attendance.updateMany).toHaveBeenCalledWith({
-        where: {
-          date: new Date('2026-10-04'),
-          studentId: { in: ['s1'] },
-          sectionId: { not: 'section-1' },
+        {
+          id: 's1',
+          details: { name: 'S1', profilePic: null },
+          studentAttendances: [],
         },
-        data: { sectionId: 'section-1' },
-      });
-    });
-
-    it('reassigns before creating, so no row is left on the old section', async () => {
-      prime('2026-10-04');
-      (prisma.user.findMany as jest.Mock).mockResolvedValue([
-        { id: 's1', details: { name: 'S1', profilePic: null } },
       ]);
-      (prisma.attendance.findMany as jest.Mock).mockResolvedValue([
-        studentRow('s1'),
-      ]);
-
-      const calls: string[] = [];
-      (prisma.attendance.updateMany as jest.Mock).mockImplementation(() => {
-        calls.push('updateMany');
-        return Promise.resolve({ count: 1 });
-      });
-      (prisma.attendance.createMany as jest.Mock).mockImplementation(() => {
-        calls.push('createMany');
-        return Promise.resolve({ count: 0 });
-      });
 
       await service.getRoster('section-1', '2026-10-04', 'auth-1');
 
-      expect(calls).toEqual(['updateMany', 'createMany']);
+      noWrites();
+    });
+
+    it('falls back to the cached roster when one exists', async () => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
+        userId: 'teacher-1',
+        user: { role: 'Teacher' },
+      });
+      const cachedRoster = [
+        {
+          id: 'att-1',
+          studentId: 's1',
+          sectionId: 'section-1',
+          date: new Date('2026-08-01'),
+          status: 'NotMarked',
+          markedById: null,
+          markedAt: null,
+          name: 'Asha',
+          profilePic: null,
+        },
+      ];
+      (service as unknown as { redis: RedisService }).redis.get = jest
+        .fn()
+        .mockResolvedValue(cachedRoster);
+      (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue({
+        date: new Date('2026-08-01'),
+        type: 'Working',
+        label: null,
+      });
+
+      const result = await service.getRoster(
+        'section-1',
+        '2026-08-01',
+        'auth-1',
+      );
+
+      expect(result).toEqual({ data: cachedRoster, source: 'redis' });
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+      noWrites();
     });
   });
 

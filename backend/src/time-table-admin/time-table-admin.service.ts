@@ -273,8 +273,25 @@ export class TimetableAdminService {
       }
     }
 
+    // Changing a period to a break is not allowed if it already has slots,
+    // because break periods cannot hold classes.
+    if (dto.isBreak === true && !existing.isBreak) {
+      const usedBySlots = await this.prisma.timetableSlot.count({
+        where: { periodId: id },
+      });
+
+      if (usedBySlots > 0) {
+        throw new ConflictException(
+          `Period is used by ${usedBySlots} timetable slot(s) and cannot be changed to a break`,
+        );
+      }
+    }
+
+    // When both stream and order change together, the order check must use the
+    // *new* stream (not existing.stream), otherwise we check uniqueness in the
+    // wrong stream and the DB still throws P2002.
     if (order !== existing.order) {
-      await this.assertOrderAvailable(existing.stream, order, id);
+      await this.assertOrderAvailable(stream, order, id);
     }
 
     if (
@@ -661,6 +678,10 @@ export class TimetableAdminService {
 
     // Cross-section teacher clash. Time ranges are compared rather than
     // periodIds because Science and Commerce have separate period rows.
+    // We must consider both explicit teacherId on the slot AND the effective
+    // teacher from SectionSubjectTeacher (for slots with teacherId: null).
+    // Otherwise a null-teacher slot in another section assigned to the same
+    // teacher via SectionSubjectTeacher would escape detection.
     const teacherIds = [
       ...new Set(
         normalized
@@ -671,36 +692,92 @@ export class TimetableAdminService {
 
     if (teacherIds.length > 0) {
       const days = [...new Set(normalized.map((slot) => slot.day))];
+
+      // Fetch ALL slots in other sections for these days (not just ones with
+      // teacherId in teacherIds), because slots with teacherId: null may have
+      // an effective teacher via SectionSubjectTeacher that conflicts.
       const otherSlots = await this.prisma.timetableSlot.findMany({
         where: {
-          teacherId: { in: teacherIds },
           sectionId: { not: sectionId },
           day: { in: days },
         },
         select: {
           teacherId: true,
           day: true,
+          sectionId: true,
           section: { select: { name: true } },
+          subjectId: true,
           period: {
             select: { order: true, startTime: true, endTime: true },
           },
         },
       });
 
+      // Fetch SectionSubjectTeacher assignments for the relevant sections and
+      // subjects to resolve effective teachers for null-teacher slots.
+      const otherSectionIds = [...new Set(otherSlots.map((s) => s.sectionId))];
+      const otherSubjectIds = [...new Set(otherSlots.map((s) => s.subjectId))];
+
+      const sectionSubjectTeachers =
+        await this.prisma.sectionSubjectTeacher.findMany({
+          where: {
+            sectionSubject: {
+              sectionId: { in: otherSectionIds },
+              subjectId: { in: otherSubjectIds },
+            },
+          },
+          select: {
+            sectionSubject: { select: { sectionId: true, subjectId: true } },
+            teacherId: true,
+          },
+        });
+
+      // Build a map: sectionId -> subjectId -> teacherId (effective teacher)
+      const effectiveTeacherBySectionSubject = new Map<
+        string,
+        Map<string, string>
+      >();
+      for (const assignment of sectionSubjectTeachers) {
+        const sectionMap =
+          effectiveTeacherBySectionSubject.get(
+            assignment.sectionSubject.sectionId,
+          ) ?? new Map<string, string>();
+        sectionMap.set(
+          assignment.sectionSubject.subjectId,
+          assignment.teacherId,
+        );
+        effectiveTeacherBySectionSubject.set(
+          assignment.sectionSubject.sectionId,
+          sectionMap,
+        );
+      }
+
+      // Helper to get effective teacher for a slot in another section
+      const getEffectiveTeacher = (
+        slot: (typeof otherSlots)[0],
+      ): string | null => {
+        if (slot.teacherId) return slot.teacherId;
+        const sectionMap = effectiveTeacherBySectionSubject.get(slot.sectionId);
+        if (sectionMap) return sectionMap.get(slot.subjectId) ?? null;
+        return null;
+      };
+
       for (const slot of normalized) {
         if (!slot.teacherId) continue;
 
-        const clash = otherSlots.find(
-          (other) =>
-            other.teacherId === slot.teacherId &&
+        const clash = otherSlots.find((other) => {
+          const effectiveTeacher = getEffectiveTeacher(other);
+          return (
+            effectiveTeacher === slot.teacherId &&
             other.day === slot.day &&
             this.periodsOverlap(
               slot.period.startTime,
               slot.period.endTime,
               other.period.startTime,
               other.period.endTime,
-            ),
-        );
+            )
+          );
+        });
 
         if (clash) {
           throw new ConflictException(

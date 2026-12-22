@@ -104,7 +104,7 @@ model PersonalDetails {
   user       User    @relation(fields: [userId], references: [id])
   userId     String  @unique
   name       String
-  profilePic String
+  profilePic String? // nullable; null = no image uploaded yet
   // Nullable because onboarding creates staff/students without an email and used
   // to write `email: ''`. `''` is a *value*, so the unique index treated every
   // such account as a duplicate and the second insert failed with P2002

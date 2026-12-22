@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Clock } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageTitle } from '@/hooks/usePageTitle';
-import { useAdminDashboard } from '@/hooks/useDashboard';
+import { useAdminDashboard, useToday } from '@/hooks/useDashboard';
 import { useLatestAnnouncements } from '@/hooks/useAnnouncements';
 import { DayTypeChip } from '@/components/DayTypeChip';
 import { StatsRow } from '@/components/home/StatsRow';
@@ -34,10 +34,11 @@ export default function HomePage() {
   const isAdmin = role === 'Admin';
 
   const dashboardQuery = useAdminDashboard();
+  const todayQuery = useToday();
   const announcementsQuery = useLatestAnnouncements();
 
   const dashboard = dashboardQuery.data;
-  const today = dashboard?.today;
+  const today = dashboard?.today ?? todayQuery.data;
 
   // The server's day when we have it, this browser's day until then. Parsed
   // from the `YYYY-MM-DD` key by parts — `new Date('2026-10-30')` is UTC

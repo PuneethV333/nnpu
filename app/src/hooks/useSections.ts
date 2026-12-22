@@ -63,6 +63,11 @@ const useInvalidateSectionState = () => {
     // then opening Marks shows the pre-staffing list. The backend clears its
     // own Redis copy; this is the client's.
     queryClient.invalidateQueries({ queryKey: ['my-subjects'] });
+    // The `/auth/me` response embeds the user's section, class-teacher and
+    // teaching-subject assignments. When these change on the server, the
+    // backend invalidates its `me:*` Redis cache, but the client's React Query
+    // cache for `['me']` (if used) would remain stale.
+    queryClient.invalidateQueries({ queryKey: ['me'] });
   };
 };
 

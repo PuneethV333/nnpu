@@ -147,7 +147,7 @@ export class AnnouncementService {
       isPinned: boolean;
       examEndsAt: Date | null;
       imageUrl: string | null;
-      author: { details?: { name: string; profilePic: string } | null };
+      author: { details?: { name: string; profilePic: string | null } | null };
     }[],
   ): latest[] {
     return announcements.map((announcement) => ({

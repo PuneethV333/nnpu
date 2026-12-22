@@ -37,6 +37,7 @@ describe('TimetableAdminService', () => {
       count: jest.Mock;
     };
     sectionSubject: { findMany: jest.Mock };
+    sectionSubjectTeacher: { findMany: jest.Mock };
     combination: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
@@ -105,6 +106,7 @@ describe('TimetableAdminService', () => {
         count: jest.fn().mockResolvedValue(0),
       },
       sectionSubject: { findMany: jest.fn().mockResolvedValue([]) },
+      sectionSubjectTeacher: { findMany: jest.fn().mockResolvedValue([]) },
       combination: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
     };
@@ -612,7 +614,7 @@ describe('TimetableAdminService', () => {
 
         await expect(
           service.replaceSlots('sec-1', {
-            slots: [slot(overrides as Record<string, unknown>)],
+            slots: [slot(overrides)],
           }),
         ).rejects.toThrow(message);
 
@@ -826,7 +828,6 @@ describe('TimetableAdminService', () => {
       expect(prisma.timetableSlot.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            teacherId: { in: ['t1'] },
             sectionId: { not: 'sec-1' },
             day: { in: [Week.MONDAY] },
           },

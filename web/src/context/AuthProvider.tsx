@@ -61,7 +61,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         tokenStore.getRefreshToken() !== null;
 
       if (!hasSession) {
-        clearSession();
+        if (!cancelled) clearSession();
         return;
       }
 
@@ -70,6 +70,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       } catch {
         if (!cancelled) clearSession();
       }
+      // Check cancelled after successful load too: if the component unmounted
+      // while the request was in flight, setState would fire on an unmounted
+      // component. The catch block guards the error path; this guards success.
+      if (cancelled) return;
     })();
 
     return () => {

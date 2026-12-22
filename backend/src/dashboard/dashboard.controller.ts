@@ -23,4 +23,15 @@ export class DashboardController {
   getAdminDashboard() {
     return this.dashboardService.getAdminDashboard();
   }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('today')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      "Today's date, day type and label in the school timezone (for greeting/date display)",
+  })
+  getToday() {
+    return this.dashboardService.getToday();
+  }
 }

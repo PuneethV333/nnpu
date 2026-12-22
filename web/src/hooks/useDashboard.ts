@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getAdminDashboard } from '@/api/dashboard';
+import { getAdminDashboard, getToday } from '@/api/dashboard';
 import { useAuth } from '@/hooks/useAuth';
 
 /**
@@ -22,6 +22,28 @@ export const useAdminDashboard = () => {
     queryKey: ['dashboard', 'admin'],
     queryFn: getAdminDashboard,
     enabled: isAuthenticated && role === 'Admin',
+    staleTime: 15_000,
+  });
+};
+
+/**
+ * Today's date, day type and label in the school timezone.
+ *
+ * Available to all authenticated users — used for greeting/date display on
+ * non-admin home pages. Not gated by role because `GET /dashboard/today` is
+ * open to all authenticated users.
+ *
+ * Kept short-lived: the date changes at midnight in the school timezone, so a
+ * refresh after that should pick up the new day. `staleTime` is short and a
+ * window refocus re-reads it.
+ */
+export const useToday = () => {
+  const { isAuthenticated } = useAuth();
+
+  return useQuery({
+    queryKey: ['dashboard', 'today'],
+    queryFn: getToday,
+    enabled: isAuthenticated,
     staleTime: 15_000,
   });
 };
