@@ -27,6 +27,17 @@ SECRET_NAMES=(
   RAZORPAY_KEY_SECRET
   RAZORPAY_WEBHOOK_SECRET
   SMTP_PASS
+  FIREBASE_PROJECT_ID
+  FIREBASE_CLIENT_EMAIL
+  RAZORPAY_KEY_ID
+  RAZORPAY_KEY_SECRET
+  RAZORPAY_WEBHOOK_SECRET
+  SMTP_PASS
+  SMTP_USER
+  SMTP_FROM
+  CORS_ORIGINS
+  DIRECT_URL
+  SCHEDULER_SA_EMAIL
 )
 
 # Non-secret runtime values. Override by exporting them before running.
@@ -40,9 +51,19 @@ SMTP_FROM="${SMTP_FROM:-}"
 FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-}"
 FIREBASE_CLIENT_EMAIL="${FIREBASE_CLIENT_EMAIL:-}"
 RAZORPAY_KEY_ID="${RAZORPAY_KEY_ID:-}"
+SCHEDULER_SA_EMAIL="${SCHEDULER_SA_EMAIL:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+# --- Read all secrets from Secret Manager first ------------------------------
+# This must happen before validation so secrets are available as env vars
+for secret in "${SECRET_NAMES[@]}"; do
+  read_secret_value "${secret}"
+  # Export the secret value as an environment variable for the rest of the script
+  export "${secret}=${SECRET_VALUE}"
+  unset SECRET_VALUE
+done
 
 # --- Helpers ----------------------------------------------------------------
 if [[ -z "${PROJECT_ID}" || "${PROJECT_ID}" == "your-gcp-project-id" ]]; then
@@ -50,9 +71,10 @@ if [[ -z "${PROJECT_ID}" || "${PROJECT_ID}" == "your-gcp-project-id" ]]; then
   exit 1
 fi
 
-for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID SMTP_USER SMTP_FROM; do
+# Validate required secrets are now available as env vars
+for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID SMTP_USER SMTP_FROM SCHEDULER_SA_EMAIL; do
   if [[ -z "${!var:-}" ]]; then
-    echo "ERROR: ${var} must be set in the environment before running this script." >&2
+    echo "ERROR: ${var} must be set (via Secret Manager or environment) before running this script." >&2
     exit 1
   fi
 done

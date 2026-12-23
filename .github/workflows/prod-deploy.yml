@@ -127,19 +127,24 @@ jobs:
           RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
           RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
-
-          # --- Non-secret env vars (Cloud Run) ---
-          JWT_ACCESS_EXPIRES_IN: ${{ env.JWT_ACCESS_EXPIRES_IN }}
-          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
-          SMTP_HOST: ${{ env.SMTP_HOST }}
-          SMTP_PORT: ${{ env.SMTP_PORT }}
-          SMTP_SECURE: ${{ env.SMTP_SECURE }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_FROM: ${{ secrets.SMTP_FROM }}
-          SCHOOL_TIMEZONE: ${{ env.SCHOOL_TIMEZONE }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
           RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          SCHEDULER_SA_EMAIL: ${{ secrets.SCHEDULER_SA_EMAIL }}
+
+          # --- Non-secret env vars (Cloud Run) ---
+          JWT_ACCESS_EXPIRES_IN: ${{ env.JWT_ACCESS_EXPIRES_IN }}
+          SMTP_HOST: ${{ env.SMTP_HOST }}
+          SMTP_PORT: ${{ env.SMTP_PORT }}
+          SMTP_SECURE: ${{ env.SMTP_SECURE }}
+          SCHOOL_TIMEZONE: ${{ env.SCHOOL_TIMEZONE }}
 
           # --- Migrations (DIRECT_URL preferred, falls back to DATABASE_URL) ---
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
