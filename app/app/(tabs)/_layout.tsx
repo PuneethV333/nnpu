@@ -150,6 +150,14 @@ export default function TabsLayout() {
       />
 
       <Tabs.Screen
+        name="notification-detail"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Notification",
+        }}
+      />
+
+      <Tabs.Screen
         name="timetable-admin"
         options={{
           tabBarItemStyle: { display: "none" },

@@ -8,21 +8,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useGetNotifications, useMarkNotificationRead } from '@/src/hooks/useNotifications';
 import { Notification, NotificationArray } from '@/src/types/notification';
 import { EmptyState, ErrorState } from '@/components/ui/Feedback';
 import { NotificationListSkeleton } from '@/components/ui/skeletons';
 import { useTabBarClearance } from '@/src/hooks/useTabBarClearance';
-
-const TYPE_ICON: Record<Notification['type'], keyof typeof Feather.glyphMap> = {
-  AttendancePending: 'clock',
-  AttendanceUpdated: 'check-circle',
-  MarksPublished: 'award',
-  NewAnnouncement: 'volume-2',
-  TimetableUpdated: 'calendar',
-  FeeDue: 'credit-card',
-  PaymentSuccessful: 'check-circle',
-};
+import { NOTIFICATION_TYPE_META } from '@/components/notifications/notificationMeta';
 
 const formatTimestamp = (d: Date) => {
   const now = new Date();
@@ -53,7 +45,11 @@ const NotificationRow = ({
     }`}
   >
     <View className="w-9 h-9 rounded-full bg-white border border-gray-200 items-center justify-center mt-0.5">
-      <Feather name={TYPE_ICON[item.type] ?? 'bell'} size={16} color="#374151" />
+      <Feather
+        name={NOTIFICATION_TYPE_META[item.type]?.icon ?? 'bell'}
+        size={16}
+        color="#374151"
+      />
     </View>
     <View className="flex-1">
       <Text
@@ -73,6 +69,7 @@ const NotificationRow = ({
 );
 
 const NotificationsPage = () => {
+  const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const { data, isLoading, isError, refetch, isRefetching } = useGetNotifications();
   const { mutate: markRead } = useMarkNotificationRead();
@@ -140,6 +137,10 @@ const NotificationsPage = () => {
               item={item}
               onPress={() => {
                 if (!item.isRead) markRead(item.id);
+                router.push({
+                  pathname: '/notification-detail',
+                  params: { id: item.id },
+                });
               }}
             />
           )}
