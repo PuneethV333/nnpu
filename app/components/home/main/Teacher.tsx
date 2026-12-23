@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useEffect } from "react";
 import { View, Text, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useGetMySections } from "$/hooks/useSections";
@@ -24,6 +24,7 @@ import {
   TimetableSkeleton,
   AnnouncementsRowSkeleton,
 } from "@/components/ui/skeletons";
+import { scrollEvents } from "@/src/libs/scrollEvents";
 
 const Teacher = () => {
   const todayISO = getSchoolToday().key;
@@ -46,9 +47,18 @@ const Teacher = () => {
 
   const todaySlots = timetableQuery.data?.slots ?? [];
 
+  const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  // Listen for scroll-to-top requests when Home tab is tapped again
+  useEffect(() => {
+    return scrollEvents.onScrollToTop(() => {
+      scrollViewRef.current?.scrollTo({ x: 0, y: 0, animated: true });
+    });
+  }, []);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView ref={scrollViewRef} contentContainerStyle={styles.scrollContent}>
         <HomeHeader hasNotifications={hasUnreadNotifications} />
 
         {rangeQuery.isLoading ? (

@@ -97,6 +97,8 @@ const StudentActionsSheet = ({
     // so filtering by the current section's stream removes the obvious dead
     // ends before the admin taps one.
     if (s.academicYearId !== currentSection.academicYearId) return false;
+    // Class must match (1st PU -> 1st PU, 2nd PU -> 2nd PU)
+    if (s.className !== currentSection.className) return false;
     return currentStream
       ? sectionStreamValue(s.session) === currentStream
       : true;
@@ -232,8 +234,8 @@ const StudentActionsSheet = ({
             <FieldLabel>Destination</FieldLabel>
             <Text className="text-xs text-gray-400 mb-3">
               {currentStream
-                ? `Only ${currentStream} sections in ${currentSection.academicYearLabel} can receive this student.`
-                : `Only sections in ${currentSection.academicYearLabel} can receive this student.`}
+                ? `Only ${currentStream} sections in ${currentSection.className} ${currentSection.academicYearLabel} can receive this student.`
+                : `Only sections in ${currentSection.className} ${currentSection.academicYearLabel} can receive this student.`}
             </Text>
             <SectionChips
               sections={destinations}

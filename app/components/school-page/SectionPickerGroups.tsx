@@ -21,7 +21,13 @@ const SectionPickerGroups = ({ sections, selectedIds, onChange, activeColor }: P
     sections.forEach((s) => {
       map.set(s.className, [...(map.get(s.className) ?? []), s]);
     });
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    // Sort classes alphabetically, and within each class sort sections by studentCount desc
+    return Array.from(map.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([className, list]): [string, Section[]] => [
+        className,
+        [...list].sort((a, b) => (b.studentCount ?? 0) - (a.studentCount ?? 0)),
+      ]);
   }, [sections]);
 
   const toggle = (id: string) =>
@@ -57,6 +63,7 @@ const SectionPickerGroups = ({ sections, selectedIds, onChange, activeColor }: P
               selectedIds={selectedIds}
               onToggle={toggle}
               activeColor={activeColor}
+              sortByStudentCount={false} // Already sorted in groups
             />
           </View>
         );

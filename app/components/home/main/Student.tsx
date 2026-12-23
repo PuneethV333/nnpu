@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useEffect } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
@@ -28,6 +28,7 @@ import {
   AnnouncementsRowSkeleton,
   ProgressCardSkeleton,
 } from "@/components/ui/skeletons";
+import { scrollEvents } from "@/src/libs/scrollEvents";
 
 const Student = () => {
   const router = useRouter();
@@ -65,9 +66,18 @@ const Student = () => {
   // in front rendered it twice ("1 - 1-SCI-A").
   const sectionLabel = section?.name ?? null;
 
+  const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  // Listen for scroll-to-top requests when Home tab is tapped again
+  useEffect(() => {
+    return scrollEvents.onScrollToTop(() => {
+      scrollViewRef.current?.scrollTo({ x: 0, y: 0, animated: true });
+    });
+  }, []);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView ref={scrollViewRef} contentContainerStyle={styles.scrollContent}>
         <HomeHeader hasNotifications={hasUnreadNotifications} />
 
         {rangeQuery.isLoading ? (

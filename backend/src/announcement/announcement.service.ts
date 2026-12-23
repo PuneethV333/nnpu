@@ -515,9 +515,8 @@ export class AnnouncementService {
         recipientIds = users.map((u) => u.id);
       }
 
-      const filtered = recipientIds.filter((id) => id !== authorId);
       await this.notifications.notifyUsers(
-        filtered,
+        recipientIds,
         NotificationType.NewAnnouncement,
         title,
         body,

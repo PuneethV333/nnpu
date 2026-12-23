@@ -173,7 +173,8 @@ export const PillTabs = <T extends string>({
   <ScrollView
     horizontal
     showsHorizontalScrollIndicator={false}
-    contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+    contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 4, minWidth: '100%' }}
+    keyboardShouldPersistTaps="handled"
   >
     {options.map((o) => {
       const active = o.value === value;

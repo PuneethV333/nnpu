@@ -433,6 +433,14 @@ export class OnboardingService {
       throw new BadRequestException('startDate must be before endDate');
     }
 
+    // Minimum 7 months (≈ 210 days) to ensure a valid academic span
+    const minDurationMs = 7 * 30 * 24 * 60 * 60 * 1000; // 7 months ~ 210 days
+    if (endDate.getTime() - startDate.getTime() < minDurationMs) {
+      throw new BadRequestException(
+        'Academic year must span at least 7 months',
+      );
+    }
+
     try {
       return await this.prisma.academicYear.create({
         data: { label: dto.label, startDate, endDate },

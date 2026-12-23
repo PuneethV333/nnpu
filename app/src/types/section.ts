@@ -23,6 +23,8 @@ export const sectionSchema = z.object({
    */
   academicYearId: z.string(),
   isClassTeacher: z.boolean(),
+  /** Number of active students currently enrolled in this section. */
+  studentCount: z.number().int().nonnegative(),
 });
 
 export const sectionArraySchema = z.array(sectionSchema);

@@ -17,6 +17,15 @@ import {
   TEACHER_SECTIONS_CACHE_PREFIX,
 } from '@/common/utils/cache-keys';
 
+/** Section with student count for sorting. */
+type SectionWithCount = Prisma.SectionGetPayload<{
+  include: {
+    class: true;
+    academicYear: true;
+    _count: { select: { students: true } };
+  };
+}>;
+
 @Injectable()
 export class SectionsService {
   constructor(
@@ -54,11 +63,15 @@ export class SectionsService {
           },
         ],
       },
-      include: { class: true, academicYear: true },
+      include: {
+        class: true,
+        academicYear: true,
+        _count: { select: { students: true } },
+      },
       orderBy: [{ class: { name: 'asc' } }, { name: 'asc' }],
     });
 
-    const result: SectionArray = sections.map((s) => ({
+    const result: SectionArray = sections.map((s: SectionWithCount) => ({
       id: s.id,
       name: s.name,
       session: s.session,
@@ -67,6 +80,7 @@ export class SectionsService {
       academicYearStart: s.academicYear.startDate.getFullYear(),
       academicYearId: s.academicYearId,
       isClassTeacher: s.classTeacherId === auth.userId,
+      studentCount: s._count.students,
     }));
 
     await this.redis.set<SectionArray>(cacheKey, result, 300);
@@ -105,7 +119,11 @@ export class SectionsService {
     }
 
     const sections = await this.prisma.section.findMany({
-      include: { class: true, academicYear: true },
+      include: {
+        class: true,
+        academicYear: true,
+        _count: { select: { students: true } },
+      },
       orderBy: [
         { academicYear: { startDate: 'desc' } },
         { class: { name: 'asc' } },
@@ -115,7 +133,7 @@ export class SectionsService {
 
     // Store a neutral flag: the shared cache is not any one caller's view.
     // Every response overlays `isClassTeacher` from the caller above.
-    const result: SectionArray = sections.map((s) => ({
+    const result: SectionArray = sections.map((s: SectionWithCount) => ({
       id: s.id,
       name: s.name,
       session: s.session,
@@ -124,6 +142,7 @@ export class SectionsService {
       academicYearStart: s.academicYear.startDate.getFullYear(),
       academicYearId: s.academicYearId,
       isClassTeacher: false,
+      studentCount: s._count.students,
     }));
 
     await this.redis.set<SectionArray>(cacheKey, result, 300);

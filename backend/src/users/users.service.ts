@@ -364,7 +364,7 @@ export class UsersService {
 
     const result = {
       dryRun: dto.dryRun === true,
-      deactivated: 0,
+      deactivated: active.length,
       alreadyInactive,
       sections: found.map((section) => {
         const inSection = students.filter((s) => s.sectionId === section.id);
@@ -387,7 +387,7 @@ export class UsersService {
       this.logger.log(
         `[users-pass-out] dry run: ${active.length} student(s) would be deactivated`,
       );
-      return { ...result, deactivated: 0 };
+      return result;
     }
 
     if (active.length === 0) {
@@ -474,6 +474,7 @@ export class UsersService {
         id: true,
         name: true,
         session: true,
+        classId: true,
         academicYearId: true,
         academicYear: {
           select: { id: true, label: true, endDate: true },
@@ -503,6 +504,13 @@ export class UsersService {
     ) {
       throw new BadRequestException(
         `Cannot transfer a ${student.combination.stream} student (${student.combination.idCode}) into ${targetStream} section ${section.name}`,
+      );
+    }
+
+    // Class must match (1st PU -> 1st PU, 2nd PU -> 2nd PU)
+    if (student.section?.classId && section.classId !== student.section.classId) {
+      throw new BadRequestException(
+        `Cannot transfer a student from class ${student.section.classId} into class ${section.classId}`,
       );
     }
 

@@ -7,6 +7,7 @@ import { Tabs } from "expo-router";
 import React from "react";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scrollEvents } from "@/src/libs/scrollEvents";
 
 const tabBar = components.tabBar;
 
@@ -62,6 +63,23 @@ const TabIcon = ({ focused, icon, title }: TabIconProps) => (
   </View>
 );
 
+/** Handle tab press: if Home tab is pressed while active, emit scroll-to-top. */
+const handleTabPress = ({
+  route,
+  navigation,
+  defaultHandler,
+}: {
+  route: { name: string };
+  navigation: { isFocused: () => boolean };
+  defaultHandler: () => void;
+}) => {
+  if (route.name === 'home' && navigation.isFocused()) {
+    // Home tab is already active and was tapped again — emit scroll-to-top
+    scrollEvents.emitScrollToTop();
+  }
+  defaultHandler();
+};
+
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
 
@@ -108,6 +126,8 @@ export default function TabsLayout() {
             tabBarIcon: ({ focused }) => (
               <TabIcon focused={focused} icon={tab.icon} title={tab.title} />
             ),
+            // If Home tab is tapped while active, scroll to top
+            ...(tab.name === 'home' ? { tabBarOnPress: handleTabPress } : {}),
           }}
         />
       ))}

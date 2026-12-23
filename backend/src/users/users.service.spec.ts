@@ -232,7 +232,7 @@ describe('UsersService', () => {
         dto([SEC_A], { dryRun: true }),
       );
 
-      expect(result).toMatchObject({ dryRun: true, deactivated: 0 });
+      expect(result).toMatchObject({ dryRun: true, deactivated: 1 });
       expect(result.sections[0]).toMatchObject({ passedOut: 1 });
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(tx.user.updateMany).not.toHaveBeenCalled();
