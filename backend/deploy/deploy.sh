@@ -264,10 +264,10 @@ unset MIGRATION_URL MIGRATION_DATABASE_URL
 # --- 5. Cloud Run deploy ----------------------------------------------------
 # Build the non-secret environment list. Optional vars are omitted when empty
 # because empty strings fail Joi's string validation at boot.
-# FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and RAZORPAY_KEY_ID are already
-# set via --set-secrets (they're in SECRET_NAMES), so we must NOT also set them
-# as env vars. Cloud Run doesn't allow a variable to be both a secret and an
-# env var simultaneously.
+# FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, RAZORPAY_KEY_ID, and
+# SCHEDULER_SA_EMAIL are already set via --set-secrets (they're in SECRET_NAMES),
+# so we must NOT also set them as env vars. Cloud Run doesn't allow a variable
+# to be both a secret and an env var simultaneously.
 ENV_VARS=(
   "NODE_ENV=production"
   "JWT_ACCESS_EXPIRES_IN=${JWT_ACCESS_EXPIRES_IN}"
@@ -275,7 +275,6 @@ ENV_VARS=(
   "SMTP_PORT=${SMTP_PORT}"
   "SMTP_SECURE=${SMTP_SECURE}"
   "SCHOOL_TIMEZONE=Asia/Kolkata"
-  "SCHEDULER_SA_EMAIL=${SCHEDULER_SA}"
   "DB_POOL_MAX=${DB_POOL_MAX}"
 )
 if [[ -n "${CORS_ORIGINS}" ]]; then
