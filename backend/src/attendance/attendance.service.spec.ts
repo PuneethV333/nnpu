@@ -865,4 +865,86 @@ describe('AttendanceService', () => {
       }
     });
   });
+
+  describe('markAttendance notifications', () => {
+    const notifyUsers = () =>
+      (service as unknown as { notifications: NotificationService })
+        .notifications.notifyUsers as unknown as jest.Mock;
+
+    const date = zonedToday().toISOString().slice(0, 10);
+
+    const prime = (
+      existingRows: Array<Record<string, unknown>>,
+      ids: string[],
+    ) => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
+        userId: 'teacher-1',
+        user: { role: 'Teacher' },
+      });
+      (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue({
+        type: 'Working',
+      });
+      (prisma.user.findMany as jest.Mock).mockResolvedValue(
+        ids.map((id) => ({ id })),
+      );
+      (prisma.attendance.findMany as jest.Mock).mockResolvedValue(existingRows);
+    };
+
+    it('notifies only students whose status changed or who had no row yet', async () => {
+      prime(
+        [
+          { studentId: 's1', status: 'Present' },
+          { studentId: 's2', status: 'Present' },
+          { studentId: 's4', status: 'NotMarked', markedAt: null },
+        ],
+        ['s1', 's2', 's3', 's4'],
+      );
+
+      await service.markAttendance(
+        {
+          sectionId: 'section-1',
+          date,
+          entries: [
+            { studentId: 's1', status: 'Present' },
+            { studentId: 's2', status: 'Absent' },
+            { studentId: 's3', status: 'Late' },
+            { studentId: 's4', status: 'Present' },
+          ],
+        } as never,
+        'auth-1',
+      );
+
+      expect(notifyUsers()).toHaveBeenCalledTimes(1);
+      expect(notifyUsers()).toHaveBeenCalledWith(
+        ['s2', 's3', 's4'],
+        'AttendanceUpdated',
+        'Attendance Updated',
+        `Your attendance for ${date} has been updated.`,
+      );
+    });
+
+    it('sends no notification when every submitted status is unchanged', async () => {
+      prime(
+        [
+          { studentId: 's1', status: 'Present' },
+          { studentId: 's2', status: 'Absent' },
+        ],
+        ['s1', 's2'],
+      );
+
+      await service.markAttendance(
+        {
+          sectionId: 'section-1',
+          date,
+          entries: [
+            { studentId: 's1', status: 'Present' },
+            { studentId: 's2', status: 'Absent' },
+          ],
+        } as never,
+        'auth-1',
+      );
+
+      expect(notifyUsers()).not.toHaveBeenCalled();
+    });
+  });
 });

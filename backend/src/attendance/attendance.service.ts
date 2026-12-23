@@ -539,12 +539,29 @@ export class AttendanceService {
 
     await this.redis.delPattern(ATTENDANCE_CACHE_PREFIX);
 
-    void this.notifications.notifyUsers(
-      uniqueSubmittedIds,
-      NotificationType.AttendanceUpdated,
-      'Attendance Updated',
-      `Your attendance for ${dto.date} has been updated.`,
+    // Only notify students whose attendance actually changed. A Save submits
+    // the whole roster, so a correction to one student (or pressing Save again
+    // with nothing changed) used to push "attendance updated" to every student
+    // in the section even though their own record was untouched. New rows and
+    // rows moving off a seeded `NotMarked` placeholder both count as changes.
+    const previousStatusByStudent = new Map(
+      existingRows.map((row) => [row.studentId, row.status]),
     );
+    const changedStudentIds = dto.entries
+      .filter(
+        (entry) =>
+          previousStatusByStudent.get(entry.studentId) !== entry.status,
+      )
+      .map((entry) => entry.studentId);
+
+    if (changedStudentIds.length > 0) {
+      void this.notifications.notifyUsers(
+        changedStudentIds,
+        NotificationType.AttendanceUpdated,
+        'Attendance Updated',
+        `Your attendance for ${dto.date} has been updated.`,
+      );
+    }
 
     return { message: `Attendance marked for ${dto.entries.length} students` };
   }
