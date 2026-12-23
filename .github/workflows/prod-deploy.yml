@@ -136,9 +136,6 @@ jobs:
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
           SCHEDULER_SA_EMAIL: ${{ secrets.SCHEDULER_SA_EMAIL }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_FROM: ${{ secrets.SMTP_FROM }}
-          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
 
           # --- Non-secret env vars (Cloud Run) ---
           JWT_ACCESS_EXPIRES_IN: ${{ env.JWT_ACCESS_EXPIRES_IN }}
