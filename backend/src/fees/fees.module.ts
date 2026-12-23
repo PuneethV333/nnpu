@@ -9,7 +9,13 @@ import { NotificationModule } from '@/notification/notification.module';
 import { ConstantsModule } from '@/common/constants/constants.module';
 
 @Module({
-  imports: [LoggerModule, PrismaModule, AuthModule, NotificationModule, ConstantsModule],
+  imports: [
+    LoggerModule,
+    PrismaModule,
+    AuthModule,
+    NotificationModule,
+    ConstantsModule,
+  ],
   controllers: [FeesController],
   providers: [FeesService, RazorpayService],
   exports: [FeesService],

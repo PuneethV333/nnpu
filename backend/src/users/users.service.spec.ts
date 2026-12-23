@@ -3,13 +3,7 @@
 // a partial shape trips no-unsafe-assignment on every field. Same allowance the
 // other specs here take; the assertion is still exact at runtime.
 import { Test, TestingModule } from '@nestjs/testing';
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-  ServiceUnavailableException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import {} from '@nestjs/common';
 import { UsersService } from './users.service';
 import type { PassOutStudentsDto } from './dto';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -50,8 +44,14 @@ describe('UsersService', () => {
   };
 
   const tx = {
-    user: { update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
-    auth: { update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    user: {
+      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+    },
+    auth: {
+      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     refreshToken: { deleteMany: jest.fn() },
     deviceToken: { deleteMany: jest.fn() },
     feeStructure: { findUnique: jest.fn() },
@@ -64,18 +64,6 @@ describe('UsersService', () => {
     },
     payment: { deleteMany: jest.fn() },
   };
-
-  const student = (over: Record<string, unknown> = {}) => ({
-    id: 'student-1',
-    role: 'Student',
-    isActive: true,
-    sectionId: 'section-a',
-    section: { id: 'section-a', academicYearId: 'ay-1' },
-    combination: { idCode: 'PCMB', stream: 'Science' },
-    auth: { authId: 'nnpu1SB26KA001' },
-    details: { name: 'Asha', email: 'asha@example.com' },
-    ...over,
-  });
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -181,7 +169,10 @@ describe('UsersService', () => {
       ...over,
     });
 
-    const dto = (sections: string[], over: Partial<PassOutStudentsDto> = {}) => ({
+    const dto = (
+      sections: string[],
+      over: Partial<PassOutStudentsDto> = {},
+    ) => ({
       sections: sections.map((sectionId) => ({ sectionId })),
       ...over,
     });
@@ -291,7 +282,12 @@ describe('UsersService', () => {
       prisma.user.findMany
         .mockResolvedValueOnce([bulkStudent('s1', SEC_A, 'a1')])
         .mockResolvedValueOnce([
-          { id: 'teacher-1', role: 'Teacher', isActive: true, details: { name: 'Ms. Rao' } },
+          {
+            id: 'teacher-1',
+            role: 'Teacher',
+            isActive: true,
+            details: { name: 'Ms. Rao' },
+          },
         ]);
       prisma.section.findMany.mockResolvedValue([
         { id: SEC_A, name: '2-SCI-A', classTeacherId: 'teacher-1' },

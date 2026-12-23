@@ -191,7 +191,10 @@ export class OnboardingService {
       const serial = String(seq.lastValue).padStart(3, '0');
       const authId = `${prefix}${serial}`;
 
-      const hashedPassword = await bcrypt.hash(this.constants.defaultPassword, 10);
+      const hashedPassword = await bcrypt.hash(
+        this.constants.defaultPassword,
+        10,
+      );
 
       const user = await tx.user.create({
         data: {
@@ -335,7 +338,10 @@ export class OnboardingService {
       const serial = String(seq.lastValue).padStart(3, '0');
       const authId = `${prefix}${serial}`;
 
-      const hashedPassword = await bcrypt.hash(this.constants.defaultPassword, 10);
+      const hashedPassword = await bcrypt.hash(
+        this.constants.defaultPassword,
+        10,
+      );
 
       const user = await tx.user.create({
         data: {

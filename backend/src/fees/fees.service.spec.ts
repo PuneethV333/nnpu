@@ -1,18 +1,14 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 // Jest's `expect.objectContaining` / `expect.any` are typed `any`, so asserting
 // a partial shape trips no-unsafe-assignment on every field. Same allowance the
 // other specs here take; the assertion is still exact at runtime.
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   NotFoundException,
-  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac } from 'crypto';
 import { FeesService } from './fees.service';
 import { RazorpayService } from './razorpay.service';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -29,6 +25,15 @@ const INVOICE = {
 };
 
 const mockAppConstants = {
+  config: {
+    get: jest.fn((key: string) => {
+      if (key === 'DEFAULT_PASSWORD') return 'nnpu123';
+      if (key === 'ATTENDANCE_EDIT_GRACE_DAYS') return 1;
+      if (key === 'UNLINKED_PENDING_TTL_MS') return 120_000;
+      if (key === 'LINKED_PENDING_TTL_MS') return 1_800_000;
+      return undefined;
+    }),
+  },
   attendanceEditGraceDays: 1,
   defaultPassword: 'nnpu123',
   unlinkedPendingTtlMs: 120_000,
@@ -50,6 +55,8 @@ type PrismaMock = {
   feeStructure: MockDelegate;
   invoice: MockDelegate;
   payment: MockDelegate;
+  $queryRaw: jest.Mock;
+  $executeRaw: jest.Mock;
   $transaction: jest.Mock;
 };
 
@@ -121,12 +128,22 @@ describe('FeesService', () => {
       },
       $queryRaw: jest.fn(),
       $executeRaw: jest.fn(),
-      $transaction: jest.fn().mockImplementation((cb) => cb(transaction)),
+      $transaction: jest
+        .fn()
+        .mockImplementation((cb: (tx: TransactionMock) => Promise<unknown>) =>
+          cb(transaction),
+        ),
     };
 
     razorpay = {
       createOrder: jest.fn().mockResolvedValue({ id: 'order-1' }),
-      fetchPayment: jest.fn().mockResolvedValue({ id: 'pay-1', amount: 1000, status: 'captured', order_id: 'order-1', currency: 'INR' }),
+      fetchPayment: jest.fn().mockResolvedValue({
+        id: 'pay-1',
+        amount: 1000,
+        status: 'captured',
+        order_id: 'order-1',
+        currency: 'INR',
+      }),
       verifyPaymentSignature: jest.fn().mockReturnValue(true),
       capturePayment: jest.fn().mockResolvedValue({ amount: 1000 }),
     };
@@ -157,7 +174,10 @@ describe('FeesService', () => {
             verbose: jest.fn(),
           },
         },
-        { provide: AppConstants, useValue: mockAppConstants },
+        {
+          provide: AppConstants,
+          useValue: mockAppConstants,
+        },
       ],
     }).compile();
 
@@ -214,7 +234,9 @@ describe('FeesService', () => {
     it('records a cash payment for the full balance', async () => {
       asUser();
       withInvoice();
-      prisma.$queryRaw.mockResolvedValueOnce([{ ...INVOICE, paidAmount: 4000 }]);
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { ...INVOICE, paidAmount: 4000 },
+      ]);
       prisma.payment.create.mockResolvedValue({ id: 'pay-new' });
       prisma.$executeRaw.mockResolvedValue(1);
 
@@ -230,10 +252,15 @@ describe('FeesService', () => {
     it('rejects an amount greater than the balance', async () => {
       asUser();
       withInvoice();
-      prisma.$queryRaw.mockResolvedValueOnce([{ ...INVOICE, paidAmount: 4000 }]);
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { ...INVOICE, paidAmount: 4000 },
+      ]);
 
       await expect(
-        service.recordManualPayment('invoice-1', { method: 'CASH', amount: 7000 }),
+        service.recordManualPayment('invoice-1', {
+          method: 'CASH',
+          amount: 7000,
+        }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
   });

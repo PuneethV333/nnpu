@@ -10,7 +10,14 @@ import { ConstantsModule } from '@/common/constants/constants.module';
 
 @Module({
   // MailModule for the credentials a created teacher is sent.
-  imports: [LoggerModule, RedisModule, PrismaModule, AuthModule, MailModule, ConstantsModule],
+  imports: [
+    LoggerModule,
+    RedisModule,
+    PrismaModule,
+    AuthModule,
+    MailModule,
+    ConstantsModule,
+  ],
   controllers: [OnboardingController],
   providers: [OnboardingService],
 })

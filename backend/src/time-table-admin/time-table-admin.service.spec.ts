@@ -207,7 +207,10 @@ describe('TimetableAdminService', () => {
     });
 
     it('rejects a duplicate order with the global-order message', async () => {
-      prisma.period.findUnique.mockResolvedValue({ id: 'other', stream: Stream.Science });
+      prisma.period.findUnique.mockResolvedValue({
+        id: 'other',
+        stream: Stream.Science,
+      });
 
       await expect(
         service.createPeriod({

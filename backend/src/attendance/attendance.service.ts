@@ -376,7 +376,9 @@ export class AttendanceService {
 
     if (!editWindow.editable) {
       if (editWindow.reason === 'future') {
-        throw new BadRequestException('Cannot mark attendance for a future date');
+        throw new BadRequestException(
+          'Cannot mark attendance for a future date',
+        );
       }
       throw new ForbiddenException(
         `Attendance for ${dto.date} is locked — it can only be edited up to ${graceDays} day(s) after the date`,
@@ -599,7 +601,10 @@ export class AttendanceService {
     // calendar-day rule: a day marked at 08:00 yesterday read as LOCKED at 09:00
     // today while the API still accepted the edit, and an unmarked date two days
     // back read as OPEN while the API rejected it with 403.
-    const isLocked = !attendanceEditWindow(dateObj, this.constants.attendanceEditGraceDays).editable;
+    const isLocked = !attendanceEditWindow(
+      dateObj,
+      this.constants.attendanceEditGraceDays,
+    ).editable;
 
     // still surface the earliest markedAt for display purposes
     const markedTimestamps = [...rowsByStudent.values()]

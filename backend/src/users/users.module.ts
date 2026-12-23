@@ -9,7 +9,14 @@ import { MailModule } from '@/mail/mail.module';
 import { ConstantsModule } from '@/common/constants/constants.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, LoggerModule, RedisModule, MailModule, ConstantsModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    LoggerModule,
+    RedisModule,
+    MailModule,
+    ConstantsModule,
+  ],
   controllers: [UsersController],
   providers: [UsersService],
 })

@@ -94,9 +94,19 @@ import { SubjectsModule } from './subjects/subjects.module';
         }, 'iana-timezone'),
         // Configurable constants (with defaults matching current hardcoded values)
         DEFAULT_PASSWORD: Joi.string().min(6).default('nnpu123'),
-        ATTENDANCE_EDIT_GRACE_DAYS: Joi.number().integer().min(0).max(30).default(1),
-        UNLINKED_PENDING_TTL_MS: Joi.number().integer().min(1000).default(120000),
-        LINKED_PENDING_TTL_MS: Joi.number().integer().min(1000).default(1800000),
+        ATTENDANCE_EDIT_GRACE_DAYS: Joi.number()
+          .integer()
+          .min(0)
+          .max(30)
+          .default(1),
+        UNLINKED_PENDING_TTL_MS: Joi.number()
+          .integer()
+          .min(1000)
+          .default(120000),
+        LINKED_PENDING_TTL_MS: Joi.number()
+          .integer()
+          .min(1000)
+          .default(1800000),
       }),
     }),
     ThrottlerModule.forRootAsync({

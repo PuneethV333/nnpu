@@ -1,7 +1,4 @@
-import {
-  attendanceEditWindow,
-  isAttendanceEditable,
-} from './edit-window.util';
+import { attendanceEditWindow, isAttendanceEditable } from './edit-window.util';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TODAY = new Date(Date.UTC(2026, 9, 4)); // 2026-10-04
@@ -59,8 +56,16 @@ describe('attendanceEditWindow', () => {
 
   it('is independent of the current clock time', () => {
     // Same date, wildly different times of day: the answer must not move.
-    const morning = attendanceEditWindow(daysBack(1), GRACE_DAYS, TODAY).editable;
-    const evening = attendanceEditWindow(daysBack(1), GRACE_DAYS, TODAY).editable;
+    const morning = attendanceEditWindow(
+      daysBack(1),
+      GRACE_DAYS,
+      TODAY,
+    ).editable;
+    const evening = attendanceEditWindow(
+      daysBack(1),
+      GRACE_DAYS,
+      TODAY,
+    ).editable;
     expect(morning).toBe(evening);
   });
 });

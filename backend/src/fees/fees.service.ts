@@ -13,7 +13,13 @@ import { CreateFeeStructureDto } from './dto/create-fee-structure.dto';
 import { UpdateFeeStructureDto } from './dto/update-fee-structure.dto';
 import { GenerateInvoicesDto } from './dto/generate-invoices.dto';
 import { RazorpayService } from './razorpay.service';
-import { Prisma, Role, NotificationType, PaymentMethod, PaymentStatus } from '@/generated/prisma';
+import {
+  Prisma,
+  Role,
+  NotificationType,
+  PaymentMethod,
+  PaymentStatus,
+} from '@/generated/prisma';
 import { NotificationService } from '@/notification/notification.service';
 import { ConfigService } from '@nestjs/config';
 import { HandleRazorpayWebhookDto } from './dto/handle-razorpay-webhook.dto';
@@ -283,15 +289,26 @@ export class FeesService {
         other: invoice.feeStructure.otherFee,
       },
 
-      payments: (invoice.payments as unknown as Array<{ id: string; amount: number; refundAmount: number; method: PaymentMethod; status: PaymentStatus; reference: string | null; paidAt: Date | null }>)?.map((payment) => ({
-        id: payment.id,
-        amount: payment.amount,
-        refundAmount: payment.refundAmount,
-        method: payment.method,
-        status: payment.status,
-        reference: payment.reference,
-        paidAt: payment.paidAt,
-      })) ?? [],
+      payments:
+        (
+          invoice.payments as unknown as Array<{
+            id: string;
+            amount: number;
+            refundAmount: number;
+            method: PaymentMethod;
+            status: PaymentStatus;
+            reference: string | null;
+            paidAt: Date | null;
+          }>
+        )?.map((payment) => ({
+          id: payment.id,
+          amount: payment.amount,
+          refundAmount: payment.refundAmount,
+          method: payment.method,
+          status: payment.status,
+          reference: payment.reference,
+          paidAt: payment.paidAt,
+        })) ?? [],
     }));
   }
 
@@ -525,12 +542,16 @@ export class FeesService {
       };
     }
 
+    this.logger.log(
+      `[payment-order] Calling Razorpay createOrder for invoice ${invoiceId}, amount: ${orderPlan.amount}`,
+    );
     let order: Awaited<ReturnType<RazorpayService['createOrder']>>;
     try {
       order = await this.razorpay.createOrder(
         orderPlan.amount,
         `inv_${invoiceId}`,
       );
+      this.logger.debug(`[payment-order] Razorpay order created: ${order.id}`);
     } catch (error) {
       const statusCode = (error as { statusCode?: number })?.statusCode;
       if (
@@ -549,6 +570,7 @@ export class FeesService {
       } else {
         this.logger.error(
           `[payment-order] Razorpay order creation outcome is uncertain for invoice ${invoiceId}; keeping the reservation open`,
+          error instanceof Error ? error.stack : String(error),
         );
       }
       throw error;
@@ -677,8 +699,12 @@ export class FeesService {
    * an invoice indefinitely.
    */
   async expireStalePendingPayments(now: Date = new Date()) {
-    const unlinkedCutoff = new Date(now.getTime() - this.constants.unlinkedPendingTtlMs);
-    const linkedCutoff = new Date(now.getTime() - this.constants.linkedPendingTtlMs);
+    const unlinkedCutoff = new Date(
+      now.getTime() - this.constants.unlinkedPendingTtlMs,
+    );
+    const linkedCutoff = new Date(
+      now.getTime() - this.constants.linkedPendingTtlMs,
+    );
 
     const result = await this.prisma.payment.updateMany({
       where: {

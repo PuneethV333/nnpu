@@ -25,6 +25,15 @@ const section = (
 });
 
 const mockAppConstants = {
+  config: {
+    get: jest.fn((key: string) => {
+      if (key === 'DEFAULT_PASSWORD') return 'nnpu123';
+      if (key === 'ATTENDANCE_EDIT_GRACE_DAYS') return 1;
+      if (key === 'UNLINKED_PENDING_TTL_MS') return 120_000;
+      if (key === 'LINKED_PENDING_TTL_MS') return 1_800_000;
+      return undefined;
+    }),
+  },
   attendanceEditGraceDays: 1,
   defaultPassword: 'nnpu123',
   unlinkedPendingTtlMs: 120_000,
@@ -128,7 +137,7 @@ describe('EnrollmentService.importStudentsFromCsv', () => {
       logger as never,
       mail as never,
       redis as never,
-      mockAppConstants,
+      mockAppConstants as unknown as AppConstants,
     );
   });
 
