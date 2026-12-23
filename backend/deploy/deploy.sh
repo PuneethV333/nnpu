@@ -705,29 +705,18 @@ ENV_VARS=(
   "DB_POOL_MAX=${DB_POOL_MAX}"
 )
 # CRON_AUDIENCE may have been previously set as a secret in older versions.
-# Remove any existing secret reference first, then set as env var.
+# Always try to remove any existing secret reference first (harmless if absent),
+# then set as env var.
 EXISTING_URL="$(gcloud run services describe "${SERVICE}" \
   --region="${REGION}" \
   --project="${PROJECT_ID}" \
   --format='value(status.url)' 2>/dev/null || true)"
-if gcloud run services describe "${SERVICE}" \
+# Remove CRON_AUDIENCE secret reference if it exists (no-op if not present)
+gcloud run services update "${SERVICE}" \
   --region="${REGION}" \
   --project="${PROJECT_ID}" \
-  --format='value(spec.template.spec.containers[0].env[].name)' 2>/dev/null | grep -q '^CRON_AUDIENCE$'; then
-  # Variable exists as env var - we'll update it below
-  :
-elif gcloud run services describe "${SERVICE}" \
-  --region="${REGION}" \
-  --project="${PROJECT_ID}" \
-  --format='value(spec.template.spec.containers[0].env[].valueFrom.secretKeyRef.name)' 2>/dev/null | grep -q '^CRON_AUDIENCE$'; then
-  # Variable exists as secret - remove it first so we can set as env var
-  echo "Removing CRON_AUDIENCE secret reference..."
-  gcloud run services update "${SERVICE}" \
-    --region="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --remove-secrets="CRON_AUDIENCE" \
-    --quiet
-fi
+  --remove-secrets="CRON_AUDIENCE" \
+  --quiet 2>/dev/null || true
 ENV_VARS+=("CRON_AUDIENCE=${EXISTING_URL:-https://placeholder.invalid}")
 
 # Use a delimiter that cannot appear in values like FIREBASE_CLIENT_EMAIL
