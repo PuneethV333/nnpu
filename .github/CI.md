@@ -27,8 +27,10 @@
   only, no native rebuild) to a channel; passes `--environment <channel>` so
   the bundle uses the synced Expo environment. A native/config change still
   needs `app-build.yml`.
-- `.github/workflows/db-backup.yml` — daily `pg_dump` to Cloudflare R2.
 - `web/` is dropped from CI/hooks for now (no workflow covers it).
+- **DB backup is disabled for now**: the old `pg_dump` → R2 workflow lives at
+  `.github/disabled/db-backup.yml` and is not loaded by GitHub Actions. Rely on
+  Neon's built-in instant restore (6 h on Free) and manual snapshots.
 
 ## Repository secrets
 
@@ -63,7 +65,8 @@ file variables `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICES_INFO_PLIST`, which
 `production`; the sync action upserts those values on Expo servers before each
 run.
 
-### DB backup (currently unset)
+### DB backup (disabled)
+The old R2 workflow is parked at `.github/disabled/db-backup.yml`. It needed
 `BACKUP_DATABASE_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-`R2_ACCOUNT_ID`; and `R2_BUCKET` in `db-backup.yml` is still the
-`YOUR-BUCKET` placeholder. The daily job fails until those are configured.
+`R2_ACCOUNT_ID`, and a real `R2_BUCKET`; none are configured because backups
+are disabled for now.

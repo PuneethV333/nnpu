@@ -1,3 +1,6 @@
+# Disabled for now: R2 backups are not being used. Kept for reference only;
+# not in .github/workflows, so GitHub Actions does not load it. Re-enable by
+# moving this file back and configuring the secrets listed in .github/CI.md.
 name: Daily DB backup
 
 on:
