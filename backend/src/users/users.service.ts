@@ -441,7 +441,7 @@ export class UsersService {
         role: true,
         isActive: true,
         sectionId: true,
-        section: { select: { id: true, academicYearId: true } },
+        section: { select: { id: true, classId: true, academicYearId: true } },
         combination: { select: { idCode: true, stream: true } },
         auth: { select: { authId: true } },
         details: { select: { name: true, email: true } },
