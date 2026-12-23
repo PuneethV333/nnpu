@@ -441,7 +441,14 @@ export class UsersService {
         role: true,
         isActive: true,
         sectionId: true,
-        section: { select: { id: true, classId: true, academicYearId: true } },
+        section: {
+          select: {
+            id: true,
+            classId: true,
+            academicYearId: true,
+            class: { select: { name: true } },
+          },
+        },
         combination: { select: { idCode: true, stream: true } },
         auth: { select: { authId: true } },
         details: { select: { name: true, email: true } },
@@ -479,6 +486,7 @@ export class UsersService {
         academicYear: {
           select: { id: true, label: true, endDate: true },
         },
+        class: { select: { name: true } },
       },
     });
 
@@ -513,7 +521,7 @@ export class UsersService {
       section.classId !== student.section.classId
     ) {
       throw new BadRequestException(
-        `Cannot transfer a student from class ${student.section.classId} into class ${section.classId}`,
+        `Cannot transfer a student from class ${student.section.class?.name} into class ${section.class?.name}`,
       );
     }
 
