@@ -1,0 +1,193 @@
+# Production deployment to Google Cloud Run
+#
+# This workflow runs the full CI suite, then deploys to Cloud Run using
+# backend/deploy/deploy.sh. It requires the following GitHub repository
+# secrets (Settings → Secrets and variables → Actions):
+#
+# Required secrets (for deploy.sh):
+#   GCP_PROJECT_ID          - GCP project ID
+#   GCP_SA_KEY              - JSON key for a service account with:
+#                               Cloud Run Admin, Secret Manager Admin,
+#                               Cloud Scheduler Admin, Service Account User,
+#                               IAM Service Account Admin, Project IAM Admin
+#   DATABASE_URL            - Neon pooled connection string
+#   JWT_SECRET              - 32+ char random string
+#   REDIS_URL               - Upstash/Redis URL (rediss://...)
+#   FIREBASE_PRIVATE_KEY    - Firebase service account private key (with literal \n)
+#   RAZORPAY_KEY_SECRET     - Razorpay API key secret
+#   RAZORPAY_WEBHOOK_SECRET - Razorpay webhook signing secret
+#   SMTP_PASS               - SMTP app password
+#
+# Required non-secret variables (for deploy.sh):
+#   FIREBASE_PROJECT_ID
+#   FIREBASE_CLIENT_EMAIL
+#   RAZORPAY_KEY_ID
+#   SMTP_USER
+#   SMTP_FROM
+#   CORS_ORIGINS            (optional)
+#
+# Optional (DIRECT_URL for migrations, if different from DATABASE_URL):
+#   DIRECT_URL              - Neon direct (non-pooled) connection string
+
+name: Production Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: 'Skip test suite (emergency hotfix only)'
+        type: boolean
+        default: false
+        required: false
+
+concurrency:
+  group: prod-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write  # for OIDC auth to GCP (alternative to GCP_SA_KEY)
+
+env:
+  NODE_VERSION: '24'
+  # Cloud Run config (match deploy.sh defaults)
+  GCP_REGION: asia-south1
+  SERVICE_NAME: nnpu-backend
+  MAX_INSTANCES: 3
+  DB_POOL_MAX: 5
+  JWT_ACCESS_EXPIRES_IN: 15m
+  SMTP_HOST: smtp.gmail.com
+  SMTP_PORT: '587'
+  SMTP_SECURE: 'false'
+  SCHOOL_TIMEZONE: Asia/Kolkata
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. CI Gate — must pass before deploy
+  # ---------------------------------------------------------------------------
+  ci-gate:
+    name: CI · lint, typecheck, build, test
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  # ---------------------------------------------------------------------------
+  # 2. Deploy to Cloud Run
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Deploy · Cloud Run
+    needs: ci-gate
+    if: github.event_name == 'push' || github.event.inputs.skip_tests != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend deps (for prisma migrate deploy)
+        working-directory: backend
+        run: npm ci
+
+      - name: Authenticate to GCP
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          version: '>= 490.0.0'
+
+      - name: Run deploy.sh
+        working-directory: backend
+        env:
+          # --- GCP ---
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          REGION: ${{ env.GCP_REGION }}
+          SERVICE: ${{ env.SERVICE_NAME }}
+          MAX_INSTANCES: ${{ env.MAX_INSTANCES }}
+          DB_POOL_MAX: ${{ env.DB_POOL_MAX }}
+
+          # --- Secrets (Secret Manager) ---
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+
+          # --- Non-secret env vars (Cloud Run) ---
+          JWT_ACCESS_EXPIRES_IN: ${{ env.JWT_ACCESS_EXPIRES_IN }}
+          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
+          SMTP_HOST: ${{ env.SMTP_HOST }}
+          SMTP_PORT: ${{ env.SMTP_PORT }}
+          SMTP_SECURE: ${{ env.SMTP_SECURE }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          SCHOOL_TIMEZONE: ${{ env.SCHOOL_TIMEZONE }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+
+          # --- Migrations (DIRECT_URL preferred, falls back to DATABASE_URL) ---
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          chmod +x deploy/deploy.sh
+          ./deploy/deploy.sh
+
+      - name: Verify deployment
+        if: success()
+        run: |
+          URL=$(gcloud run services describe ${{ env.SERVICE_NAME }} \
+            --region=${{ env.GCP_REGION }} \
+            --project=${{ secrets.GCP_PROJECT_ID }} \
+            --format='value(status.url)')
+          echo "Service URL: $URL"
+          echo "Waiting for health check..."
+          for i in {1..30}; do
+            if curl -sf "$URL/v1/health" | grep -q '"status":"ok"'; then
+              echo "✅ Health check passed"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "❌ Health check failed after 60s"
+          exit 1
+
+      - name: Post-deploy summary
+        if: always()
+        run: |
+          URL=$(gcloud run services describe ${{ env.SERVICE_NAME }} \
+            --region=${{ env.GCP_REGION }} \
+            --project=${{ secrets.GCP_PROJECT_ID }} \
+            --format='value(status.url)' 2>/dev/null || echo "unknown")
+          {
+            echo "### Production Deployment"
+            echo ""
+            echo "- **Status**: ${{ job.status }}"
+            echo "- **Service**: ${{ env.SERVICE_NAME }}"
+            echo "- **Region**: ${{ env.GCP_REGION }}"
+            echo "- **URL**: $URL"
+            echo "- **Commit**: ${{ github.sha }}"
+            echo "- **Triggered by**: ${{ github.actor }}"
+            echo ""
+            if [[ "${{ job.status }}" == "success" ]]; then
+              echo "✅ Deployment successful"
+              echo ""
+              echo "Verify: \`curl $URL/v1/health\`"
+            else
+              echo "❌ Deployment failed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
