@@ -9,7 +9,11 @@ const Student = lazy(
 const Teacher = lazy(
   () => import("@/components/attendance-page/main/Teacher-Attendance"),
 );
-const Admin = lazy(() => import("@/components/attendance-page/main/Admin"));
+// Admins use the same marking UI as teachers: the roster endpoint and the
+// mark endpoint both accept @Roles('Teacher', 'Admin'), so an admin can pick
+// any section and mark. The read-only Admin coverage screen is deliberately
+// not the destination of "Mark Attendance".
+const Admin = Teacher;
 
 /**
  * Skeleton matching Teacher-Attendance's first screenful: section tiles, then

@@ -1,8 +1,9 @@
-import React, { lazy } from "react";
+import React, { lazy, useEffect } from "react";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RoleScreen } from "@/components/ui/RoleScreen";
 import { useAuth } from "@/src/hooks/useAuth";
+import { useNavigation } from "expo-router";
 import { styles } from "@/src/style/Teacher";
 import {
   HomeHeaderSkeleton,
@@ -17,6 +18,7 @@ import {
   AnnouncementsRowSkeleton,
   SectionTitleSkeleton,
 } from "@/components/ui/skeletons";
+import { scrollEvents } from "@/src/libs/scrollEvents";
 
 const Student = lazy(() => import("@/components/home/main/Student"));
 const Admin = lazy(() => import("@/components/home/main/Admin"));
@@ -121,8 +123,19 @@ const Loading = () => {
   );
 };
 
-const Home = () => (
-  <RoleScreen screens={{ Student, Admin, Teacher }} fallback={<Loading />} />
-);
+const Home = () => {
+  const navigation = useNavigation();
+
+  // Scroll to top when Home tab is pressed while already active
+  useEffect(() => {
+    // @ts-expect-error: `tabPress` is emitted only by tab navigators.
+    const unsubscribe = navigation.addListener('tabPress', () => {
+      scrollEvents.emitScrollToTop();
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  return <RoleScreen screens={{ Student, Admin, Teacher }} fallback={<Loading />} />;
+};
 
 export default Home;

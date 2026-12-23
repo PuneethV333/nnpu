@@ -22,7 +22,10 @@ type Props = {
   sections: Section[];
   /**
    * `undefined` when unknown. The roster endpoint returns only id + name, so
-   * the account state is only known once an action has reported it back.
+   * the account state is only known once an action has reported it back. An
+   * unknown state is treated as active — a student listed in the roster is
+   * active unless deactivated — so both "Deactivate" and "Reactivate" never
+   * render at once.
    */
   isActive: boolean | undefined;
   onStatusChange: (userId: string, isActive: boolean) => void;
@@ -80,6 +83,9 @@ const StudentActionsSheet = ({
   onClose,
 }: Props) => {
   const displayName = student.name ?? student.id;
+  // The roster endpoint returns only id + name, so treat an unknown state as
+  // active — a student listed in the roster is active unless deactivated.
+  const isActiveStudent = isActive ?? true;
   const [mode, setMode] = useState<'menu' | 'transfer'>('menu');
   const [targetId, setTargetId] = useState('');
 
@@ -262,7 +268,7 @@ const StudentActionsSheet = ({
     <BottomSheet
       title={displayName}
       subtitle={`${currentSection.name} · ${currentSection.academicYearLabel}${
-        isActive === undefined ? '' : isActive ? ' · Active' : ' · Deactivated'
+        isActiveStudent ? ' · Active' : ' · Deactivated'
       }`}
       onClose={onClose}
     >
@@ -270,11 +276,11 @@ const StudentActionsSheet = ({
         icon="shuffle"
         label="Move to another section"
         hint={
-          isActive === false
+          isActiveStudent === false
             ? 'Reactivate the student before moving them.'
             : 'Move within the same stream and academic year.'
         }
-        disabled={isActive === false}
+        disabled={isActiveStudent === false}
         onPress={() => setMode('transfer')}
       />
       <ActionRow
@@ -291,7 +297,7 @@ const StudentActionsSheet = ({
         loading={reset.isPending}
         onPress={confirmReset}
       />
-      {isActive !== false ? (
+      {isActiveStudent !== false ? (
         <ActionRow
           icon="user-x"
           label="Deactivate account"
@@ -301,7 +307,7 @@ const StudentActionsSheet = ({
           onPress={confirmDeactivate}
         />
       ) : null}
-      {isActive !== true ? (
+      {isActiveStudent !== true ? (
         <ActionRow
           icon="user-check"
           label="Reactivate account"

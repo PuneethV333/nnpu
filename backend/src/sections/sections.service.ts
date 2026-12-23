@@ -22,7 +22,7 @@ type SectionWithCount = Prisma.SectionGetPayload<{
   include: {
     class: true;
     academicYear: true;
-    _count: { select: { students: true } };
+    _count: { select: { students: { where: { isActive: true } } } };
   };
 }>;
 
@@ -66,7 +66,7 @@ export class SectionsService {
       include: {
         class: true,
         academicYear: true,
-        _count: { select: { students: true } },
+        _count: { select: { students: { where: { isActive: true } } } },
       },
       orderBy: [{ class: { name: 'asc' } }, { name: 'asc' }],
     });
@@ -122,7 +122,7 @@ export class SectionsService {
       include: {
         class: true,
         academicYear: true,
-        _count: { select: { students: true } },
+        _count: { select: { students: { where: { isActive: true } } } },
       },
       orderBy: [
         { academicYear: { startDate: 'desc' } },
