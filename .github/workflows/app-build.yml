@@ -1,0 +1,145 @@
+# Build the Expo app on EAS when app code lands on main, or on demand.
+#
+# Pushes to main build the installable `preview` Android APK. Production (Play
+# app bundle) and iOS builds are manual via workflow_dispatch. The app has no
+# test suite, so the quality gate is typecheck + lint only.
+#
+# EAS build jobs run on Expo's servers and cannot see gitignored .env files or
+# GitHub Actions' environment. `sync-expo-env` upserts the public EXPO_PUBLIC_*
+# values and the google-services.json file secret from repository secrets into
+# the Expo Services environment that `eas.json` selects for the profile. See
+# .github/CI.md for the secret list and one-time setup.
+name: App build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/app-build.yml'
+      - '.github/actions/sync-expo-env/**'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS build profile
+        type: choice
+        options: [preview, production, development]
+        default: preview
+      platform:
+        description: Platform to build
+        type: choice
+        options: [android, ios, all]
+        default: android
+
+# One build at a time per ref; never cancel a submitted EAS build.
+concurrency:
+  group: app-build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # No app test suite exists; typecheck + lint are the gate that can ship.
+  # ---------------------------------------------------------------------------
+  quality:
+    name: app · typecheck, lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # `npm ci` runs the `postinstall: patch-package` hook, which re-applies
+      # patches/react-native-css+3.0.7.patch. Without it styled TextInputs crash.
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint . --ext .ts,.tsx --max-warnings 0
+
+  # ---------------------------------------------------------------------------
+  # Submit the build to EAS and wait for the result. This is a cloud build; the
+  # runner only uploads the project archive and polls EAS.
+  # ---------------------------------------------------------------------------
+  build:
+    name: app · EAS ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'preview' }} (${{ github.event_name == 'workflow_dispatch' && inputs.platform || 'android' }})
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: app
+    env:
+      BUILD_PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'preview' }}
+      BUILD_PLATFORM: ${{ github.event_name == 'workflow_dispatch' && inputs.platform || 'android' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # Fail with a readable message instead of an eas-cli login prompt that
+      # would hang until the job times out.
+      - name: Auth check
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is not set. Create one at https://expo.dev/settings/access-tokens and add it as a repository secret." >&2
+            exit 1
+          fi
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install
+        run: npm ci
+
+      - name: Sync Expo environment
+        uses: ./.github/actions/sync-expo-env
+        with:
+          environment: ${{ env.BUILD_PROFILE }}
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+          api-url: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          firebase-project-id: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+          push-enabled: ${{ secrets.EXPO_PUBLIC_PUSH_ENABLED }}
+          cloudinary-cloud-name: ${{ secrets.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME }}
+          cloudinary-upload-preset: ${{ secrets.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET }}
+          google-services-json-base64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          google-services-info-plist-base64: ${{ secrets.GOOGLE_SERVICES_INFO_PLIST_BASE64 }}
+
+      - name: Build on EAS
+        run: eas build --platform "$BUILD_PLATFORM" --profile "$BUILD_PROFILE" --non-interactive
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### EAS build finished"
+            echo ""
+            echo "- **Profile**: \`$BUILD_PROFILE\`"
+            echo "- **Platform**: \`$BUILD_PLATFORM\`"
+            echo "- **Commit**: \`${GITHUB_SHA::7}\`"
+            echo ""
+            echo "Builds: https://expo.dev/accounts/punivijay/projects/nnpu/builds"
+          } >> "$GITHUB_STEP_SUMMARY"

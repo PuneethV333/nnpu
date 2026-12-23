@@ -30,9 +30,6 @@ SECRET_NAMES=(
   FIREBASE_PROJECT_ID
   FIREBASE_CLIENT_EMAIL
   RAZORPAY_KEY_ID
-  RAZORPAY_KEY_SECRET
-  RAZORPAY_WEBHOOK_SECRET
-  SMTP_PASS
   SMTP_USER
   SMTP_FROM
   CORS_ORIGINS
@@ -56,35 +53,15 @@ SCHEDULER_SA_EMAIL="${SCHEDULER_SA_EMAIL:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-# --- Read all secrets from Secret Manager first ------------------------------
-# This must happen before validation so secrets are available as env vars
-for secret in "${SECRET_NAMES[@]}"; do
-  read_secret_value "${secret}"
-  # Export the secret value as an environment variable for the rest of the script
-  export "${secret}=${SECRET_VALUE}"
-  unset SECRET_VALUE
-done
-
 # --- Helpers ----------------------------------------------------------------
+# All helpers must be defined before the first call below. `read_secret_value`
+# used to sit after the "Read all secrets" loop that calls it, so the script
+# aborted immediately on line 62 with `read_secret_value: command not found`
+# (`set -e` turned exit 127 into a failed deploy).
 if [[ -z "${PROJECT_ID}" || "${PROJECT_ID}" == "your-gcp-project-id" ]]; then
   echo "ERROR: Set PROJECT_ID at the top of this script or export PROJECT_ID." >&2
   exit 1
 fi
-
-# Validate required secrets are now available as env vars
-for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID SMTP_USER SMTP_FROM SCHEDULER_SA_EMAIL; do
-  if [[ -z "${!var:-}" ]]; then
-    echo "ERROR: ${var} must be set (via Secret Manager or environment) before running this script." >&2
-    exit 1
-  fi
-done
-
-for var in MAX_INSTANCES DB_POOL_MAX; do
-  if ! [[ "${!var}" =~ ^[1-9][0-9]*$ ]]; then
-    echo "ERROR: ${var} must be a positive integer." >&2
-    exit 1
-  fi
-done
 
 join_with() {
   local delimiter="$1"
@@ -162,6 +139,30 @@ upsert_scheduler_job() {
     gcloud scheduler jobs create http "${job_name}" "${common_args[@]}"
   fi
 }
+
+# --- Read the secret values from env / prompt --------------------------------
+# This must happen before validation so secrets are available as env vars
+for secret in "${SECRET_NAMES[@]}"; do
+  read_secret_value "${secret}"
+  # Export the secret value as an environment variable for the rest of the script
+  export "${secret}=${SECRET_VALUE}"
+  unset SECRET_VALUE
+done
+
+# Validate required secrets are now available as env vars
+for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID SMTP_USER SMTP_FROM SCHEDULER_SA_EMAIL; do
+  if [[ -z "${!var:-}" ]]; then
+    echo "ERROR: ${var} must be set (via Secret Manager or environment) before running this script." >&2
+    exit 1
+  fi
+done
+
+for var in MAX_INSTANCES DB_POOL_MAX; do
+  if ! [[ "${!var}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: ${var} must be a positive integer." >&2
+    exit 1
+  fi
+done
 
 # --- 1. Enable APIs ---------------------------------------------------------
 gcloud services enable \

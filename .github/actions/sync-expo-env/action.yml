@@ -1,0 +1,160 @@
+# Push the app's build-time config from GitHub secrets to Expo Services
+# environment variables before an EAS Build or EAS Update runs.
+#
+# EAS jobs run on Expo's servers and cannot see this repo's gitignored .env /
+# google-services.json / GoogleService-Info.plist (or GitHub Actions' env).
+# Remote jobs only get variables defined in the Expo Services environment
+# named by eas.json's `build.<profile>.environment` (and `eas update
+# --environment`). The values are seeded from the local app/.env + Firebase
+# config files via `gh secret set`; see .github/CI.md.
+#
+# `eas env:set` both creates and updates, so this is safe on every run.
+name: Sync Expo environment variables
+description: Upsert EXPO_PUBLIC_* config and the Firebase google-services.json file into an Expo Services environment.
+
+inputs:
+  environment:
+    description: Expo Services environment to write (development, preview or production)
+    required: true
+  expo-token:
+    description: Expo access token (repo secret EXPO_TOKEN)
+    required: true
+  api-url:
+    description: EXPO_PUBLIC_API_URL (repo secret)
+    required: true
+  firebase-project-id:
+    description: EXPO_PUBLIC_FIREBASE_PROJECT_ID (repo secret)
+    required: true
+  push-enabled:
+    description: EXPO_PUBLIC_PUSH_ENABLED (repo secret)
+    required: true
+  cloudinary-cloud-name:
+    description: EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME (repo secret)
+    required: true
+  cloudinary-upload-preset:
+    description: EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET (repo secret)
+    required: true
+  google-services-json-base64:
+    description: Base64-encoded app/google-services.json (repo secret)
+    required: true
+  google-services-info-plist-base64:
+    description: Base64-encoded app/GoogleService-Info.plist (repo secret)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        EXPO_TOKEN: ${{ inputs.expo-token }}
+        EAS_ENVIRONMENT: ${{ inputs.environment }}
+        EXPO_PUBLIC_API_URL: ${{ inputs.api-url }}
+        EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ inputs.firebase-project-id }}
+        EXPO_PUBLIC_PUSH_ENABLED: ${{ inputs.push-enabled }}
+        EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME: ${{ inputs.cloudinary-cloud-name }}
+        EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ inputs.cloudinary-upload-preset }}
+        GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
+        GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
+      run: |
+        set -euo pipefail
+        missing=0
+        for name in EXPO_TOKEN EAS_ENVIRONMENT EXPO_PUBLIC_API_URL \
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_PUSH_ENABLED \
+          EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET \
+          GOOGLE_SERVICES_JSON_BASE64 GOOGLE_SERVICES_INFO_PLIST_BASE64; do
+          if [[ -z "${!name:-}" ]]; then
+            echo "::error::${name} is empty. Add the matching repository secret (see .github/CI.md)." >&2
+            missing=1
+          fi
+        done
+        if [[ "${EXPO_PUBLIC_PUSH_ENABLED:-}" == "false" ]]; then
+          echo "::error::EXPO_PUBLIC_PUSH_ENABLED=false is a local-emulator escape hatch; production builds must keep push enabled." >&2
+          missing=1
+        fi
+        exit "$missing"
+
+    - name: Upsert EAS environment variables
+      shell: bash
+      # `eas env:set` resolves the project from app/app.json, so it must run
+      # from app/ rather than the workspace root a composite action starts in.
+      working-directory: app
+      env:
+        EXPO_TOKEN: ${{ inputs.expo-token }}
+        EAS_ENVIRONMENT: ${{ inputs.environment }}
+        EXPO_PUBLIC_API_URL: ${{ inputs.api-url }}
+        EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ inputs.firebase-project-id }}
+        EXPO_PUBLIC_PUSH_ENABLED: ${{ inputs.push-enabled }}
+        EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME: ${{ inputs.cloudinary-cloud-name }}
+        EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ inputs.cloudinary-upload-preset }}
+        GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
+        GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
+      run: |
+        set -euo pipefail
+
+        # Public by design — everything EXPO_PUBLIC_* is inlined into the JS
+        # bundle. Plaintext visibility is what lets EAS CLI resolve the dynamic
+        # app config (and eas update bundle them).
+        eas env:set --name EXPO_PUBLIC_API_URL \
+          --value "$EXPO_PUBLIC_API_URL" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+        eas env:set --name EXPO_PUBLIC_FIREBASE_PROJECT_ID \
+          --value "$EXPO_PUBLIC_FIREBASE_PROJECT_ID" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+        eas env:set --name EXPO_PUBLIC_PUSH_ENABLED \
+          --value "$EXPO_PUBLIC_PUSH_ENABLED" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+        eas env:set --name EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME \
+          --value "$EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+        eas env:set --name EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET \
+          --value "$EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+
+        # google-services.json is gitignored (AGENTS.md), so it reaches Android
+        # builds as a secret file environment variable. app.config.js reads
+        # process.env.GOOGLE_SERVICES_JSON for android.googleServicesFile.
+        services_file="${RUNNER_TEMP}/google-services.json"
+        printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > "$services_file"
+
+        # Fail before calling Expo if the secret is not valid JSON or does not
+        # match the project id the app bundle is configured with.
+        node -e '
+          const fs = require("fs");
+          const json = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          const projectId = json.project_info?.project_id;
+          if (!projectId) throw new Error("google-services.json has no project_info.project_id");
+          if (projectId !== process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID) {
+            throw new Error(`google-services.json project_id (${projectId}) != EXPO_PUBLIC_FIREBASE_PROJECT_ID (${process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID})`);
+          }
+        ' "$services_file"
+
+        eas env:set --name GOOGLE_SERVICES_JSON \
+          --value "$services_file" \
+          --type file --visibility secret \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+
+        # iOS's equivalent. GoogleService-Info.plist is also gitignored, so
+        # upload it as a secret file env var for ios.googleServicesFile.
+        plist_file="${RUNNER_TEMP}/GoogleService-Info.plist"
+        printf '%s' "$GOOGLE_SERVICES_INFO_PLIST_BASE64" | base64 -d > "$plist_file"
+
+        node -e '
+          const fs = require("fs");
+          const xml = fs.readFileSync(process.argv[1], "utf8");
+          const match = xml.match(/<key>PROJECT_ID<\/key>\s*<string>([^<]+)<\/string>/);
+          if (!match) throw new Error("GoogleService-Info.plist has no PROJECT_ID entry");
+          if (match[1] !== process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID) {
+            throw new Error(`GoogleService-Info.plist PROJECT_ID (${match[1]}) != EXPO_PUBLIC_FIREBASE_PROJECT_ID (${process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID})`);
+          }
+        ' "$plist_file"
+
+        eas env:set --name GOOGLE_SERVICES_INFO_PLIST \
+          --value "$plist_file" \
+          --type file --visibility secret \
+          --environment "$EAS_ENVIRONMENT" --non-interactive

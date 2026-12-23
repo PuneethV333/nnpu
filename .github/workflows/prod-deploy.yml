@@ -17,6 +17,7 @@
 #   RAZORPAY_KEY_SECRET     - Razorpay API key secret
 #   RAZORPAY_WEBHOOK_SECRET - Razorpay webhook signing secret
 #   SMTP_PASS               - SMTP app password
+#   SCHEDULER_SA_EMAIL      - scheduler-invoker@<project>.iam.gserviceaccount.com
 #
 # Required non-secret variables (for deploy.sh):
 #   FIREBASE_PROJECT_ID
@@ -70,6 +71,8 @@ jobs:
   ci-gate:
     name: CI · lint, typecheck, build, test
     uses: ./.github/workflows/ci.yml
+    # `skip_tests` is a workflow_dispatch-only escape hatch; pushes always gate.
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests != true }}
     secrets: inherit
 
   # ---------------------------------------------------------------------------
@@ -78,7 +81,10 @@ jobs:
   deploy:
     name: Deploy · Cloud Run
     needs: ci-gate
-    if: github.event_name == 'push' || github.event.inputs.skip_tests != 'true'
+    # The gate can be intentionally skipped via skip_tests; only cancellation or
+    # a failed gate stops the deploy. (The old condition was inverted: setting
+    # skip_tests=true skipped the deploy while still running the CI gate.)
+    if: ${{ !cancelled() && (needs.ci-gate.result == 'success' || needs.ci-gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
