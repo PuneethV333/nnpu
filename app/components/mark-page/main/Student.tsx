@@ -39,7 +39,10 @@ const MarksPage = () => {
   }, [marks]);
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
+    // `style`, not `className`: SafeAreaView comes from
+    // react-native-safe-area-context and NativeWind drops className on it, so
+    // `flex-1` was lost and the ScrollView was not height-constrained.
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#F9FAFB' }} edges={['top']}>
       <View className="flex-row items-center justify-between px-4 pt-4 pb-3">
         <Text className="text-2xl font-bold text-gray-900">Marks</Text>
         <Pressable
@@ -72,7 +75,7 @@ const MarksPage = () => {
               tintColor="#2563EB"
             />
           }
-          contentContainerStyle={{ paddingBottom: tabBarClearance }}
+          contentContainerStyle={{ paddingBottom: tabBarClearance + 16 }}
         >
           {gradedCount > 0 && (
             <View className="mx-4 mb-4 bg-white rounded-2xl border border-gray-100 p-4 flex-row items-center justify-between">
