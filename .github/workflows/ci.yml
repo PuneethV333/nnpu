@@ -7,6 +7,40 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      GCP_PROJECT_ID:
+        required: false
+      GCP_SA_KEY:
+        required: false
+      DATABASE_URL:
+        required: false
+      JWT_SECRET:
+        required: false
+      REDIS_URL:
+        required: false
+      FIREBASE_PRIVATE_KEY:
+        required: false
+      RAZORPAY_KEY_SECRET:
+        required: false
+      RAZORPAY_WEBHOOK_SECRET:
+        required: false
+      SMTP_PASS:
+        required: false
+      FIREBASE_PROJECT_ID:
+        required: false
+      FIREBASE_CLIENT_EMAIL:
+        required: false
+      RAZORPAY_KEY_ID:
+        required: false
+      SMTP_USER:
+        required: false
+      SMTP_FROM:
+        required: false
+      CORS_ORIGINS:
+        required: false
+      DIRECT_URL:
+        required: false
 
 # A new push to the same branch makes an in-flight run irrelevant.
 concurrency:
