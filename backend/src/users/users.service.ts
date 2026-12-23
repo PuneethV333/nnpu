@@ -508,7 +508,10 @@ export class UsersService {
     }
 
     // Class must match (1st PU -> 1st PU, 2nd PU -> 2nd PU)
-    if (student.section?.classId && section.classId !== student.section.classId) {
+    if (
+      student.section?.classId &&
+      section.classId !== student.section.classId
+    ) {
       throw new BadRequestException(
         `Cannot transfer a student from class ${student.section.classId} into class ${section.classId}`,
       );

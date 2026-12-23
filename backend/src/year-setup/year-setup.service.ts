@@ -295,7 +295,10 @@ export class YearSetupService {
 
           // Minimum 7 months (≈ 210 days) to ensure a valid academic span
           const minDurationMs = 7 * 30 * 24 * 60 * 60 * 1000;
-          if (bounds.endDate.getTime() - bounds.startDate.getTime() < minDurationMs) {
+          if (
+            bounds.endDate.getTime() - bounds.startDate.getTime() <
+            minDurationMs
+          ) {
             throw new BadRequestException(
               `Derived academic year "${bounds.label}" (${toDayKey(bounds.startDate)} to ${toDayKey(bounds.endDate)}) is shorter than the minimum 7 months`,
             );
