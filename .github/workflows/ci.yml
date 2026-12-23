@@ -135,11 +135,22 @@ jobs:
 
       RAZORPAY_KEY_ID: ci_dummy_key
       RAZORPAY_KEY_SECRET: ci_dummy_secret
+      RAZORPAY_WEBHOOK_SECRET: ci_dummy_webhook_secret
 
       # Validated against Intl.DateTimeFormat at boot, so it has to be a real
       # IANA zone. It was once `Asia/Banglore`, which booted fine and then 500'd
       # every date-dependent route.
       SCHOOL_TIMEZONE: Asia/Kolkata
+
+      # Required by app.module.ts validation schema
+      CRON_AUDIENCE: http://localhost:5000
+      SCHEDULER_SA_EMAIL: scheduler@ci.example.com
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_SECURE: false
+      SMTP_USER: ci@example.com
+      SMTP_PASS: ci_dummy_password
+      SMTP_FROM: "Test <test@example.com>"
     steps:
       - uses: actions/checkout@v4
 
