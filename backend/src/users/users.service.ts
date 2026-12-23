@@ -568,7 +568,11 @@ export class UsersService {
         : null;
 
       if (oldInvoice) {
-        const payments = (oldInvoice.payments as unknown as Array<{ id: string; status: PaymentStatus }>) ?? [];
+        const payments =
+          (oldInvoice.payments as unknown as Array<{
+            id: string;
+            status: PaymentStatus;
+          }>) ?? [];
         const hasActivePayments = payments.some(
           (payment) => payment.status !== 'Failed',
         );

@@ -24,6 +24,7 @@ RUN npm ci
 # src/generated/prisma into dist/generated/prisma.
 COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src ./src
+COPY scripts ./scripts
 RUN npm run build && npm prune --omit=dev --ignore-scripts
 
 # --- Runtime ---------------------------------------------------------------
@@ -42,6 +43,8 @@ RUN apt-get update \
 COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/prisma.config.ts ./
 
 USER node
 
