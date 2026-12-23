@@ -371,14 +371,14 @@ model Invoice {
   updatedAt      DateTime      @updatedAt
   feeStructure   FeeStructure  @relation(fields: [feeStructureId], references: [id])
   student        User          @relation(fields: [studentId], references: [id])
-  payments       Payment?
+  payments       Payment[]
 
   @@unique([studentId, feeStructureId])
 }
 
 model Payment {
   id                String        @id @default(cuid())
-  invoiceId         String        @unique(map: "Payment_one_pending_per_invoice", where: raw("(status = 'Pending'::\"PaymentStatus\")"))
+  invoiceId         String
   studentId         String
   amount            Int
   method            PaymentMethod
@@ -394,6 +394,10 @@ model Payment {
   invoice           Invoice       @relation(fields: [invoiceId], references: [id])
   student           User          @relation(fields: [studentId], references: [id])
 
+  /// At most one live (Pending) payment per invoice. Declared at model level
+  /// so `Invoice.payments` stays a one-to-many relation: a scalar `@unique`
+  /// here makes Prisma infer a one-to-one relation and returns a single object.
+  @@unique([invoiceId], map: "Payment_one_pending_per_invoice", where: raw("(status = 'Pending'::\"PaymentStatus\")"))
   @@index([invoiceId])
   @@index([studentId])
 }
