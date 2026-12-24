@@ -56,6 +56,9 @@ the SDK soft-fails if absent).
 `SchedulerAuthGuard` expects).
 
 ### App (EAS Build / Update)
+Repository variable: `SENTRY_ORG=vima-devs`.
+
+Repository secrets:
 `EXPO_TOKEN` (https://expo.dev/settings/access-tokens), plus the values from
 `app/.env`:
 `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID`,
@@ -74,14 +77,18 @@ upserts `SENTRY_ENVIRONMENT` (plaintext) to the environment's own name
 (`preview` / `production` / `development`), so `app.config.js` resolves it
 correctly both during EAS Build and `eas update --environment` (where
 `EAS_BUILD_PROFILE` is not set). No extra GitHub secret is needed for it.
+`SENTRY_ORG` comes from the GitHub Actions repository variable
+`SENTRY_ORG=vima-devs` and is synced as plaintext. `SENTRY_RELEASE` is
+computed on every run as `nnpu@<short git SHA>` and synced as plaintext so
+builds and OTA updates share the same release tag.
 
-The Sentry Expo plugin sets `disableAutoUpload: true`: only the runtime DSN is
-configured, not a Sentry org/project/auth token, so release builds must not
-attempt to upload source maps. Gradle otherwise fails the build in
+The Sentry Expo plugin sets `disableAutoUpload: true`: runtime DSN,
+environment and release are configured, but release builds must not attempt to
+upload source maps yet. Gradle otherwise fails the build in
 `createBundleReleaseJsAndAssets_SentryUpload_*` with "An organization ID or
-slug is required". To enable source-map upload later, add `SENTRY_ORG`,
-`SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` to the EAS environment and flip that
-flag off.
+slug is required". `SENTRY_ORG` is already synced; to enable source-map upload
+later, add `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` to the EAS environment and
+flip that flag off.
 
 `eas.json` build profiles set `environment` to `development` / `preview` /
 `production`; the sync action upserts those values on Expo servers before each

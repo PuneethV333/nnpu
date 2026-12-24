@@ -87,6 +87,7 @@ jobs:
           cloudinary-cloud-name: ${{ secrets.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME }}
           cloudinary-upload-preset: ${{ secrets.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET }}
           sentry-dsn: ${{ secrets.SENTRY_DSN }}
+          sentry-org: ${{ vars.SENTRY_ORG }}
           google-services-json-base64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           google-services-info-plist-base64: ${{ secrets.GOOGLE_SERVICES_INFO_PLIST_BASE64 }}
 

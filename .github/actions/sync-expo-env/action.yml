@@ -10,7 +10,7 @@
 #
 # `eas env:set` both creates and updates, so this is safe on every run.
 name: Sync Expo environment variables
-description: Upsert EXPO_PUBLIC_* config, Sentry environment, and the Firebase google-services files into an Expo Services environment.
+description: Upsert EXPO_PUBLIC_* config, Sentry settings, and the Firebase google-services files into an Expo Services environment.
 
 inputs:
   environment:
@@ -43,6 +43,9 @@ inputs:
   sentry-dsn:
     description: Sentry DSN for frontend error monitoring (repo secret)
     required: true
+  sentry-org:
+    description: Sentry organization slug (repo variable SENTRY_ORG)
+    required: true
 
 runs:
   using: composite
@@ -60,6 +63,7 @@ runs:
         GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
         GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
         SENTRY_DSN: ${{ inputs.sentry-dsn }}
+        SENTRY_ORG: ${{ inputs.sentry-org }}
       run: |
         set -euo pipefail
         missing=0
@@ -67,9 +71,9 @@ runs:
           EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_PUSH_ENABLED \
           EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET \
           GOOGLE_SERVICES_JSON_BASE64 GOOGLE_SERVICES_INFO_PLIST_BASE64 \
-          SENTRY_DSN; do
+          SENTRY_DSN SENTRY_ORG; do
           if [[ -z "${!name:-}" ]]; then
-            echo "::error::${name} is empty. Add the matching repository secret (see .github/CI.md)." >&2
+            echo "::error::${name} is empty. Add the matching repository secret or variable (see .github/CI.md)." >&2
             missing=1
           fi
         done
@@ -95,6 +99,7 @@ runs:
         GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
         GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
         SENTRY_DSN: ${{ inputs.sentry-dsn }}
+        SENTRY_ORG: ${{ inputs.sentry-org }}
       run: |
         set -euo pipefail
 
@@ -136,6 +141,19 @@ runs:
         # environment explicitly for both builds and updates.
         eas env:set --name SENTRY_ENVIRONMENT \
           --value "$EAS_ENVIRONMENT" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+
+        # Sentry organization for build-time source-map tooling, and the
+        # commit-pinned release tag shared by builds and OTA updates.
+        eas env:set --name SENTRY_ORG \
+          --value "$SENTRY_ORG" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+
+        SENTRY_RELEASE="nnpu@$(git rev-parse --short HEAD)"
+        eas env:set --name SENTRY_RELEASE \
+          --value "$SENTRY_RELEASE" \
           --type string --visibility plaintext \
           --environment "$EAS_ENVIRONMENT" --non-interactive
 

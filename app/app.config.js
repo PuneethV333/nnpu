@@ -1,3 +1,5 @@
+const { execSync } = require("child_process");
+
 const googleServicesFile =
   process.env.GOOGLE_SERVICES_JSON || "./google-services.json";
 const googleServicesInfoPlist =
@@ -11,7 +13,19 @@ const sentryEnvironment =
   process.env.SENTRY_ENVIRONMENT ||
   process.env.EAS_BUILD_PROFILE ||
   "development";
-const sentryRelease = process.env.SENTRY_RELEASE || "1.0.0";
+const sentryRelease =
+  process.env.SENTRY_RELEASE ||
+  (() => {
+    try {
+      const sha = execSync("git rev-parse --short HEAD", {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+      return sha ? `nnpu@${sha}` : "1.0.0";
+    } catch {
+      return "1.0.0";
+    }
+  })();
 
 export default ({ config }) => ({
   ...config,
