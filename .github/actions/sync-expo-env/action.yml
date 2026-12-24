@@ -94,6 +94,7 @@ runs:
         EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ inputs.cloudinary-upload-preset }}
         GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
         GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
+        SENTRY_DSN: ${{ inputs.sentry-dsn }}
       run: |
         set -euo pipefail
 
