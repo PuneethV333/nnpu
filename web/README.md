@@ -17,11 +17,12 @@ The public website needs no configuration. The portal screens need `web/.env`
 with the backend origin:
 
 ```
-VITE_API_URL=http://localhost:5000
+VITE_API_URL=http://localhost:5000/v1
 ```
 
-No `/v1` suffix — the client appends it, because the backend serves every
-route under `/v1` (URI versioning with `defaultVersion: '1'`).
+Include the `/v1` suffix (the backend serves every route under `/v1` via URI
+versioning with `defaultVersion: '1'`). The client also accepts the origin
+without `/v1` and appends it.
 
 ### The one thing that will trip you up: CORS
 

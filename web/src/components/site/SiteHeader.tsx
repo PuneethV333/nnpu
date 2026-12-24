@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowUpRight, LogIn, Mail, Menu, Phone, X } from 'lucide-react';
 import { SchoolLogo } from '@/components/SchoolLogo';
 import { college, siteNav } from '@/data/college';
@@ -8,7 +8,7 @@ import { buttonPrimaryClass, containerClass } from '@/lib/siteStyles';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'relative rounded-full px-3 py-2 text-sm font-medium transition-colors',
+    'relative rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
     isActive
       ? 'text-primary after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-accent'
       : 'text-label hover:text-primary',
@@ -47,12 +47,41 @@ const UtilityBar = () => (
   </div>
 );
 
+const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
+
+const subscribeDesktop = (onChange: () => void) => {
+  const query = window.matchMedia(DESKTOP_MEDIA_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+};
+
+const getIsDesktop = () => window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
+
 export const SiteHeader = () => {
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [menuPathname, setMenuPathname] = useState(pathname);
+  const isDesktop = useSyncExternalStore(subscribeDesktop, getIsDesktop);
   const closeMenu = () => setOpen(false);
 
+  // A back/forward step or a programmatic navigation leaves the panel behind.
+  // Adjusting during render closes it before paint, without an effect
+  // round-trip — the pattern React recommends for reacting to a changed value.
+  if (menuPathname !== pathname) {
+    setMenuPathname(pathname);
+    setOpen(false);
+  }
+
+  // Crossing into the desktop layout retires the mobile panel, and it should
+  // not reappear if the window is narrowed again.
+  if (isDesktop && open) {
+    setOpen(false);
+  }
+
+  const menuOpen = open && !isDesktop;
+
   useEffect(() => {
-    if (!open) return;
+    if (!menuOpen) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
@@ -65,7 +94,7 @@ export const SiteHeader = () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [menuOpen]);
 
   return (
     <header className="sticky top-0 z-50">
@@ -84,7 +113,7 @@ export const SiteHeader = () => {
               <span className="block truncate text-[15px] font-bold tracking-[-0.01em] text-primary sm:text-base">
                 {college.name}
               </span>
-              <span className="mt-1 block text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+              <span className="mt-1 block text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase lg:hidden xl:block">
                 Kengeri Satellite Town, Bengaluru
               </span>
             </span>
@@ -116,13 +145,13 @@ export const SiteHeader = () => {
             </div>
             <button
               type="button"
-              aria-expanded={open}
+              aria-expanded={menuOpen}
               aria-controls="mobile-nav"
-              aria-label={open ? 'Close menu' : 'Open menu'}
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               onClick={() => setOpen((value) => !value)}
               className="inline-flex size-10 items-center justify-center rounded-full border border-border bg-card text-primary transition-colors hover:bg-muted lg:hidden"
             >
-              {open ? (
+              {menuOpen ? (
                 <X className="size-5" aria-hidden="true" />
               ) : (
                 <Menu className="size-5" aria-hidden="true" />
@@ -132,10 +161,10 @@ export const SiteHeader = () => {
         </div>
       </div>
 
-      {open && (
+      {menuOpen && (
         <div
           id="mobile-nav"
-          className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto border-t border-border bg-background px-4 pt-2 pb-10 sm:px-6 lg:hidden"
+          className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto border-t border-border bg-background px-4 pt-2 pb-10 sm:top-[6.25rem] sm:px-6 lg:hidden"
         >
           <nav aria-label="Mobile" className="flex flex-col">
             {siteNav.map((item) => (
@@ -167,6 +196,7 @@ export const SiteHeader = () => {
             <div className="grid grid-cols-2 gap-3">
               <a
                 href={college.phones[0].href}
+                onClick={closeMenu}
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-card px-4 py-3 text-sm font-semibold text-primary"
               >
                 <Phone className="size-4" aria-hidden="true" />

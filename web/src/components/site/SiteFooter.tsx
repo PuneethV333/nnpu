@@ -39,7 +39,7 @@ export const SiteFooter = () => (
       </div>
 
       <div>
-        <h2 className="text-[11px] font-semibold tracking-[0.2em] text-white/45 uppercase">
+        <h2 className="text-[11px] font-semibold tracking-[0.2em] text-white/50 uppercase">
           Explore
         </h2>
         <ul className="mt-4 flex flex-col gap-2.5">
@@ -54,7 +54,7 @@ export const SiteFooter = () => (
       </div>
 
       <div>
-        <h2 className="text-[11px] font-semibold tracking-[0.2em] text-white/45 uppercase">
+        <h2 className="text-[11px] font-semibold tracking-[0.2em] text-white/50 uppercase">
           Programmes
         </h2>
         <ul className="mt-4 flex flex-col gap-2.5">
@@ -82,7 +82,7 @@ export const SiteFooter = () => (
       </div>
 
       <div>
-        <h2 className="text-[11px] font-semibold tracking-[0.2em] text-white/45 uppercase">
+        <h2 className="text-[11px] font-semibold tracking-[0.2em] text-white/50 uppercase">
           Visit &amp; contact
         </h2>
         <address className="mt-4 flex flex-col gap-3 text-sm not-italic text-white/70">
@@ -109,7 +109,7 @@ export const SiteFooter = () => (
             </a>
           </p>
         </address>
-        <p className="mt-4 text-xs text-white/45">{college.officeHours}</p>
+        <p className="mt-4 text-xs text-white/50">{college.officeHours}</p>
       </div>
     </div>
 
@@ -123,7 +123,7 @@ export const SiteFooter = () => (
       <div
         className={cn(
           containerClass,
-          'flex flex-col gap-3 py-6 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between',
+          'flex flex-col gap-3 py-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between',
         )}
       >
         <p>

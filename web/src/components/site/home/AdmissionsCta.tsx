@@ -41,13 +41,13 @@ export const AdmissionsCta = () => (
       <Reveal delay={160} className="mt-12 sm:mt-16">
         <div className="flex flex-col gap-8 rounded-[2rem] bg-accent p-8 text-white sm:p-10 lg:flex-row lg:items-end lg:justify-between lg:p-14">
           <div className="max-w-xl">
-            <p className="text-[11px] font-semibold tracking-[0.2em] text-white/75 uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.2em] text-white uppercase">
               Visit the campus
             </p>
             <h2 className="mt-3 font-display text-4xl leading-[1.02] tracking-tight text-balance sm:text-5xl">
               Come and see the campus before you decide.
             </h2>
-            <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/80 sm:text-base">
+            <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/95 sm:text-base">
               Walk in on any working day — {college.officeHours}. Meet the
               admissions team on 80 Feet Road, Kengeri Satellite Town.
             </p>

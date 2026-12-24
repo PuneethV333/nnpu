@@ -276,8 +276,8 @@ export type CalendarEntry = {
 
 /**
  * The 2026–27 academic calendar, taken from the backend's calendar seed for
- * the academic year (1 June 2026 → 31 March 2027), including the two board
- * examination entries in the following March.
+ * the academic year (1 June 2026 → 31 March 2027), including the board
+ * examination entries in February–March 2027.
  */
 const calendarSeed: CalendarEntry[] = [
   // Events
@@ -358,7 +358,7 @@ export const facilities = [
   },
   {
     name: 'Classrooms',
-    body: 'Compact sections — A and B for Science, A and B for Commerce — so every student is seen and heard.',
+    body: 'Compact sections — one Science and one Commerce section in each class — so every student is seen and heard.',
   },
 ] as const;
 

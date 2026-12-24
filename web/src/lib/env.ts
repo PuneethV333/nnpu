@@ -14,9 +14,14 @@ const trimmed = rawApiUrl?.trim().replace(/\/+$/, '') ?? '';
 /**
  * The backend enables URI versioning with defaultVersion '1' and no controller
  * declares an explicit `@Version()`, so every route is served under `/v1`.
- * Without this suffix every request 404s.
+ * Without this suffix every request 404s. Accept either form in VITE_API_URL so
+ * a value that already ends in `/v1` is not doubled to `/v1/v1`.
  */
-export const apiBaseUrl = trimmed ? `${trimmed}/v1` : null;
+export const apiBaseUrl = trimmed
+  ? trimmed.endsWith('/v1')
+    ? trimmed
+    : `${trimmed}/v1`
+  : null;
 
 export function requireApiBaseUrl(): string {
   if (!apiBaseUrl) {
