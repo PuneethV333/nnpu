@@ -40,6 +40,9 @@ inputs:
   google-services-info-plist-base64:
     description: Base64-encoded app/GoogleService-Info.plist (repo secret)
     required: true
+  sentry-dsn:
+    description: Sentry DSN for frontend error monitoring (repo secret)
+    required: true
 
 runs:
   using: composite
@@ -56,13 +59,15 @@ runs:
         EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ inputs.cloudinary-upload-preset }}
         GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
         GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
+        SENTRY_DSN: ${{ inputs.sentry-dsn }}
       run: |
         set -euo pipefail
         missing=0
         for name in EXPO_TOKEN EAS_ENVIRONMENT EXPO_PUBLIC_API_URL \
           EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_PUSH_ENABLED \
           EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET \
-          GOOGLE_SERVICES_JSON_BASE64 GOOGLE_SERVICES_INFO_PLIST_BASE64; do
+          GOOGLE_SERVICES_JSON_BASE64 GOOGLE_SERVICES_INFO_PLIST_BASE64 \
+          SENTRY_DSN; do
           if [[ -z "${!name:-}" ]]; then
             echo "::error::${name} is empty. Add the matching repository secret (see .github/CI.md)." >&2
             missing=1
@@ -113,6 +118,14 @@ runs:
           --environment "$EAS_ENVIRONMENT" --non-interactive
         eas env:set --name EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET \
           --value "$EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+
+        # Sentry DSN is public by design (client key). Plaintext visibility
+        # lets app.config.js read it at build time and inject it into
+        # Constants.expoConfig.extra for the Sentry SDK.
+        eas env:set --name SENTRY_DSN \
+          --value "$SENTRY_DSN" \
           --type string --visibility plaintext \
           --environment "$EAS_ENVIRONMENT" --non-interactive
 

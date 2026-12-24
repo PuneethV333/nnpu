@@ -55,13 +55,16 @@ the SDK soft-fails if absent).
 `app/.env`:
 `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID`,
 `EXPO_PUBLIC_PUSH_ENABLED`, `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME`,
-`EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET`, `GOOGLE_SERVICES_JSON_BASE64`
+`EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET`, `SENTRY_DSN` (Sentry DSN for
+frontend error/performance monitoring — public by design, but still set as
+a secret so it's not committed), `GOOGLE_SERVICES_JSON_BASE64`
 (base64 of `app/google-services.json`) and
 `GOOGLE_SERVICES_INFO_PLIST_BASE64` (base64 of
 `app/GoogleService-Info.plist`). The sync action uploads them to EAS as secret
 file variables `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICES_INFO_PLIST`, which
 `app.config.js` reads for `android.googleServicesFile` and
-`ios.googleServicesFile`.
+`ios.googleServicesFile`. `SENTRY_DSN` is read by `app.config.js` and injected
+into `Constants.expoConfig.extra` for the Sentry SDK.
 
 `eas.json` build profiles set `environment` to `development` / `preview` /
 `production`; the sync action upserts those values on Expo servers before each
