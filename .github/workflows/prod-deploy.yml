@@ -18,6 +18,7 @@
 # #   RAZORPAY_WEBHOOK_SECRET - Razorpay webhook signing secret
 # #   SMTP_PASS               - SMTP app password
 # #   SCHEDULER_SA_EMAIL      - scheduler-invoker@<project>.iam.gserviceaccount.com
+# #   SENTRY_DSN              - Sentry DSN for error/performance monitoring
 # #
 # # Required non-secret variables (for deploy.sh):
 # #   FIREBASE_PROJECT_ID
@@ -219,6 +220,7 @@
 #   RAZORPAY_WEBHOOK_SECRET - Razorpay webhook signing secret
 #   SMTP_PASS               - SMTP app password
 #   SCHEDULER_SA_EMAIL      - scheduler-invoker@<project>.iam.gserviceaccount.com
+#   SENTRY_DSN              - Sentry DSN for error/performance monitoring
 #
 # Also required (not sensitive, but still read from repository secrets):
 #   FIREBASE_PROJECT_ID
@@ -342,6 +344,7 @@ jobs:
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
           SCHEDULER_SA_EMAIL: ${{ secrets.SCHEDULER_SA_EMAIL }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
 
           # --- Non-secret env vars (Cloud Run) ---
           JWT_ACCESS_EXPIRES_IN: ${{ env.JWT_ACCESS_EXPIRES_IN }}

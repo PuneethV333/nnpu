@@ -43,7 +43,9 @@ Scheduler Admin, Service Account User, IAM Service Account Admin, Project IAM
 Admin), `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `REDIS_URL`,
 `FIREBASE_PRIVATE_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`,
 `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
-`SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `CORS_ORIGINS`, `SCHEDULER_SA_EMAIL`
+`SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `CORS_ORIGINS`, `SCHEDULER_SA_EMAIL`,
+`SENTRY_DSN` (Sentry DSN for backend error/performance monitoring — optional;
+the SDK soft-fails if absent).
 (`scheduler-invoker@<GCP project>.iam.gserviceaccount.com`, the identity
 `deploy.sh` gives the Cloud Scheduler jobs and the backend
 `SchedulerAuthGuard` expects).
