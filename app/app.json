@@ -56,6 +56,16 @@
           "photosPermission": "Allow NNPU Academy to use your photos so you can set your profile picture.",
           "cameraPermission": "Allow NNPU Academy to use your camera so you can take a profile picture."
         }
+      ],
+      [
+        "@sentry/react-native",
+        {
+          "organization": "",
+          "project": "",
+          "authToken": "",
+          "useNativeInit": true,
+          "disableAutoUpload": false
+        }
       ]
     ],
     "experiments": {
@@ -65,7 +75,10 @@
       "router": {},
       "eas": {
         "projectId": "406be5d0-3cc0-4899-a4d6-ea0f4e1663d4"
-      }
+      },
+      "SENTRY_DSN": "",
+      "SENTRY_ENVIRONMENT": "development",
+      "SENTRY_RELEASE": "1.0.0"
     },
     "owner": "punivijay"
   }

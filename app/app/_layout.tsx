@@ -12,7 +12,15 @@ import {
   Inter_700Bold,
 } from "@expo-google-fonts/inter";
 import { usePushRegistration } from "@/src/hooks/usePushRegistration";
+import { initSentry } from "@/src/sentry/sentry";
+import { SentryErrorBoundary } from "@/src/sentry/SentryErrorBoundary";
+import { NavigationBreadcrumbs } from "@/src/sentry/NavigationBreadcrumbs";
 import '../global.css';
+
+// Initialize Sentry once, before any provider mounts, so uncaught JS errors
+// from the very first render are captured. initSentry() guards against
+// re-initialization and is a no-op when no SENTRY_DSN is configured.
+initSentry();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +39,9 @@ function AppShell() {
   return (
     <>
       <StatusBar style="auto" />
+      {/* Breadcrumbs for expo-router navigation changes, so Sentry knows the
+          screen the user was on before a crash. */}
+      <NavigationBreadcrumbs />
       <Slot />
     </>
   );
@@ -62,7 +73,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <AppShell />
+          {/* Capture React component errors via Sentry and show a fallback UI
+              instead of crashing the whole app. Wraps the Slot/content. */}
+          <SentryErrorBoundary>
+            <AppShell />
+          </SentryErrorBoundary>
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
