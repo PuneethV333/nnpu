@@ -2,12 +2,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
 import {
   createFeeStructure,
+  createPaymentOrder,
   generateInvoices,
   getFeeStructure,
+  getMyInvoices,
   getStudentInvoices,
   recordManualPayment,
   resolveRefund,
   updateFeeStructure,
+  verifyPayment,
   voidPendingPayment,
 } from '@/api/fees';
 import type {
@@ -15,6 +18,7 @@ import type {
   GenerateInvoicesBody,
   ManualPaymentMethod,
   UpdateFeeStructureBody,
+  VerifyPaymentPayload,
 } from '@/types/fees';
 
 export const useGetFeeStructure = (
@@ -46,13 +50,8 @@ export const useCreateFeeStructure = () => {
 export const useUpdateFeeStructure = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      body,
-    }: {
-      id: string;
-      body: UpdateFeeStructureBody;
-    }) => updateFeeStructure(id, body),
+    mutationFn: ({ id, body }: { id: string; body: UpdateFeeStructureBody }) =>
+      updateFeeStructure(id, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['fee-structure'] });
     },
@@ -133,6 +132,35 @@ export const useResolveRefund = () => {
     }) => resolveRefund(paymentId, reference ? { reference } : undefined),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['student-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['invoice'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+};
+
+export const useGetMyInvoices = () => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['my-invoices'],
+    queryFn: getMyInvoices,
+    enabled: isAuthenticated && role === 'Student',
+  });
+};
+
+export const useCreatePaymentOrder = () => {
+  return useMutation({
+    mutationKey: ['fees', 'payment-order'],
+    mutationFn: (invoiceId: string) => createPaymentOrder(invoiceId),
+  });
+};
+
+export const useVerifyPayment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ['fees', 'verify-payment'],
+    mutationFn: (payload: VerifyPaymentPayload) => verifyPayment(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
       void queryClient.invalidateQueries({ queryKey: ['invoice'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },

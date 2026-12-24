@@ -5,7 +5,9 @@ import {
   enterMarks,
   getAssessmentMarks,
   getAssessments,
+  getMyMarks,
   getMySubjects,
+  getPendingAssessments,
 } from '@/api/marks';
 import type {
   Assessment,
@@ -28,10 +30,7 @@ export const useGetAssessments = (sectionId: string, subjectId: string) => {
     queryKey: ['marks', 'assessments', sectionId, subjectId],
     queryFn: () => getAssessments(sectionId, subjectId),
     enabled:
-      isAuthenticated &&
-      role === 'Teacher' &&
-      !!sectionId &&
-      !!subjectId,
+      isAuthenticated && role === 'Teacher' && !!sectionId && !!subjectId,
   });
 };
 
@@ -78,5 +77,23 @@ export const useEnterMarks = () => {
         queryClient.invalidateQueries({ queryKey: ['marks', 'assessments'] }),
       ]);
     },
+  });
+};
+
+export const useGetMyMarks = (subjectId?: string) => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['my-marks', subjectId],
+    queryFn: () => getMyMarks(subjectId),
+    enabled: isAuthenticated && role === 'Student',
+  });
+};
+
+export const useGetPendingAssessments = () => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['pending-assessments'],
+    queryFn: getPendingAssessments,
+    enabled: isAuthenticated && role === 'Student',
   });
 };

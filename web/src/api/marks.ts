@@ -3,16 +3,22 @@ import {
   assessmentArraySchema,
   assessmentMarkArraySchema,
   assessmentSchema,
+  markArraySchema,
   markEntryResponseSchema,
   mySubjectsSchema,
+  pendingAssessmentArraySchema,
   type Assessment,
   type AssessmentMark,
   type CreateAssessmentBody,
   type EnterMarksBody,
+  type MarkArray,
   type MySubject,
+  type PendingAssessmentArray,
 } from '@/types/marks';
 
-export const getMySubjects = async (sectionId: string): Promise<MySubject[]> => {
+export const getMySubjects = async (
+  sectionId: string,
+): Promise<MySubject[]> => {
   const res = await api.get('/marks/my-subjects', { params: { sectionId } });
   return mySubjectsSchema.parse(res.data);
 };
@@ -47,3 +53,16 @@ export const enterMarks = async (
   const res = await api.post('/marks/enter', body);
   return markEntryResponseSchema.parse(res.data);
 };
+
+export const getMyMarks = async (subjectId?: string): Promise<MarkArray> => {
+  const res = await api.get('/marks/me', {
+    params: subjectId ? { subjectId } : undefined,
+  });
+  return markArraySchema.parse(res.data);
+};
+
+export const getPendingAssessments =
+  async (): Promise<PendingAssessmentArray> => {
+    const res = await api.get('/marks/pending');
+    return pendingAssessmentArraySchema.parse(res.data);
+  };

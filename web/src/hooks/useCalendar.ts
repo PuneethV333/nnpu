@@ -45,3 +45,12 @@ export const useUpdateCalendarDay = () => {
     },
   });
 };
+
+export const useGetCalendarRange = (from: string, to: string) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['calendar', 'range', from, to],
+    queryFn: () => getCalendarRange(from, to),
+    enabled: isAuthenticated && !!from && !!to,
+  });
+};

@@ -132,3 +132,6 @@ export type TimetableSlotInput = {
   combinationId?: string | null;
   language?: z.infer<typeof secondLanguageSchema> | null;
 };
+
+export const timetableSchema = z.array(timetableDaySchema);
+export type TimetableWeek = z.infer<typeof timetableSchema>;

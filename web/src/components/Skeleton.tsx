@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
@@ -7,9 +8,16 @@ import { cn } from '@/lib/cn';
  * match the real block's height, otherwise the page jumps when data lands,
  * and that is only easy to keep true if there is a single place to change it.
  */
-export const Skeleton = ({ className }: { className?: string }) => (
+export const Skeleton = ({
+  className,
+  style,
+}: {
+  className?: string;
+  style?: CSSProperties;
+}) => (
   <div
     aria-hidden="true"
+    style={style}
     className={cn('animate-pulse rounded-lg bg-border', className)}
   />
 );

@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { AuthProvider } from '@/context/AuthProvider';
 import { ToastProvider } from '@/context/ToastProvider';
+import { useAuth } from '@/hooks/useAuth';
 import { RequireAuth } from '@/components/RequireAuth';
 import { RequireRole } from '@/components/RequireRole';
 import { AppShell } from '@/components/AppShell';
@@ -33,6 +34,52 @@ const CalendarAdminPage = lazy(() => import('@/routes/CalendarAdminPage'));
 const YearSetupPage = lazy(() => import('@/routes/YearSetupPage'));
 const ProfilePage = lazy(() => import('@/routes/ProfilePage'));
 const ChangePasswordPage = lazy(() => import('@/routes/ChangePasswordPage'));
+
+const StudentHomePage = lazy(() => import('@/routes/student/StudentHomePage'));
+const StudentAttendancePage = lazy(
+  () => import('@/routes/student/StudentAttendancePage'),
+);
+const StudentMarksPage = lazy(
+  () => import('@/routes/student/StudentMarksPage'),
+);
+const StudentFeesPage = lazy(() => import('@/routes/student/StudentFeesPage'));
+const StudentTimetablePage = lazy(
+  () => import('@/routes/student/StudentTimetablePage'),
+);
+const StudentProfilePage = lazy(
+  () => import('@/routes/student/StudentProfilePage'),
+);
+
+/** Role-specific page selection for routes shared by more than one role. */
+const HomeRoute = () => {
+  const { role } = useAuth();
+  return role === 'Student' ? <StudentHomePage /> : <PortalHomePage />;
+};
+
+const AttendanceRoute = () => {
+  const { role } = useAuth();
+  return role === 'Student' ? <StudentAttendancePage /> : <AttendancePage />;
+};
+
+const MarksRoute = () => {
+  const { role } = useAuth();
+  return role === 'Student' ? <StudentMarksPage /> : <MarksPage />;
+};
+
+const FeesRoute = () => {
+  const { role } = useAuth();
+  return role === 'Student' ? <StudentFeesPage /> : <FeesPage />;
+};
+
+const TimetableRoute = () => {
+  const { role } = useAuth();
+  return role === 'Student' ? <StudentTimetablePage /> : <TimetablePage />;
+};
+
+const ProfileRoute = () => {
+  const { role } = useAuth();
+  return role === 'Student' ? <StudentProfilePage /> : <ProfilePage />;
+};
 
 /**
  * Route table.
@@ -67,7 +114,8 @@ export default function App() {
 
               <Route element={<RequireAuth />}>
                 <Route element={<AppShell />}>
-                  <Route path="/home" element={<PortalHomePage />} />
+                  <Route path="/home" element={<HomeRoute />} />
+                  <Route path="/attendance" element={<AttendanceRoute />} />
                   <Route
                     path="/announcements"
                     element={<AnnouncementsPage />}
@@ -76,27 +124,29 @@ export default function App() {
                     path="/notifications"
                     element={<NotificationsPage />}
                   />
-                  <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="/profile" element={<ProfileRoute />} />
                   <Route
                     path="/change-password"
                     element={<ChangePasswordPage />}
                   />
 
                   <Route
-                    element={<RequireRole roles={['Admin', 'Teacher']} />}
+                    element={<RequireRole roles={['Teacher', 'Student']} />}
                   >
-                    <Route path="/attendance" element={<AttendancePage />} />
+                    <Route path="/marks" element={<MarksRoute />} />
                   </Route>
 
                   <Route element={<RequireRole roles={['Teacher']} />}>
                     <Route path="/classes" element={<ClassesPage />} />
-                    <Route path="/marks" element={<MarksPage />} />
+                  </Route>
+
+                  <Route element={<RequireRole roles={['Admin', 'Student']} />}>
+                    <Route path="/fees" element={<FeesRoute />} />
+                    <Route path="/timetable" element={<TimetableRoute />} />
                   </Route>
 
                   <Route element={<RequireRole roles={['Admin']} />}>
-                    <Route path="/fees" element={<FeesPage />} />
                     <Route path="/school" element={<SchoolPage />} />
-                    <Route path="/timetable" element={<TimetablePage />} />
                     <Route
                       path="/calendar-admin"
                       element={<CalendarAdminPage />}

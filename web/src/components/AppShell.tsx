@@ -18,8 +18,9 @@ import { cn } from '@/lib/cn';
  *
  * Nav follows the signed-in role, the same split as
  * `app/(tabs)/_layout.tsx`: Admin gets the management screens, Teacher gets
- * the teaching screens (home, attendance, classes, marks, announcements). A
- * Student gets the bar without links until student screens exist.
+ * the teaching screens (home, attendance, classes, marks, announcements), and
+ * Student gets their own screens (home, attendance, marks, fees, timetable,
+ * announcements).
  */
 const ADMIN_NAV = [
   { to: '/home', label: 'Home' },
@@ -37,6 +38,15 @@ const TEACHER_NAV = [
   { to: '/attendance', label: 'Attendance' },
   { to: '/classes', label: 'Classes' },
   { to: '/marks', label: 'Marks' },
+  { to: '/announcements', label: 'Announcements' },
+];
+
+const STUDENT_NAV = [
+  { to: '/home', label: 'Home' },
+  { to: '/attendance', label: 'Attendance' },
+  { to: '/marks', label: 'Marks' },
+  { to: '/fees', label: 'Fees' },
+  { to: '/timetable', label: 'Timetable' },
   { to: '/announcements', label: 'Announcements' },
 ];
 
@@ -74,7 +84,13 @@ export const AppShell = () => {
   const notifications = useNotifications();
   const activeRequests = useIsFetching() + useIsMutating();
   const navItems =
-    role === 'Admin' ? ADMIN_NAV : role === 'Teacher' ? TEACHER_NAV : null;
+    role === 'Admin'
+      ? ADMIN_NAV
+      : role === 'Teacher'
+        ? TEACHER_NAV
+        : role === 'Student'
+          ? STUDENT_NAV
+          : null;
 
   const unread = (notifications.data ?? []).filter((n) => !n.isRead).length;
   const name = user?.details?.name ?? '';

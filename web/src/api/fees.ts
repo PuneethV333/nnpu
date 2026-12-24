@@ -5,9 +5,11 @@ import {
   feeStructureSchema,
   generateInvoicesResultSchema,
   manualPaymentResponseSchema,
+  paymentOrderSchema,
   resolveRefundResponseSchema,
   singleInvoiceSchema,
   studentInvoicesSchema,
+  verifyPaymentResponseSchema,
   voidPendingResponseSchema,
   type CreateFeeStructureBody,
   type FeeStructure,
@@ -15,10 +17,13 @@ import {
   type GenerateInvoicesResult,
   type ManualPaymentMethod,
   type ManualPaymentResponse,
+  type PaymentOrder,
   type ResolveRefundResponse,
   type SingleInvoice,
   type StudentInvoice,
   type UpdateFeeStructureBody,
+  type VerifyPaymentPayload,
+  type VerifyPaymentResponse,
   type VoidPendingResponse,
 } from '@/types/fees';
 
@@ -73,7 +78,10 @@ export const recordManualPayment = async (
   invoiceId: string,
   body: { method: ManualPaymentMethod; amount?: number; reference?: string },
 ): Promise<ManualPaymentResponse> => {
-  const res = await api.post(`/fees/invoices/${invoiceId}/manual-payment`, body);
+  const res = await api.post(
+    `/fees/invoices/${invoiceId}/manual-payment`,
+    body,
+  );
   return manualPaymentResponseSchema.parse(res.data);
 };
 
@@ -97,4 +105,23 @@ export const resolveRefund = async (
     body ?? {},
   );
   return resolveRefundResponseSchema.parse(res.data);
+};
+
+export const getMyInvoices = async (): Promise<StudentInvoice[]> => {
+  const res = await api.get('/fees/invoices/me');
+  return studentInvoicesSchema.parse(res.data);
+};
+
+export const createPaymentOrder = async (
+  invoiceId: string,
+): Promise<PaymentOrder> => {
+  const res = await api.post(`/fees/invoices/${invoiceId}/payment-order`);
+  return paymentOrderSchema.parse(res.data);
+};
+
+export const verifyPayment = async (
+  payload: VerifyPaymentPayload,
+): Promise<VerifyPaymentResponse> => {
+  const res = await api.post('/fees/payments/verify', payload);
+  return verifyPaymentResponseSchema.parse(res.data);
 };

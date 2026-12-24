@@ -5,6 +5,7 @@ import {
   deletePeriod,
   getPeriods,
   getSectionTimetableEditor,
+  getTimeTable,
   getTodaysTimetable,
   replaceSectionSlots,
   updatePeriod,
@@ -26,11 +27,11 @@ const useInvalidateTimetable = () => {
 
 /** The teacher's own periods for today (`GET /time-table/todays`). */
 export const useTodaysTimetable = () => {
-  const { isAuthenticated, role } = useAuth();
+  const { isAuthenticated } = useAuth();
   return useQuery({
     queryKey: ['time-table', 'todays'],
     queryFn: getTodaysTimetable,
-    enabled: isAuthenticated && role === 'Teacher',
+    enabled: isAuthenticated,
     retry: retryTransient,
   });
 };
@@ -99,5 +100,15 @@ export const useReplaceSectionSlots = () => {
       queryClient.setQueryData(['time-table', 'editor', vars.sectionId], data);
       invalidate();
     },
+  });
+};
+
+export const useGetTimeTable = () => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['time-table', 'mine'],
+    queryFn: getTimeTable,
+    enabled: isAuthenticated,
+    retry: retryTransient,
   });
 };
