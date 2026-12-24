@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Check, CircleCheck, Copy, Mail, Phone } from 'lucide-react';
 import { college, combinations } from '@/data/college';
 import { cn } from '@/lib/cn';
@@ -72,6 +72,29 @@ const buildMailto = (values: EnquiryValues): string => {
 };
 
 /**
+ * Fallback for browsers that refuse the async Clipboard API (no permission, or
+ * an embedded view). Runs inside the click handler so the copy still counts as
+ * user-initiated.
+ */
+const copyWithSelection = (text: string): boolean => {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.top = '0';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+};
+
+/**
  * Admissions enquiry, end to end with no server: validated in the browser,
  * then handed to the visitor's mail app as a pre-filled draft addressed to the
  * college office. Nothing is stored or sent without them pressing send.
@@ -81,7 +104,20 @@ export const EnquiryForm = () => {
   const [values, setValues] = useState<EnquiryValues>(initialValues);
   const [errors, setErrors] = useState<Partial<Record<EnquiryField, string>>>({});
   const [mailtoHref, setMailtoHref] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const successCardRef = useRef<HTMLDivElement>(null);
+  const successHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  /**
+   * The form is much taller than the confirmation that replaces it, so the
+   * browser's scroll position leaves the confirmation tucked under the sticky
+   * header. Bring it to the top of the viewport and put keyboard focus on it.
+   */
+  useEffect(() => {
+    if (!mailtoHref) return;
+    successCardRef.current?.scrollIntoView({ block: 'start' });
+    successHeadingRef.current?.focus({ preventScroll: true });
+  }, [mailtoHref]);
 
   const fieldId = (field: EnquiryField) => `${baseId}-${field}`;
   const errorId = (field: EnquiryField) => `${baseId}-${field}-error`;
@@ -113,12 +149,18 @@ export const EnquiryForm = () => {
   };
 
   const copySummary = async () => {
+    const text = buildSummary(values);
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(buildSummary(values));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      await navigator.clipboard.writeText(text);
+      copied = true;
     } catch {
-      setCopied(false);
+      copied = copyWithSelection(text);
+    }
+
+    setCopyState(copied ? 'copied' : 'failed');
+    if (copied) {
+      window.setTimeout(() => setCopyState('idle'), 2500);
     }
   };
 
@@ -127,11 +169,18 @@ export const EnquiryForm = () => {
 
   if (mailtoHref) {
     return (
-      <div className="rounded-3xl border border-border bg-card p-6 sm:p-8">
+      <div
+        ref={successCardRef}
+        className="scroll-mt-32 rounded-3xl border border-border bg-card p-6 sm:p-8"
+      >
         <span className="inline-flex size-11 items-center justify-center rounded-full bg-accent-soft text-accent">
           <CircleCheck className="size-6" aria-hidden="true" />
         </span>
-        <h3 className="mt-5 font-display text-3xl text-primary">
+        <h3
+          ref={successHeadingRef}
+          tabIndex={-1}
+          className="mt-5 font-display text-3xl text-primary focus:outline-none"
+        >
           Your email is ready to send
         </h3>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -147,16 +196,30 @@ export const EnquiryForm = () => {
             Open the draft again
           </a>
           <button type="button" onClick={copySummary} className={buttonSecondaryClass}>
-            {copied ? (
+            {copyState === 'copied' ? (
               <Check className="size-4 text-success" aria-hidden="true" />
             ) : (
               <Copy className="size-4" aria-hidden="true" />
             )}
-            {copied ? 'Copied' : 'Copy enquiry'}
+            {copyState === 'copied'
+              ? 'Copied'
+              : copyState === 'failed'
+                ? 'Try copying again'
+                : 'Copy enquiry'}
           </button>
         </div>
+        {copyState === 'failed' && (
+          <p className="mt-3 text-xs font-medium text-destructive-strong">
+            Couldn’t copy automatically. Use “Open the draft again” to send your
+            details.
+          </p>
+        )}
         <p aria-live="polite" className="sr-only">
-          {copied ? 'Enquiry copied to clipboard.' : ''}
+          {copyState === 'copied'
+            ? 'Enquiry copied to clipboard.'
+            : copyState === 'failed'
+              ? 'Could not copy automatically. Use the draft to send your enquiry.'
+              : ''}
         </p>
 
         <div className="mt-6 flex flex-col gap-2 border-t border-border pt-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:gap-5">
@@ -171,7 +234,7 @@ export const EnquiryForm = () => {
             type="button"
             onClick={() => {
               setMailtoHref(null);
-              setCopied(false);
+              setCopyState('idle');
             }}
             className="self-start text-sm font-semibold text-accent hover:text-accent-strong"
           >

@@ -36,7 +36,9 @@ export const Reveal = ({ children, className, delay = 0 }: RevealProps) => {
           observer.disconnect();
         }
       },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.05 },
+      // Any intersection counts: a percentage threshold keeps tall blocks (the
+      // full-year calendar) hidden while their top is already on screen.
+      { rootMargin: '0px 0px -8% 0px', threshold: 0 },
     );
 
     observer.observe(node);
