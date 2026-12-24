@@ -170,9 +170,7 @@ export const manualPaymentResponseSchema = z.object({
   paidAmount: z.number(),
   balanceAmount: z.number(),
 });
-export type ManualPaymentResponse = z.infer<
-  typeof manualPaymentResponseSchema
->;
+export type ManualPaymentResponse = z.infer<typeof manualPaymentResponseSchema>;
 
 export const voidPendingResponseSchema = z.object({
   voided: z.boolean(),
@@ -191,6 +189,26 @@ export const resolveRefundResponseSchema = z.object({
   status: z.literal('Success'),
   reference: z.string().nullable(),
 });
-export type ResolveRefundResponse = z.infer<
-  typeof resolveRefundResponseSchema
->;
+export type ResolveRefundResponse = z.infer<typeof resolveRefundResponseSchema>;
+
+export const paymentOrderSchema = z.object({
+  orderId: z.string(),
+  amount: z.number(),
+  currency: z.string(),
+  key: z.string(),
+});
+export type PaymentOrder = z.infer<typeof paymentOrderSchema>;
+
+export const verifyPaymentPayloadSchema = z.object({
+  razorpay_order_id: z.string(),
+  razorpay_payment_id: z.string(),
+  razorpay_signature: z.string(),
+});
+export type VerifyPaymentPayload = z.infer<typeof verifyPaymentPayloadSchema>;
+
+export const verifyPaymentResponseSchema = z.object({
+  alreadyProcessed: z.boolean(),
+  refundRequired: z.boolean().optional(),
+  refundAmount: z.number().optional(),
+});
+export type VerifyPaymentResponse = z.infer<typeof verifyPaymentResponseSchema>;

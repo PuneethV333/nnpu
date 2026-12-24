@@ -5,6 +5,8 @@ import {
   deletePeriod,
   getPeriods,
   getSectionTimetableEditor,
+  getTimeTable,
+  getTodaysTimeTable,
   replaceSectionSlots,
   updatePeriod,
 } from '@/api/timeTable';
@@ -87,5 +89,25 @@ export const useReplaceSectionSlots = () => {
       queryClient.setQueryData(['time-table', 'editor', vars.sectionId], data);
       invalidate();
     },
+  });
+};
+
+export const useGetTimeTable = () => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['time-table', 'mine'],
+    queryFn: getTimeTable,
+    enabled: isAuthenticated,
+    retry: retryTransient,
+  });
+};
+
+export const useGetTodaysTimeTable = () => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['time-table', 'todays'],
+    queryFn: getTodaysTimeTable,
+    enabled: isAuthenticated,
+    retry: retryTransient,
   });
 };

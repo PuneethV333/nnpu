@@ -101,3 +101,32 @@ export type TimetableSlotInput = {
   combinationId?: string | null;
   language?: z.infer<typeof secondLanguageSchema> | null;
 };
+
+export const timetableOptionSchema = z.object({
+  subject: z.string(),
+  teacher: z.string().nullable(),
+  language: z.string().nullable(),
+  combination: z.string().nullable(),
+  section: z.string().nullable(),
+});
+export type TimetableOption = z.infer<typeof timetableOptionSchema>;
+
+export const timetableSlotSchema = z.object({
+  periodId: z.string(),
+  order: z.number().int(),
+  startTime: z.string(),
+  endTime: z.string(),
+  isBreak: z.boolean(),
+  label: z.string().nullable(),
+  options: z.array(timetableOptionSchema),
+});
+export type TimetableSlot = z.infer<typeof timetableSlotSchema>;
+
+export const timetableDaySchema = z.object({
+  day: weekDaySchema,
+  slots: z.array(timetableSlotSchema),
+});
+export type TimetableDay = z.infer<typeof timetableDaySchema>;
+
+export const timetableSchema = z.array(timetableDaySchema);
+export type TimetableWeek = z.infer<typeof timetableSchema>;

@@ -188,3 +188,146 @@ export const MONTH_LABELS = [
   'November',
   'December',
 ];
+
+/** `YYYY-MM-DD` for a UTC-midnight `@db.Date` value (calendar/attendance). */
+export const utcDayKey = (date: Date): string => {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+/** First and last calendar day of a 0-based month, as `YYYY-MM-DD` keys. */
+export const getMonthRange = (
+  year: number,
+  monthIndex: number,
+): { from: string; to: string } => ({
+  from: toDayKey(new Date(year, monthIndex, 1)),
+  to: toDayKey(new Date(year, monthIndex + 1, 0)),
+});
+
+/** June 1 → May 31 of the school's current academic year. */
+export const getYearRange = (): { from: string; to: string } => {
+  const today = getSchoolToday();
+  const startYear = today.month >= 6 ? today.year : today.year - 1;
+  return {
+    from: `${startYear}-06-01`,
+    to: `${startYear + 1}-05-31`,
+  };
+};
+
+/**
+ * Monday–Saturday for the week containing `today`, shifted by `offset` weeks.
+ * Anchored to the school calendar day rather than the browser's clock.
+ */
+export const getWeekRange = (
+  offset: number,
+  today: Date = parseDayKey(getSchoolToday().key),
+): { monday: Date; saturday: Date } => {
+  const day = today.getDay();
+  const diffToMonday = day === 0 ? 6 : day - 1;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - diffToMonday + offset * 7);
+  monday.setHours(0, 0, 0, 0);
+
+  const saturday = new Date(monday);
+  saturday.setDate(monday.getDate() + 5);
+  return { monday, saturday };
+};
+
+/** Mon..Sat as six local-midnight Dates for a given week. */
+export const getWeekDays = (monday: Date): Date[] =>
+  Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return d;
+  });
+
+export const formatDayLabel = (d: Date): string =>
+  d.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+
+export const formatRangeLabel = (monday: Date, saturday: Date): string => {
+  const m = monday.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+  });
+  const s = saturday.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return `${m} - ${s}`;
+};
+
+export type DayCellStatus =
+  'Present' | 'Absent' | 'Late' | 'Holiday' | 'Weekend' | 'Future' | 'NoData';
+
+export type MonthGridCell = {
+  day: number;
+  key: string;
+  status: DayCellStatus;
+  disabled: boolean;
+};
+
+/**
+ * Status per calendar day for the student attendance grid, mirroring
+ * `app/src/libs/month.ts`. Calendar/attendance dates are `@db.Date` values
+ * (UTC midnight), so they are keyed by their UTC calendar day; the current
+ * day comes from the school timezone so the future/past split is right even
+ * when the browser clock is not.
+ */
+export const getMonthGrid = (
+  year: number,
+  monthIndex: number,
+  calendarDays: { date: Date; type: string }[],
+  attendance: { date: Date; status: string }[],
+): MonthGridCell[] => {
+  const count = daysInMonth(year, monthIndex);
+  const todayKey = getSchoolToday().key;
+
+  const calendarByKey = new Map(
+    calendarDays.map((c) => [utcDayKey(c.date), c.type]),
+  );
+  const attendanceByKey = new Map(
+    attendance.map((a) => [utcDayKey(a.date), a.status]),
+  );
+
+  return Array.from({ length: count }, (_, i) => {
+    const day = i + 1;
+    const key = localDayKey(year, monthIndex, day);
+    const calType = calendarByKey.get(key);
+    const attStatus = attendanceByKey.get(key);
+
+    let status: DayCellStatus = 'NoData';
+    let disabled = false;
+
+    if (key > todayKey) {
+      status = 'Future';
+      disabled = true;
+    } else if (calType === 'Holiday') {
+      status = 'Holiday';
+      disabled = true;
+    } else if (calType === 'Weekend') {
+      status = 'Weekend';
+      disabled = true;
+    } else if (attStatus === 'Present' || attStatus === 'Late') {
+      status = 'Present';
+    } else if (attStatus === 'Absent') {
+      status = 'Absent';
+    } else {
+      status = 'NoData';
+      disabled = true;
+    }
+
+    return { day, key, status, disabled };
+  });
+};
+
+export const getLeadingBlankCount = (
+  year: number,
+  monthIndex: number,
+): number => new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();

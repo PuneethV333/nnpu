@@ -64,3 +64,39 @@ export const STATUS_OPTIONS: {
   { value: 'Absent', label: 'A', color: '#EF4444', pressedColor: '#DC2626' },
   { value: 'Late', label: 'L', color: '#F59E0B', pressedColor: '#D97706' },
 ];
+
+export const myAttendanceRecordSchema = z.object({
+  id: z.string(),
+  studentId: z.string(),
+  sectionId: z.string(),
+  date: z.coerce.date(),
+  status: attendanceStatusSchema,
+  markedById: z.string().nullable(),
+});
+export type MyAttendanceRecord = z.infer<typeof myAttendanceRecordSchema>;
+
+export const myAttendanceResponseSchema = z.object({
+  data: z.array(myAttendanceRecordSchema),
+  source: z.enum(['db', 'redis']),
+});
+export type MyAttendanceResponse = z.infer<typeof myAttendanceResponseSchema>;
+
+export const attendanceSummarySchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  workingDays: z.number(),
+  present: z.number(),
+  absent: z.number(),
+  late: z.number(),
+  notMarked: z.number(),
+  percentage: z.number(),
+});
+export type AttendanceSummary = z.infer<typeof attendanceSummarySchema>;
+
+export const myAttendanceSummaryResponseSchema = z.object({
+  data: attendanceSummarySchema,
+  source: z.enum(['db', 'redis']),
+});
+export type MyAttendanceSummaryResponse = z.infer<
+  typeof myAttendanceSummaryResponseSchema
+>;

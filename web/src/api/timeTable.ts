@@ -5,12 +5,16 @@ import {
   periodArraySchema,
   periodViewSchema,
   sectionTimetableEditorSchema,
+  timetableDaySchema,
+  timetableSchema,
   type CreatePeriodBody,
   type DeletePeriodResponse,
   type PeriodView,
   type SectionTimetableEditor,
   type Stream,
+  type TimetableDay,
   type TimetableSlotInput,
+  type TimetableWeek,
   type UpdatePeriodBody,
 } from '@/types/timeTable';
 
@@ -41,7 +45,9 @@ export const updatePeriod = async (
   return periodViewSchema.parse(res.data);
 };
 
-export const deletePeriod = async (id: string): Promise<DeletePeriodResponse> => {
+export const deletePeriod = async (
+  id: string,
+): Promise<DeletePeriodResponse> => {
   const res = await api.delete(`/time-table/periods/${id}`, {
     timeout: ADMIN_REQUEST_TIMEOUT_MS,
   });
@@ -67,4 +73,15 @@ export const replaceSectionSlots = async (
     { timeout: ADMIN_REQUEST_TIMEOUT_MS },
   );
   return sectionTimetableEditorSchema.parse(res.data);
+};
+
+export const getTimeTable = async (): Promise<TimetableWeek> => {
+  const res = await api.get('/time-table');
+  return timetableSchema.parse(res.data);
+};
+
+export const getTodaysTimeTable = async (): Promise<TimetableDay | null> => {
+  const res = await api.get('/time-table/todays');
+  if (res.data === null) return null;
+  return timetableDaySchema.parse(res.data);
 };
