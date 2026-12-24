@@ -2,12 +2,9 @@
  * Sentry error & performance monitoring for the NNPU React Native (Expo) app.
  *
  * Notes:
- * - `@sentry/expo` could not be resolved from this environment's npm registry
- *   (404). `@sentry/react-native@8.41.0` ships Expo support natively
+ * - `@sentry/react-native@8.41.0` ships Expo support natively
  *   (`withSentry` plugin, `expoRouterIntegration`, `expoContextIntegration`,
- *   `expoConstantsIntegration`), so this module and `app.json` use
- *   `@sentry/react-native` directly. When registry access is available, add
- *   `@sentry/expo` alongside it per the Sentry Expo setup docs.
+ *   `expoConstantsIntegration`), so this module and `app.json` use it directly.
  * - Native crash capture requires a dev-client build:
  *   `npx expo prebuild --clean` then `npx expo run:android`/`run:ios`.
  *   Without that, only JavaScript errors are captured.
