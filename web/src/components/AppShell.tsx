@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { SchoolLogo } from '@/components/SchoolLogo';
 import { Wordmark } from '@/components/Wordmark';
 import { CenteredLoader } from '@/components/ui/Feedback';
+import { ConfirmDialog } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
 
 /**
@@ -98,6 +99,24 @@ export const AppShell = () => {
   const profilePic = user?.details?.profilePic ?? null;
   const initial = name ? name.charAt(0).toUpperCase() : '?';
   const { showToast } = useToast();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await logout();
+      showToast({
+        tone: 'success',
+        title: 'Signed out',
+        message: 'You have been successfully signed out.',
+        durationMs: 5000,
+      });
+    } finally {
+      setSigningOut(false);
+      setConfirmSignOut(false);
+    }
+  };
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -182,15 +201,7 @@ export const AppShell = () => {
 
             <button
               type="button"
-              onClick={async () => {
-                await logout();
-                showToast({
-                  tone: 'success',
-                  title: 'Signed out',
-                  message: 'You have been successfully signed out.',
-                  durationMs: 5000,
-                });
-              }}
+              onClick={() => setConfirmSignOut(true)}
               aria-label="Sign out"
               className="grid size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
             >
@@ -224,6 +235,18 @@ export const AppShell = () => {
           © 2026 NNPU Academy
         </p>
       </footer>
+
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out"
+        message="Are you sure you want to sign out of your account?"
+        confirmLabel="Sign out"
+        cancelLabel="Stay signed in"
+        danger
+        loading={signingOut}
+        onConfirm={() => void handleSignOut()}
+        onClose={() => !signingOut && setConfirmSignOut(false)}
+      />
     </div>
   );
 };

@@ -99,10 +99,10 @@ request is actually made without it.
 | Route              | State                                                                     |
 | ------------------ | ------------------------------------------------------------------------- |
 | `/login`           | Built. School ID + password, handles 401 / 429 / offline.                 |
-| `/home`            | Built for `Admin` and `Teacher`. Student shows a "not built yet" panel.   |
-| `/attendance`      | Built. Attendance marking for Admin and Teacher (`?sectionId=` supported). |
+| `/home`            | Built for `Admin`, `Teacher` and `Student`.                               |
+| `/attendance`      | Built. Attendance marking for Admin and Teacher (`?sectionId=` supported); student attendance view. |
 | `/classes`         | Built for Teacher. Their sections, subject assignments and students.      |
-| `/marks`           | Built for Teacher. Assessments, mark entry and saved-mark view.           |
+| `/marks`           | Built for Teacher (assessments, mark entry, saved marks) and Student (own marks). |
 | `/announcements`   | Built. Feed, detail, and (Admin) create / edit / delete.                  |
 | `/fees`            | Built. Fee structures, invoices, counter payments, voids and refunds.     |
 | `/school`          | Built. Overview, students, staffing, promotion and pass-out.              |
@@ -113,12 +113,12 @@ request is actually made without it.
 | `/profile`         | Built. Account details, stats, profile picture and logout.                |
 | `/change-password` | Built. Current / new / confirm password with success confirmation.        |
 
-Student portal screens are not built yet; the student home shows the same "not
-built yet" panel. Routes are role-scoped through `RequireRole`: `/attendance` is
-Admin + Teacher, `/classes` and `/marks` are Teacher-only, and `/fees`,
-`/school`, `/timetable`, `/calendar-admin` and `/year-setup` are Admin-only.
-The top-bar nav switches with the signed-in role, matching
-`app/(tabs)/_layout.tsx`.
+Student portal screens live under `src/routes/student/` (home, attendance,
+marks, fees, timetable, profile). Routes are role-scoped through `RequireRole`:
+`/attendance` is Admin + Teacher + Student, `/classes` is Teacher-only, `/marks`
+is Teacher + Student, `/fees` and `/timetable` are Admin + Student, and
+`/school`, `/calendar-admin` and `/year-setup` are Admin-only. The top-bar nav
+switches with the signed-in role, matching `app/(tabs)/_layout.tsx`.
 
 `RequireAuth` records the requested path in router state, so a deep link that
 bounces through `/login` comes back to where it was going instead of dumping the
