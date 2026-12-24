@@ -4,6 +4,7 @@ import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
+import { useToast } from '@/hooks/useToast';
 import { SchoolLogo } from '@/components/SchoolLogo';
 import { Wordmark } from '@/components/Wordmark';
 import { CenteredLoader } from '@/components/ui/Feedback';
@@ -96,6 +97,7 @@ export const AppShell = () => {
   const name = user?.details?.name ?? '';
   const profilePic = user?.details?.profilePic ?? null;
   const initial = name ? name.charAt(0).toUpperCase() : '?';
+  const { showToast } = useToast();
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -180,7 +182,15 @@ export const AppShell = () => {
 
             <button
               type="button"
-              onClick={() => void logout()}
+              onClick={async () => {
+                await logout();
+                showToast({
+                  tone: 'success',
+                  title: 'Signed out',
+                  message: 'You have been successfully signed out.',
+                  durationMs: 5000,
+                });
+              }}
               aria-label="Sign out"
               className="grid size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
             >
