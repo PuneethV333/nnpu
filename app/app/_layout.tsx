@@ -17,6 +17,7 @@ import { SentryErrorBoundary } from "@/src/sentry/SentryErrorBoundary";
 import { NavigationBreadcrumbs } from "@/src/sentry/NavigationBreadcrumbs";
 import '../global.css';
 
+
 // Initialize Sentry once, before any provider mounts, so uncaught JS errors
 // from the very first render are captured. initSentry() guards against
 // re-initialization and is a no-op when no SENTRY_DSN is configured.
