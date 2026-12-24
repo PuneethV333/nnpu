@@ -4,7 +4,7 @@
     "slug": "nnpu",
     "version": "1.0.0",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/406be5d0-3cc0-4899-a4d6-ea0f4e1663d4"

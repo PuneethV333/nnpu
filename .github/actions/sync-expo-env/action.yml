@@ -10,7 +10,7 @@
 #
 # `eas env:set` both creates and updates, so this is safe on every run.
 name: Sync Expo environment variables
-description: Upsert EXPO_PUBLIC_* config and the Firebase google-services.json file into an Expo Services environment.
+description: Upsert EXPO_PUBLIC_* config, Sentry environment, and the Firebase google-services files into an Expo Services environment.
 
 inputs:
   environment:
@@ -127,6 +127,15 @@ runs:
         # Constants.expoConfig.extra for the Sentry SDK.
         eas env:set --name SENTRY_DSN \
           --value "$SENTRY_DSN" \
+          --type string --visibility plaintext \
+          --environment "$EAS_ENVIRONMENT" --non-interactive
+
+        # The SDK also reads Constants.expoConfig.extra.SENTRY_ENVIRONMENT.
+        # app.config.js falls back to EAS_BUILD_PROFILE on EAS Build servers,
+        # but that is unset during `eas update --environment`, so state the
+        # environment explicitly for both builds and updates.
+        eas env:set --name SENTRY_ENVIRONMENT \
+          --value "$EAS_ENVIRONMENT" \
           --type string --visibility plaintext \
           --environment "$EAS_ENVIRONMENT" --non-interactive
 

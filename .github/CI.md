@@ -16,17 +16,22 @@
   `workflow_dispatch`): runs `ci.yml` first, then `backend/deploy/deploy.sh`
   applies Prisma migrations, upserts Secret Manager secrets, deploys Cloud Run
   and the Cloud Scheduler jobs, then polls `/v1/health`.
-- `.github/workflows/app-build.yml` — Expo **EAS Build** automation. On push to
-  main touching `app/**` it builds the installable Android `preview` APK;
-  manual `workflow_dispatch` accepts `preview` / `production` / `development`
-  and `android` / `ios` / `all`. No app tests exist; the gate is typecheck +
-  lint. The job syncs the Expo Services environment variables first
-  (`.github/actions/sync-expo-env`), because EAS cloud builders cannot see
-  gitignored `.env` / `google-services.json`.
-- `.github/workflows/app-update.yml` — manual **EAS Update** (OTA JS bundle
-  only, no native rebuild) to a channel; passes `--environment <channel>` so
-  the bundle uses the synced Expo environment. A native/config change still
-  needs `app-build.yml`.
+- `.github/workflows/app-deploy.yml` — Expo **EAS Build / Update** continuous
+  deployment using the `fingerprint` runtime version policy. On push to `main`
+  (touching `app/**` or the workflow) it deploys the `production`
+  profile/channel/environment; pushes to any other branch deploy `preview`
+  (Android only, never auto-submitted to an app store). The
+  `continuous-deploy-fingerprint` action checks whether an EAS build already
+  exists for the current fingerprint: if so it publishes an EAS Update (OTA JS
+  bundle only, no native rebuild), otherwise it starts an EAS Build. The job
+  runs app typecheck + lint, then syncs the Expo Services environment variables
+  (`.github/actions/sync-expo-env`) because EAS cloud jobs cannot see gitignored
+  `.env` / `google-services.json`. Concurrency is per branch and never cancels
+  an in-flight deploy. `app/eas.json` production sets `autoIncrement: true`
+  with `cli.appVersionSource: "remote"`.
+  - Before the first automated run, build each Android profile once manually
+    (`cd app && eas build --platform android --profile preview` and the same
+    with `production`) so EAS has credentials configured for both profiles.
 - `web/` is dropped from CI/hooks for now (no workflow covers it).
 - **DB backup is disabled for now**: the old `pg_dump` → R2 workflow lives at
   `.github/disabled/db-backup.yml` and is not loaded by GitHub Actions. Rely on
@@ -64,7 +69,11 @@ a secret so it's not committed), `GOOGLE_SERVICES_JSON_BASE64`
 file variables `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICES_INFO_PLIST`, which
 `app.config.js` reads for `android.googleServicesFile` and
 `ios.googleServicesFile`. `SENTRY_DSN` is read by `app.config.js` and injected
-into `Constants.expoConfig.extra` for the Sentry SDK.
+into `Constants.expoConfig.extra` for the Sentry SDK. The sync action also
+upserts `SENTRY_ENVIRONMENT` (plaintext) to the environment's own name
+(`preview` / `production` / `development`), so `app.config.js` resolves it
+correctly both during EAS Build and `eas update --environment` (where
+`EAS_BUILD_PROFILE` is not set). No extra GitHub secret is needed for it.
 
 The Sentry Expo plugin sets `disableAutoUpload: true`: only the runtime DSN is
 configured, not a Sentry org/project/auth token, so release builds must not
