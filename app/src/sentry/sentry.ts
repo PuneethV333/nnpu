@@ -115,6 +115,14 @@ function initSentry(): void {
       dsn,
       environment: resolveEnvironment(),
       release: resolveRelease(),
+      // Initialize the native SDK from JS (the Expo plugin defaults to not
+      // calling RNSentrySDK.init from MainApplication). Native start-up init
+      // reads sentry.options.json and throws if that asset was not packaged
+      // or had no DSN, crashing the app before React Native loads. JS init
+      // sends the full options (including this DSN) and handles rejection.
+      // Explicit `true` also prevents the SDK from skipping native init just
+      // because the options file was inlined as `__SENTRY_OPTIONS__`.
+      autoInitializeNativeSdk: true,
       enableAutoSessionTracking: true,
       sendDefaultPii: false,
       // Capture uncaught JS errors and unhandled promise rejections.

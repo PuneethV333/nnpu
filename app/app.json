@@ -60,7 +60,6 @@
       [
         "@sentry/react-native",
         {
-          "useNativeInit": true,
           "disableAutoUpload": true
         }
       ]

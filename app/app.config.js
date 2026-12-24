@@ -28,12 +28,13 @@ const sentryRelease =
   })();
 
 export default ({ config }) => {
-  // With `useNativeInit: true` the native SDK starts before JS using
-  // `sentry.options.json`, which the Expo plugin generates from its own
-  // options. Passing the runtime DSN/environment/release here ensures that
-  // file contains a DSN (previously it only had `environment`, and release
-  // builds then skipped the JS native init because `__SENTRY_OPTIONS__` was
-  // present, leaving the native SDK without a DSN).
+  // The Expo plugin generates `sentry.options.json` from its `options` prop
+  // (at prebuild) and Gradle packages it as an asset. Inlining the runtime
+  // DSN/environment/release here keeps that file complete even when the env
+  // vars were unavailable at prebuild time; it is also bundled into JS as
+  // `__SENTRY_OPTIONS__`. Native SDK initialisation itself is done from JS
+  // (see `src/sentry/sentry.ts`), so a missing options asset cannot crash the
+  // app in `Application.onCreate`.
   const sentryPluginOptions = {
     dsn: sentryDsn,
     environment: sentryEnvironment,

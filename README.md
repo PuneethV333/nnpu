@@ -371,9 +371,13 @@ mint a whole cohort of accounts.
   to `0` in Joi and are configured via `SENTRY_TRACES_SAMPLE_RATE` /
   `SENTRY_PROFILES_SAMPLE_RATE`; `SENTRY_RELEASE` is optional.
 - **App:** `src/sentry/` configures `@sentry/react-native` v8 (configured
-  as an Expo config plugin in `app.json` with `useNativeInit: true` and
-  `disableAutoUpload: true`) with `SentryErrorBoundary` and navigation
-  breadcrumbs. DSN, environment and release come from
+  as an Expo config plugin in `app.json` with `disableAutoUpload: true`)
+  with `SentryErrorBoundary` and navigation breadcrumbs. The native SDK is
+  initialised from JS (`autoInitializeNativeSdk: true`), NOT via
+  `useNativeInit`, because the native `RNSentrySDK.init` call crashes app
+  startup if the plugin-generated `sentry.options.json` asset is missing or
+  has no DSN. The plugin still gets DSN/environment/release injected by
+  `app.config.js`. DSN, environment and release come from
   `Constants.expoConfig.extra`, populated by `app.config.js` from
   `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` (empty DSN
   disables Sentry; PII fields are scrubbed recursively). Native crash
