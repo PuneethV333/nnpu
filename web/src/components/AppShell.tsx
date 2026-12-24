@@ -16,9 +16,11 @@ import { cn } from '@/lib/cn';
  * wordmark live for the whole session, so individual screens do not each
  * re-draw a brand lockup and drift apart.
  *
- * Nav is role-specific, the same split as `app/(tabs)/_layout.tsx`: Admin sees
- * school management, Student sees their own attendance/marks/fees/timetable,
- * and Teacher sees the screens that actually work for them.
+ * Nav follows the signed-in role, the same split as
+ * `app/(tabs)/_layout.tsx`: Admin gets the management screens, Teacher gets
+ * the teaching screens (home, attendance, classes, marks, announcements), and
+ * Student gets their own screens (home, attendance, marks, fees, timetable,
+ * announcements).
  */
 const ADMIN_NAV = [
   { to: '/home', label: 'Home' },
@@ -31,6 +33,14 @@ const ADMIN_NAV = [
   { to: '/year-setup', label: 'Year setup' },
 ];
 
+const TEACHER_NAV = [
+  { to: '/home', label: 'Home' },
+  { to: '/attendance', label: 'Attendance' },
+  { to: '/classes', label: 'Classes' },
+  { to: '/marks', label: 'Marks' },
+  { to: '/announcements', label: 'Announcements' },
+];
+
 const STUDENT_NAV = [
   { to: '/home', label: 'Home' },
   { to: '/attendance', label: 'Attendance' },
@@ -40,18 +50,13 @@ const STUDENT_NAV = [
   { to: '/announcements', label: 'Announcements' },
 ];
 
-const TEACHER_NAV = [
-  { to: '/home', label: 'Home' },
-  { to: '/attendance', label: 'Attendance' },
-  { to: '/timetable', label: 'Timetable' },
-  { to: '/announcements', label: 'Announcements' },
-];
+type NavItem = { to: string; label: string };
 
-const MainNav = ({
+const RoleNav = ({
   items,
   className,
 }: {
-  items: { to: string; label: string }[];
+  items: NavItem[];
   className?: string;
 }) => (
   <nav aria-label="Main" className={className}>
@@ -78,16 +83,14 @@ export const AppShell = () => {
   const { user, role, logout } = useAuth();
   const notifications = useNotifications();
   const activeRequests = useIsFetching() + useIsMutating();
-
   const navItems =
     role === 'Admin'
       ? ADMIN_NAV
-      : role === 'Student'
-        ? STUDENT_NAV
-        : role === 'Teacher'
-          ? TEACHER_NAV
-          : [];
-  const hasNav = navItems.length > 0;
+      : role === 'Teacher'
+        ? TEACHER_NAV
+        : role === 'Student'
+          ? STUDENT_NAV
+          : null;
 
   const unread = (notifications.data ?? []).filter((n) => !n.isRead).length;
   const name = user?.details?.name ?? '';
@@ -125,12 +128,12 @@ export const AppShell = () => {
             <Wordmark variant="inline" />
           </Link>
 
-          {hasNav && (
-            <MainNav
+          {navItems ? (
+            <RoleNav
               items={navItems}
               className="ml-6 hidden items-center gap-1 xl:flex"
             />
-          )}
+          ) : null}
 
           <div className="ml-auto flex items-center gap-2">
             <Link
@@ -186,14 +189,14 @@ export const AppShell = () => {
           </div>
         </div>
 
-        {hasNav && (
+        {navItems ? (
           <div className="border-t border-muted xl:hidden">
-            <MainNav
+            <RoleNav
               items={navItems}
               className="mx-auto flex w-full max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 sm:px-6"
             />
           </div>
-        )}
+        ) : null}
       </header>
 
       <main

@@ -99,9 +99,11 @@ request is actually made without it.
 | Route              | State                                                                     |
 | ------------------ | ------------------------------------------------------------------------- |
 | `/login`           | Built. School ID + password, handles 401 / 429 / offline.                 |
-| `/home`            | Built for `Admin`. Shows a "not built yet" panel for the other two roles. |
-| `/attendance`      | Built. Admin attendance marking, matching the app.                        |
-| `/announcements`   | Built. Feed, detail, and create / edit / delete.                          |
+| `/home`            | Built for `Admin` and `Teacher`. Student shows a "not built yet" panel.   |
+| `/attendance`      | Built. Attendance marking for Admin and Teacher (`?sectionId=` supported). |
+| `/classes`         | Built for Teacher. Their sections, subject assignments and students.      |
+| `/marks`           | Built for Teacher. Assessments, mark entry and saved-mark view.           |
+| `/announcements`   | Built. Feed, detail, and (Admin) create / edit / delete.                  |
 | `/fees`            | Built. Fee structures, invoices, counter payments, voids and refunds.     |
 | `/school`          | Built. Overview, students, staffing, promotion and pass-out.              |
 | `/notifications`   | Built. List, unread filter, detail modal with mark-as-read.               |
@@ -111,8 +113,12 @@ request is actually made without it.
 | `/profile`         | Built. Account details, stats, profile picture and logout.                |
 | `/change-password` | Built. Current / new / confirm password with success confirmation.        |
 
-Teacher and Student portal screens are not built yet; their home route shows the
-same "not built yet" panel and the role-specific nav is deferred with them.
+Student portal screens are not built yet; the student home shows the same "not
+built yet" panel. Routes are role-scoped through `RequireRole`: `/attendance` is
+Admin + Teacher, `/classes` and `/marks` are Teacher-only, and `/fees`,
+`/school`, `/timetable`, `/calendar-admin` and `/year-setup` are Admin-only.
+The top-bar nav switches with the signed-in role, matching
+`app/(tabs)/_layout.tsx`.
 
 `RequireAuth` records the requested path in router state, so a deep link that
 bounces through `/login` comes back to where it was going instead of dumping the
@@ -129,9 +135,22 @@ Three reads, all mirrored from the app:
 | `useNotifications`       | `GET /notification`        | signed in          |
 
 The admin dashboard is an Admin-only route on the server (`@Roles('Admin')`), so
-the query is disabled for other roles rather than fired and 403'd. That is also
-why a Teacher's home renders the placeholder panel: there is no endpoint behind
-it to render.
+the query is disabled for other roles rather than fired and 403'd.
+
+The Teacher home mirrors `app/components/home/main/Teacher.tsx` with its own
+reads:
+
+| Hook                 | Endpoint                   | Gated on                                   |
+| -------------------- | -------------------------- | ------------------------------------------ |
+| `useGetMySections`   | `GET /sections/mine`       | `role === 'Teacher'`                       |
+| `useTodaysTimetable` | `GET /time-table/todays`   | `role === 'Teacher'`                       |
+| `useCheckStatus`     | `GET /attendance/status`   | per section card, Teacher / Admin          |
+| `useToday`           | `GET /dashboard/today`     | signed in                                  |
+
+`/classes` uses `/sections/mine` (the teacher-scoped list) instead of every
+section in the school, and `/marks` follows the same section → subject →
+assessment flow as the app, including unsaved-marks guards when switching
+selection.
 
 Differences from `app/components/home/main/Admin.tsx`, all deliberate:
 

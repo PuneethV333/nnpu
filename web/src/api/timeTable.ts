@@ -5,18 +5,23 @@ import {
   periodArraySchema,
   periodViewSchema,
   sectionTimetableEditorSchema,
-  timetableDaySchema,
   timetableSchema,
+  todaysTimetableSchema,
   type CreatePeriodBody,
   type DeletePeriodResponse,
   type PeriodView,
   type SectionTimetableEditor,
   type Stream,
-  type TimetableDay,
   type TimetableSlotInput,
   type TimetableWeek,
   type UpdatePeriodBody,
 } from '@/types/timeTable';
+
+/** The signed-in teacher's periods for the current school day, or null on Sunday. */
+export const getTodaysTimetable = async () => {
+  const res = await api.get('/time-table/todays');
+  return todaysTimetableSchema.parse(res.data);
+};
 
 export const getPeriods = async (stream: Stream): Promise<PeriodView[]> => {
   const res = await api.get('/time-table/periods', {
@@ -78,10 +83,4 @@ export const replaceSectionSlots = async (
 export const getTimeTable = async (): Promise<TimetableWeek> => {
   const res = await api.get('/time-table');
   return timetableSchema.parse(res.data);
-};
-
-export const getTodaysTimeTable = async (): Promise<TimetableDay | null> => {
-  const res = await api.get('/time-table/todays');
-  if (res.data === null) return null;
-  return timetableDaySchema.parse(res.data);
 };

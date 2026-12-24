@@ -24,6 +24,8 @@ import NotFoundPage from '@/routes/site/NotFoundPage';
 const PortalHomePage = lazy(() => import('@/routes/HomePage'));
 const AttendancePage = lazy(() => import('@/routes/AttendancePage'));
 const AnnouncementsPage = lazy(() => import('@/routes/AnnouncementsPage'));
+const ClassesPage = lazy(() => import('@/routes/ClassesPage'));
+const MarksPage = lazy(() => import('@/routes/MarksPage'));
 const FeesPage = lazy(() => import('@/routes/FeesPage'));
 const SchoolPage = lazy(() => import('@/routes/SchoolPage'));
 const NotificationsPage = lazy(() => import('@/routes/NotificationsPage'));
@@ -59,6 +61,11 @@ const AttendanceRoute = () => {
   return role === 'Student' ? <StudentAttendancePage /> : <AttendancePage />;
 };
 
+const MarksRoute = () => {
+  const { role } = useAuth();
+  return role === 'Student' ? <StudentMarksPage /> : <MarksPage />;
+};
+
 const FeesRoute = () => {
   const { role } = useAuth();
   return role === 'Student' ? <StudentFeesPage /> : <FeesPage />;
@@ -66,7 +73,7 @@ const FeesRoute = () => {
 
 const TimetableRoute = () => {
   const { role } = useAuth();
-  return role === 'Admin' ? <TimetablePage /> : <StudentTimetablePage />;
+  return role === 'Student' ? <StudentTimetablePage /> : <TimetablePage />;
 };
 
 const ProfileRoute = () => {
@@ -110,59 +117,42 @@ export default function App() {
                   <Route path="/home" element={<HomeRoute />} />
                   <Route path="/attendance" element={<AttendanceRoute />} />
                   <Route
-                    path="/marks"
-                    element={
-                      <RequireRole allow={['Student']}>
-                        <StudentMarksPage />
-                      </RequireRole>
-                    }
-                  />
-                  <Route
                     path="/announcements"
                     element={<AnnouncementsPage />}
                   />
                   <Route
-                    path="/fees"
-                    element={
-                      <RequireRole allow={['Admin', 'Student']}>
-                        <FeesRoute />
-                      </RequireRole>
-                    }
-                  />
-                  <Route
-                    path="/school"
-                    element={
-                      <RequireRole allow={['Admin']}>
-                        <SchoolPage />
-                      </RequireRole>
-                    }
-                  />
-                  <Route
                     path="/notifications"
                     element={<NotificationsPage />}
-                  />
-                  <Route path="/timetable" element={<TimetableRoute />} />
-                  <Route
-                    path="/calendar-admin"
-                    element={
-                      <RequireRole allow={['Admin']}>
-                        <CalendarAdminPage />
-                      </RequireRole>
-                    }
-                  />
-                  <Route
-                    path="/year-setup"
-                    element={
-                      <RequireRole allow={['Admin']}>
-                        <YearSetupPage />
-                      </RequireRole>
-                    }
                   />
                   <Route path="/profile" element={<ProfileRoute />} />
                   <Route
                     path="/change-password"
                     element={<ChangePasswordPage />}
                   />
+
+                  <Route
+                    element={<RequireRole roles={['Teacher', 'Student']} />}
+                  >
+                    <Route path="/marks" element={<MarksRoute />} />
+                  </Route>
+
+                  <Route element={<RequireRole roles={['Teacher']} />}>
+                    <Route path="/classes" element={<ClassesPage />} />
+                  </Route>
+
+                  <Route element={<RequireRole roles={['Admin', 'Student']} />}>
+                    <Route path="/fees" element={<FeesRoute />} />
+                    <Route path="/timetable" element={<TimetableRoute />} />
+                  </Route>
+
+                  <Route element={<RequireRole roles={['Admin']} />}>
+                    <Route path="/school" element={<SchoolPage />} />
+                    <Route
+                      path="/calendar-admin"
+                      element={<CalendarAdminPage />}
+                    />
+                    <Route path="/year-setup" element={<YearSetupPage />} />
+                  </Route>
                 </Route>
               </Route>
             </Routes>

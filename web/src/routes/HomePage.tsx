@@ -9,12 +9,14 @@ import { StatsRow } from '@/components/home/StatsRow';
 import { OverviewCards } from '@/components/home/OverviewCards';
 import { QuickActions } from '@/components/home/QuickActions';
 import { AnnouncementsSection } from '@/components/home/AnnouncementsSection';
+import { TeacherHome } from '@/components/home/TeacherHome';
 import { formatLongDay, greetingFor, parseDayKey } from '@/lib/date';
 
 /**
- * The admin home — the web counterpart of
- * `app/components/home/main/Admin.tsx`, in the same order: greeting, school
- * counts, today's day type, Overview, Quick actions, Announcements.
+ * The portal home — Admin or Teacher, each the web counterpart of its own
+ * screen in `app/components/home/main/`. Admin: greeting, school counts,
+ * today's day type, Overview, Quick actions, Announcements. Teacher: greeting,
+ * today's classes, My sections, Quick actions, Announcements.
  *
  * Two deliberate differences from the phone:
  *
@@ -32,6 +34,7 @@ export default function HomePage() {
 
   const { user, role } = useAuth();
   const isAdmin = role === 'Admin';
+  const isTeacher = role === 'Teacher';
 
   const dashboardQuery = useAdminDashboard();
   const todayQuery = useToday();
@@ -102,6 +105,12 @@ export default function HomePage() {
             isError={announcementsQuery.isError}
           />
         </>
+      ) : isTeacher ? (
+        <TeacherHome
+          announcements={announcementsQuery.data ?? []}
+          announcementsLoading={announcementsQuery.isLoading}
+          announcementsError={announcementsQuery.isError}
+        />
       ) : (
         <div className="rounded-3xl border border-border bg-card px-6 py-12 text-center">
           <span
@@ -114,9 +123,8 @@ export default function HomePage() {
             Your home is on the way
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-            The {role?.toLowerCase()} home is not built yet — the admin
-            dashboard came first. Your attendance, marks and timetable will
-            appear here once it is.
+            The student home is not built yet. Your attendance, marks and
+            timetable will appear here once it is.
           </p>
           <Link
             to="/notifications"

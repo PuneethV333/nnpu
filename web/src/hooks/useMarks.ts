@@ -1,6 +1,84 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
-import { getMyMarks, getPendingAssessments } from '@/api/marks';
+import {
+  createAssessment,
+  enterMarks,
+  getAssessmentMarks,
+  getAssessments,
+  getMyMarks,
+  getMySubjects,
+  getPendingAssessments,
+} from '@/api/marks';
+import type {
+  Assessment,
+  CreateAssessmentBody,
+  EnterMarksBody,
+} from '@/types/marks';
+
+export const useGetMySubjects = (sectionId: string) => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['marks', 'my-subjects', sectionId],
+    queryFn: () => getMySubjects(sectionId),
+    enabled: isAuthenticated && role === 'Teacher' && !!sectionId,
+  });
+};
+
+export const useGetAssessments = (sectionId: string, subjectId: string) => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['marks', 'assessments', sectionId, subjectId],
+    queryFn: () => getAssessments(sectionId, subjectId),
+    enabled:
+      isAuthenticated && role === 'Teacher' && !!sectionId && !!subjectId,
+  });
+};
+
+export const useGetAssessmentMarks = (assessmentId: string) => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['marks', 'assessment-marks', assessmentId],
+    queryFn: () => getAssessmentMarks(assessmentId),
+    enabled: isAuthenticated && role === 'Teacher' && !!assessmentId,
+    staleTime: 30_000,
+  });
+};
+
+export const useCreateAssessment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ['marks', 'assessment', 'create'],
+    mutationFn: (body: CreateAssessmentBody) => createAssessment(body),
+    onSuccess: (created, body) => {
+      // Put the new assessment into the list it belongs to immediately, so
+      // selecting it right after creation finds it without waiting for a
+      // refetch.
+      queryClient.setQueryData<Assessment[]>(
+        ['marks', 'assessments', body.sectionId, body.subjectId],
+        (existing) => (existing ? [...existing, created] : [created]),
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ['marks', 'assessments'],
+      });
+    },
+  });
+};
+
+export const useEnterMarks = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ['marks', 'enter'],
+    mutationFn: (body: EnterMarksBody) => enterMarks(body),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['marks', 'assessment-marks'],
+        }),
+        queryClient.invalidateQueries({ queryKey: ['marks', 'assessments'] }),
+      ]);
+    },
+  });
+};
 
 export const useGetMyMarks = (subjectId?: string) => {
   const { isAuthenticated, role } = useAuth();

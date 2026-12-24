@@ -93,20 +93,13 @@ export type CreatePeriodBody = {
 
 export type UpdatePeriodBody = Partial<CreatePeriodBody>;
 
-export type TimetableSlotInput = {
-  day: WeekDay;
-  periodId: string;
-  subjectId: string;
-  teacherId?: string | null;
-  combinationId?: string | null;
-  language?: z.infer<typeof secondLanguageSchema> | null;
-};
-
+/** The signed-in user's own timetable (`/time-table`, `/time-table/todays`). */
 export const timetableOptionSchema = z.object({
   subject: z.string(),
   teacher: z.string().nullable(),
   language: z.string().nullable(),
   combination: z.string().nullable(),
+  // Populated on a teacher's own timetable; null on the student view.
   section: z.string().nullable(),
 });
 export type TimetableOption = z.infer<typeof timetableOptionSchema>;
@@ -127,6 +120,18 @@ export const timetableDaySchema = z.object({
   slots: z.array(timetableSlotSchema),
 });
 export type TimetableDay = z.infer<typeof timetableDaySchema>;
+
+/** `GET /time-table/todays` answers null on a Sunday. */
+export const todaysTimetableSchema = timetableDaySchema.nullable();
+
+export type TimetableSlotInput = {
+  day: WeekDay;
+  periodId: string;
+  subjectId: string;
+  teacherId?: string | null;
+  combinationId?: string | null;
+  language?: z.infer<typeof secondLanguageSchema> | null;
+};
 
 export const timetableSchema = z.array(timetableDaySchema);
 export type TimetableWeek = z.infer<typeof timetableSchema>;

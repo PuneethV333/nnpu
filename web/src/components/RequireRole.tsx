@@ -1,27 +1,21 @@
-import type { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import type { Role } from '@/types/auth';
 
 /**
- * Client-side role gate for portal routes.
+ * Route guard for role-specific screens.
  *
- * The backend enforces roles on every endpoint; this only keeps a signed-in
- * user from landing on a screen built for another role and staring at 403s.
- * Unauthorised visits go back to the role's own home.
+ * The backend already refuses out-of-role requests, but a Teacher landing on
+ * the fees screen (or an Admin opening the teacher marks screen) would then
+ * see a wall of failed requests. Sending them home keeps the portal honest
+ * about who each screen is for.
  */
-export const RequireRole = ({
-  allow,
-  children,
-}: {
-  allow: Role[];
-  children: ReactNode;
-}) => {
+export const RequireRole = ({ roles }: { roles: Role[] }) => {
   const { role } = useAuth();
 
-  if (!role || !allow.includes(role)) {
+  if (!role || !roles.includes(role)) {
     return <Navigate to="/home" replace />;
   }
 
-  return <>{children}</>;
+  return <Outlet />;
 };

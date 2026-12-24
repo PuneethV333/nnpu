@@ -3,6 +3,7 @@ import { useAuth } from './useAuth';
 import {
   assignSubjects,
   getAllSections,
+  getMySections,
   getSectionAssignments,
   setClassTeacher,
 } from '@/api/sections';
@@ -17,6 +18,16 @@ export const useGetAllSections = () => {
     queryKey: ['sections', 'all'],
     queryFn: getAllSections,
     enabled: isAuthenticated && (role === 'Teacher' || role === 'Admin'),
+  });
+};
+
+/** Teacher-scoped list: sections they are class teacher of or teach a subject in. */
+export const useGetMySections = () => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['sections', 'mine'],
+    queryFn: getMySections,
+    enabled: isAuthenticated && role === 'Teacher',
   });
 };
 

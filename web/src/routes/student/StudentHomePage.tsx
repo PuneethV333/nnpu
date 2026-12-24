@@ -5,7 +5,7 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { useToday } from '@/hooks/useDashboard';
 import { useLatestAnnouncements } from '@/hooks/useAnnouncements';
 import { useGetMySummary } from '@/hooks/useAttendance';
-import { useGetTodaysTimeTable } from '@/hooks/useTimeTable';
+import { useTodaysTimetable } from '@/hooks/useTimeTable';
 import { DayTypeChip } from '@/components/DayTypeChip';
 import { AnnouncementsSection } from '@/components/home/AnnouncementsSection';
 import { ProgressCard } from '@/components/attendance/ProgressCard';
@@ -39,7 +39,7 @@ export default function StudentHomePage() {
     todayDate.getMonth(),
   );
   const summaryQuery = useGetMySummary(monthFrom, monthTo);
-  const timetableQuery = useGetTodaysTimeTable();
+  const timetableQuery = useTodaysTimetable();
 
   const name = user?.details?.name ?? '';
   const section = user?.section;
