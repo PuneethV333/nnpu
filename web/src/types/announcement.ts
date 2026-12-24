@@ -15,6 +15,15 @@ export const announcementTypeSchema = z.enum([
 ]);
 export type AnnouncementType = z.infer<typeof announcementTypeSchema>;
 
+export const announcementAudienceSchema = z.enum([
+  'Global',
+  'School',
+  'Section',
+]);
+export type AnnouncementAudience = z.infer<
+  typeof announcementAudienceSchema
+>;
+
 /**
  * One row of `GET /announcement/latest`.
  *
@@ -39,10 +48,40 @@ export const latestAnnouncementSchema = z.object({
 });
 export type LatestAnnouncement = z.infer<typeof latestAnnouncementSchema>;
 
+const sourceSchema = z.enum(['db', 'redis']);
+
 export const latestAnnouncementsResponseSchema = z.object({
   data: z.array(latestAnnouncementSchema),
-  source: z.enum(['db', 'redis']),
+  source: sourceSchema,
 });
 export type LatestAnnouncementsResponse = z.infer<
   typeof latestAnnouncementsResponseSchema
 >;
+
+export const announcementDetailResponseSchema = z.object({
+  data: latestAnnouncementSchema,
+  source: sourceSchema,
+});
+
+export const deleteAnnouncementResponseSchema = z.object({
+  deleted: z.boolean(),
+  id: z.string(),
+});
+export type DeleteAnnouncementResponse = z.infer<
+  typeof deleteAnnouncementResponseSchema
+>;
+
+export const ANNOUNCEMENT_BODY_MAX_LENGTH = 1000;
+
+export interface CreateAnnouncementBody {
+  title: string;
+  body: string;
+  type: AnnouncementType;
+  audience: AnnouncementAudience;
+  isPinned?: boolean;
+  examEndsAt?: string;
+  imageUrl?: string | null;
+  sectionId?: string;
+}
+
+export type UpdateAnnouncementBody = Partial<CreateAnnouncementBody>;

@@ -24,7 +24,31 @@ const ADMIN_NAV = [
   { to: '/announcements', label: 'Announcements' },
   { to: '/fees', label: 'Fees' },
   { to: '/school', label: 'School' },
+  { to: '/timetable', label: 'Timetable' },
+  { to: '/calendar-admin', label: 'Calendar' },
+  { to: '/year-setup', label: 'Year setup' },
 ];
+
+const AdminNav = ({ className }: { className?: string }) => (
+  <nav aria-label="Main" className={className}>
+    {ADMIN_NAV.map((item) => (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        className={({ isActive }) =>
+          cn(
+            'shrink-0 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
+            isActive
+              ? 'bg-accent-soft text-accent'
+              : 'text-muted-foreground hover:bg-muted hover:text-primary',
+          )
+        }
+      >
+        {item.label}
+      </NavLink>
+    ))}
+  </nav>
+);
 
 export const AppShell = () => {
   const { user, role, logout } = useAuth();
@@ -57,27 +81,7 @@ export const AppShell = () => {
           </Link>
 
           {role === 'Admin' && (
-            <nav
-              aria-label="Main"
-              className="ml-6 hidden items-center gap-1 lg:flex"
-            >
-              {ADMIN_NAV.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    cn(
-                      'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-accent-soft text-accent'
-                        : 'text-muted-foreground hover:bg-muted hover:text-primary',
-                    )
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
+            <AdminNav className="ml-6 hidden items-center gap-1 xl:flex" />
           )}
 
           <div className="ml-auto flex items-center gap-2">
@@ -94,7 +98,11 @@ export const AppShell = () => {
               )}
             </Link>
 
-            <div className="hidden items-center gap-2.5 border-l border-border py-1 pl-3 sm:flex">
+            <Link
+              to="/profile"
+              aria-label="Profile"
+              className="flex items-center gap-2.5 rounded-full border-l border-border py-1 pl-3 transition hover:opacity-80"
+            >
               {profilePic ? (
                 <img
                   src={profilePic}
@@ -109,13 +117,15 @@ export const AppShell = () => {
                   {initial}
                 </span>
               )}
-              <div className="hidden leading-tight sm:block">
-                <p className="max-w-[12rem] truncate text-[13px] font-semibold text-primary">
+              <span className="hidden leading-tight sm:block">
+                <span className="block max-w-[12rem] truncate text-[13px] font-semibold text-primary">
                   {name || 'Signed in'}
-                </p>
-                <p className="text-[11px] text-muted-foreground">{role}</p>
-              </div>
-            </div>
+                </span>
+                <span className="block text-[11px] text-muted-foreground">
+                  {role}
+                </span>
+              </span>
+            </Link>
 
             <button
               type="button"
@@ -127,6 +137,12 @@ export const AppShell = () => {
             </button>
           </div>
         </div>
+
+        {role === 'Admin' && (
+          <div className="border-t border-muted xl:hidden">
+            <AdminNav className="mx-auto flex w-full max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 sm:px-6" />
+          </div>
+        )}
       </header>
 
       <main

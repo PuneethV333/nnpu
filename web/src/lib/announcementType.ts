@@ -19,3 +19,32 @@ export const ANNOUNCEMENT_TYPE_COPY: Record<
   Normal: { label: 'Announcement', color: '#6B7280' },
   Exam: { label: 'Exam', color: '#DC2626' },
 };
+
+export const ANNOUNCEMENT_TYPE_ORDER: AnnouncementType[] = [
+  'Normal',
+  'Exam',
+  'Holiday',
+  'TimetableUpdate',
+  'ResultUpdate',
+];
+
+export const AUDIENCE_COPY: Record<
+  'Global' | 'School' | 'Section',
+  { label: string; hint: string }
+> = {
+  Global: { label: 'Everyone', hint: 'Visible to every school.' },
+  School: {
+    label: 'My school',
+    hint: 'Visible to everyone in your school.',
+  },
+  Section: {
+    label: 'One section',
+    hint: 'Visible only to students and teachers of a single section.',
+  },
+};
+
+export const AUDIENCE_ORDER: ('School' | 'Section' | 'Global')[] = [
+  'School',
+  'Section',
+  'Global',
+];

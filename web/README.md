@@ -96,18 +96,23 @@ request is actually made without it.
 
 ## Portal screens
 
-| Route            | State                                                                     |
-| ---------------- | ------------------------------------------------------------------------- |
-| `/login`         | Built. School ID + password, handles 401 / 429 / offline.                 |
-| `/home`          | Built for `Admin`. Shows a "not built yet" panel for the other two roles. |
-| `/attendance`    | Stub (`ComingSoonPage`).                                                  |
-| `/announcements` | Stub.                                                                     |
-| `/fees`          | Stub.                                                                     |
-| `/school`        | Stub.                                                                     |
-| `/notifications` | Stub.                                                                     |
+| Route              | State                                                                     |
+| ------------------ | ------------------------------------------------------------------------- |
+| `/login`           | Built. School ID + password, handles 401 / 429 / offline.                 |
+| `/home`            | Built for `Admin`. Shows a "not built yet" panel for the other two roles. |
+| `/attendance`      | Built. Admin attendance marking, matching the app.                        |
+| `/announcements`   | Built. Feed, detail, and create / edit / delete.                          |
+| `/fees`            | Built. Fee structures, invoices, counter payments, voids and refunds.     |
+| `/school`          | Built. Overview, students, staffing, promotion and pass-out.              |
+| `/notifications`   | Built. List, unread filter, detail modal with mark-as-read.               |
+| `/timetable`       | Built. Periods and section timetable editor.                              |
+| `/calendar-admin`  | Built. Year calendar editor (the public `/calendar` is the site page).    |
+| `/year-setup`      | Built. Three-step new academic year wizard.                               |
+| `/profile`         | Built. Account details, stats, profile picture and logout.                |
+| `/change-password` | Built. Current / new / confirm password with success confirmation.        |
 
-Every stub is a real route so no link on the home page is dead; each is deleted
-as its screen is built.
+Teacher and Student portal screens are not built yet; their home route shows the
+same "not built yet" panel and the role-specific nav is deferred with them.
 
 `RequireAuth` records the requested path in router state, so a deep link that
 bounces through `/login` comes back to where it was going instead of dumping the

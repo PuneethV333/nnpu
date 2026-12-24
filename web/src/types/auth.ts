@@ -91,3 +91,10 @@ export const MeResponseSchema = z.object({
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 export type CurrentUser = MeResponse['data'];
+
+export const studentSummarySchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+});
+export const studentSummaryArraySchema = z.array(studentSummarySchema);
+export type StudentSummary = z.infer<typeof studentSummarySchema>;

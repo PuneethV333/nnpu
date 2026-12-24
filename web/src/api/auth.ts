@@ -1,8 +1,10 @@
 import {
   LoginResponseSchema,
   MeResponseSchema,
+  studentSummaryArraySchema,
   type LoginResponse,
   type MeResponse,
+  type StudentSummary,
 } from '@/types/auth';
 import { api } from '@/lib/apiClient';
 
@@ -22,3 +24,23 @@ export async function getMe(): Promise<MeResponse> {
 export async function logout(): Promise<void> {
   await api.post('/auth/logout');
 }
+
+export async function changePassword(
+  oldPassWord: string,
+  newPassWord: string,
+): Promise<LoginResponse> {
+  const res = await api.post('/auth/change-password', {
+    oldPassWord,
+    newPassWord,
+  });
+  return LoginResponseSchema.parse(res.data);
+}
+
+export const getStudents = async (
+  sectionId: string,
+): Promise<StudentSummary[]> => {
+  const res = await api.get('/auth/students-details', {
+    params: { sectionId },
+  });
+  return studentSummaryArraySchema.parse(res.data);
+};

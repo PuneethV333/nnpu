@@ -15,3 +15,21 @@ export const formatMoney = (paise: number): string => {
     maximumFractionDigits: 2,
   })}`;
 };
+
+export const paiseToRupees = (paise: number): number => paise / 100;
+
+/** Rupees typed by an admin → integer paise, or `null` when invalid. */
+export const rupeesToPaise = (text: string): number | null => {
+  const cleaned = text.replace(/,/g, '').trim();
+  if (!/^\d+(\.\d{0,2})?$/.test(cleaned)) return null;
+
+  const [whole, fraction = ''] = cleaned.split('.');
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+};
+
+export const formatDate = (d: Date): string =>
+  d.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });

@@ -19,5 +19,14 @@ export const DAY_TYPE_COLOR: Record<DayType, string> = {
   Exam: '#4F46E5',
 };
 
+/** Order used by the calendar legend and day-type picker, from the app. */
+export const DAY_TYPES: DayType[] = [
+  'Working',
+  'Holiday',
+  'Exam',
+  'Event',
+  'Weekend',
+];
+
 export const dayTypeTint = (type: DayType): string =>
   `${DAY_TYPE_COLOR[type]}1A`;

@@ -31,3 +31,11 @@ export function requireApiBaseUrl(): string {
   }
   return apiBaseUrl;
 }
+
+const rawCloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+const rawUploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+
+export const cloudinaryConfig = {
+  cloudName: rawCloudName?.trim() ?? '',
+  uploadPreset: rawUploadPreset?.trim() ?? '',
+};
