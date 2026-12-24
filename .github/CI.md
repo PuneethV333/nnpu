@@ -94,6 +94,24 @@ flip that flag off.
 `production`; the sync action upserts those values on Expo servers before each
 run.
 
+`expo-updates` uses `runtimeVersion.policy: "fingerprint"`, so the runtime
+version is a hash of the native-affecting project inputs. Two details keep the
+GitHub action's fingerprint equal to the one EAS Build calculates, and keep
+JS-only deploys on EAS Update instead of minting a new runtime every commit:
+
+- `app/fingerprint.config.js` extends the `balanced` preset with
+  `ExpoConfigExtraSection`, excluding `extra` (the commit-pinned
+  `SENTRY_RELEASE`, `SENTRY_DSN` and `SENTRY_ENVIRONMENT`) from the
+  fingerprint. Put dynamic runtime-only values in `extra`; keep
+  native-affecting config out of it.
+- Before the deploy action runs, the workflow decodes
+  `GOOGLE_SERVICES_JSON_BASE64` / `GOOGLE_SERVICES_INFO_PLIST_BASE64` into the
+  app directory. Secret file env vars are only materialized on EAS builders,
+  so `eas env:exec` on the GitHub runner cannot see them; the fallback files
+  make the action and EAS Build hash identical Firebase config contents.
+  Without either step, EAS Build fails in `Configure expo-updates` with
+  "Runtime version calculated on local machine ... EAS ...".
+
 ### DB backup (disabled)
 The old R2 workflow is parked at `.github/disabled/db-backup.yml`. It needed
 `BACKUP_DATABASE_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,

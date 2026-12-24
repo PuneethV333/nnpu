@@ -37,6 +37,9 @@ export default ({ config }) => ({
     ...config.ios,
     googleServicesFile: googleServicesInfoPlist,
   },
+  // Runtime-only values. `fingerprint.config.js` skips `extra` so the
+  // per-commit SENTRY_RELEASE and per-environment Sentry config do not change
+  // the native runtime version.
   extra: {
     ...config.extra,
     SENTRY_DSN: sentryDsn,
