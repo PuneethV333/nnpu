@@ -60,11 +60,8 @@
       [
         "@sentry/react-native",
         {
-          "organization": "",
-          "project": "",
-          "authToken": "",
           "useNativeInit": true,
-          "disableAutoUpload": false
+          "disableAutoUpload": true
         }
       ]
     ],

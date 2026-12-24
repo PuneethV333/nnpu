@@ -66,6 +66,14 @@ file variables `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICES_INFO_PLIST`, which
 `ios.googleServicesFile`. `SENTRY_DSN` is read by `app.config.js` and injected
 into `Constants.expoConfig.extra` for the Sentry SDK.
 
+The Sentry Expo plugin sets `disableAutoUpload: true`: only the runtime DSN is
+configured, not a Sentry org/project/auth token, so release builds must not
+attempt to upload source maps. Gradle otherwise fails the build in
+`createBundleReleaseJsAndAssets_SentryUpload_*` with "An organization ID or
+slug is required". To enable source-map upload later, add `SENTRY_ORG`,
+`SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` to the EAS environment and flip that
+flag off.
+
 `eas.json` build profiles set `environment` to `development` / `preview` /
 `production`; the sync action upserts those values on Expo servers before each
 run.
