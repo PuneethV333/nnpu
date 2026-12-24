@@ -34,7 +34,7 @@ export const CalendarList = ({
         <section key={group.key} aria-label={group.label || undefined}>
           {showMonths && (
             <div className="mb-3 flex items-baseline justify-between gap-4">
-              <h3 className="font-display text-2xl text-primary">{group.label}</h3>
+              <h2 className="font-display text-2xl text-primary">{group.label}</h2>
               <span className="text-xs font-medium text-muted-foreground">
                 {group.entries.length}{' '}
                 {group.entries.length === 1 ? 'entry' : 'entries'}
