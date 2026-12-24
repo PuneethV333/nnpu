@@ -1,7 +1,8 @@
+import { errorMessage } from './errorMessage';
+
 /** HTTP status on an axios-style error, or null when there is no response. */
 export const errorStatus = (err: unknown): number | null => {
-  const status = (err as { response?: { status?: unknown } })?.response
-    ?.status;
+  const status = (err as { response?: { status?: unknown } })?.response?.status;
   return typeof status === 'number' ? status : null;
 };
 
@@ -23,12 +24,7 @@ export const friendlyErrorMessage = (
   if (status === 503) {
     return 'The server is waking up or temporarily unavailable. Please try again in a moment.';
   }
-  const message = (err as { response?: { data?: { message?: unknown } } })
-    ?.response?.data?.message;
-  if (Array.isArray(message)) return message.join(' ');
-  if (typeof message === 'string' && message) return message;
-  if (err instanceof Error && err.message) return err.message;
-  return fallback;
+  return errorMessage(err, fallback);
 };
 
 /**

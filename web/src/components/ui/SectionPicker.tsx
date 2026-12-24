@@ -12,12 +12,14 @@ export const SectionPicker = ({
   selectedId,
   onSelect,
   sortByStudentCount = true,
+  disabled = false,
   className,
 }: {
   sections: Section[];
   selectedId: string;
   onSelect: (sectionId: string) => void;
   sortByStudentCount?: boolean;
+  disabled?: boolean;
   className?: string;
 }) => {
   const sorted = useMemo(() => {
@@ -35,10 +37,11 @@ export const SectionPicker = ({
           <button
             key={section.id}
             type="button"
+            disabled={disabled}
             aria-pressed={active}
             onClick={() => onSelect(section.id)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm font-medium transition',
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60',
               active
                 ? 'border-accent bg-accent text-white'
                 : 'border-border bg-card text-label hover:bg-muted',

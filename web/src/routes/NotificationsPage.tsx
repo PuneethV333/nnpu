@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { BellOff, Check, RefreshCw } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { useToast } from '@/hooks/useToast';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useMarkNotificationRead } from '@/hooks/useProfile';
 import { NOTIFICATION_META } from '@/lib/notificationMeta';
+import { errorMessage } from '@/lib/errorMessage';
 import { cn } from '@/lib/cn';
 import type { Notification } from '@/types/notification';
 import {
@@ -13,11 +15,7 @@ import {
   PageHeader,
 } from '@/components/ui/Primitives';
 import { Modal } from '@/components/ui/Modal';
-import {
-  EmptyState,
-  ErrorState,
-  SkeletonRows,
-} from '@/components/ui/Feedback';
+import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/Feedback';
 
 const formatTimestamp = (d: Date): string => {
   const now = new Date();
@@ -100,6 +98,7 @@ export default function NotificationsPage() {
   usePageTitle('Notifications');
   const { data, isLoading, isError, isFetching, refetch } = useNotifications();
   const { mutate: markRead } = useMarkNotificationRead();
+  const { showToast } = useToast();
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [selected, setSelected] = useState<Notification | null>(null);
 
@@ -114,7 +113,16 @@ export default function NotificationsPage() {
   );
 
   const openNotification = (item: Notification) => {
-    if (!item.isRead) markRead(item.id);
+    if (!item.isRead) {
+      markRead(item.id, {
+        onError: (err) =>
+          showToast({
+            tone: 'error',
+            title: "Couldn't mark as read",
+            message: errorMessage(err),
+          }),
+      });
+    }
     setSelected(item);
   };
 
@@ -175,9 +183,7 @@ export default function NotificationsPage() {
         <Card>
           <EmptyState
             icon={onlyUnread ? Check : BellOff}
-            title={
-              onlyUnread ? "You're all caught up" : 'No notifications yet'
-            }
+            title={onlyUnread ? "You're all caught up" : 'No notifications yet'}
             subtitle={
               onlyUnread
                 ? 'Nothing unread right now.'

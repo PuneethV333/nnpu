@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Image as ImageIcon, Send, Trash2, Check } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/useToast';
 import {
   useCreateAnnouncement,
   useUpdateAnnouncement,
@@ -71,9 +72,7 @@ const Toggle = ({
       onClick={() => onChange(!checked)}
       className={cn(
         'relative h-7 w-12 shrink-0 rounded-full border transition',
-        checked
-          ? 'border-accent bg-accent'
-          : 'border-border bg-muted',
+        checked ? 'border-accent bg-accent' : 'border-border bg-muted',
       )}
     >
       <span
@@ -95,6 +94,7 @@ export const AnnouncementFormModal = ({
 }) => {
   const isEdit = !!initial;
   const { user } = useAuth();
+  const { showToast } = useToast();
   const hasSchool = !!user?.school?.id;
 
   const { data: sections } = useGetAllSections();
@@ -146,9 +146,7 @@ export const AnnouncementFormModal = ({
   const examEndIso = examEndDate ? endOfDayIso(examEndDate) : '';
   const mustProvideFutureExamDate =
     isExam &&
-    (!isEdit ||
-      initial?.type !== 'Exam' ||
-      examEndDate !== initialExamEndDate);
+    (!isEdit || initial?.type !== 'Exam' || examEndDate !== initialExamEndDate);
   const examDateValid =
     !mustProvideFutureExamDate ||
     (!!examEndIso && new Date(examEndIso).getTime() > new Date().getTime());
@@ -161,10 +159,7 @@ export const AnnouncementFormModal = ({
 
   const onFilePicked = (file: File | undefined) => {
     if (!file) return;
-    if (
-      !cloudinaryConfig.cloudName ||
-      !cloudinaryConfig.uploadPreset
-    ) {
+    if (!cloudinaryConfig.cloudName || !cloudinaryConfig.uploadPreset) {
       setFormError(
         'Image uploads are not set up in this build. Ask an admin to configure Cloudinary.',
       );
@@ -197,9 +192,15 @@ export const AnnouncementFormModal = ({
       create.mutate(
         { body: payload, image: pickedImage },
         {
-          onSuccess: onClose,
-          onError: (err) =>
-            setFormError(errorMessage(err, 'Could not post')),
+          onSuccess: () => {
+            showToast({
+              tone: 'success',
+              title: 'Announcement posted',
+              message: trimmedTitle,
+            });
+            onClose();
+          },
+          onError: (err) => setFormError(errorMessage(err, 'Could not post')),
         },
       );
       return;
@@ -231,9 +232,15 @@ export const AnnouncementFormModal = ({
     update.mutate(
       { id: initial.id, body: diff, image },
       {
-        onSuccess: onClose,
-        onError: (err) =>
-          setFormError(errorMessage(err, 'Could not update')),
+        onSuccess: () => {
+          showToast({
+            tone: 'success',
+            title: 'Announcement updated',
+            message: trimmedTitle,
+          });
+          onClose();
+        },
+        onError: (err) => setFormError(errorMessage(err, 'Could not update')),
       },
     );
   };
@@ -456,9 +463,7 @@ export const AnnouncementFormModal = ({
               <div>
                 <FieldLabel>Section</FieldLabel>
                 {!sections || sections.length === 0 ? (
-                  <p className="text-sm text-subtle">
-                    No sections available.
-                  </p>
+                  <p className="text-sm text-subtle">No sections available.</p>
                 ) : (
                   <SectionPicker
                     sections={sections}
