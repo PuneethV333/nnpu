@@ -31,6 +31,7 @@ import { SectionsModule } from './sections/sections.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { CombinationsModule } from './combinations/combinations.module';
 import { SubjectsModule } from './subjects/subjects.module';
+import { SentryModule } from './sentry/sentry.module';
 
 @Module({
   imports: [
@@ -107,6 +108,12 @@ import { SubjectsModule } from './subjects/subjects.module';
           .integer()
           .min(1000)
           .default(1800000),
+        // Sentry error/performance monitoring. SENTRY_DSN is optional — when
+        // absent the SDK is not initialised and no events are sent (soft-fail).
+        SENTRY_DSN: Joi.string().uri().optional(),
+        SENTRY_RELEASE: Joi.string().optional(),
+        SENTRY_TRACES_SAMPLE_RATE: Joi.number().min(0).max(1).default(0),
+        SENTRY_PROFILES_SAMPLE_RATE: Joi.number().min(0).max(1).default(0),
       }),
     }),
     ThrottlerModule.forRootAsync({
@@ -154,6 +161,7 @@ import { SubjectsModule } from './subjects/subjects.module';
     DashboardModule,
     CombinationsModule,
     SubjectsModule,
+    SentryModule,
   ],
   controllers: [AppController],
   providers: [

@@ -1,3 +1,4 @@
+import dotenv from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
@@ -8,8 +9,25 @@ import compression from 'compression';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggerService } from '@/logger/logger.service';
 import { ConfigService } from '@nestjs/config';
+import { SentryService } from '@/sentry/sentry.service';
+
+// Load .env as early as possible so Sentry (initialised below) can read
+// SENTRY_DSN and friends before Nest's ConfigModule bootstraps.
+dotenv.config();
 
 async function bootstrap() {
+  // Sentry must be initialised before NestFactory.create so that crashes
+  // during bootstrap itself are captured. ConfigService/LoggerService are
+  // instantiated directly here (rather than injected) because the DI
+  // container does not exist yet. Block-scoped so they don't collide with
+  // the DI-resolved instances obtained after NestFactory.create below.
+  {
+    const configService = new ConfigService();
+    const logger = new LoggerService();
+    const sentry = new SentryService(configService, logger);
+    sentry.init();
+  }
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
     bufferLogs: true,
