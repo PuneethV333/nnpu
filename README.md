@@ -85,9 +85,13 @@ feature/
 ## Prisma conventions
 
 - IDs: `@id @default(cuid())` except `User`/`RefreshToken` which use
-  `@default(uuid())` — this is pre-existing and intentional.
-- Every model has `createdAt DateTime @default(now())` and
-  `updatedAt DateTime @updatedAt`.
+  `@default(uuid())` and `IdSequence.id` which is a manually supplied
+  bucket key — these are pre-existing and intentional.
+- Timestamps: most models carry both `createdAt DateTime @default(now())`
+  and `updatedAt DateTime @updatedAt`. Existing exceptions are intentional —
+  `Period` has neither, `Notification` and `RefreshToken` have `createdAt`
+  only, and `IdSequence` has `updatedAt` only. Follow the sibling model when
+  adding a new one; don't churn existing shapes for consistency.
 - Relations: named relations (`@relation("SomeName", ...)`) used
   wherever a model has multiple relations to the same target. **Every
   new relation field needs its reverse side declared on the other
@@ -103,10 +107,9 @@ feature/
   hygiene — e.g. `Section.@@unique([classId, session, academicYearId])`
   has no `stream` in it, so session values must be stream-disambiguated
   internally (see "Session keys vs. session labels" below).
-- The `ReportCard` Prisma model and `ReportCardStatus` enum remain in the
-  schema on purpose even though the report-card module and BullMQ
-  dependencies were removed (the feature is parked, not cancelled).
-- `src/marks/types/reportCard.type.ts` is NOT dead despite the name —
+- The `ReportCard` Prisma model and `ReportCardStatus` enum were removed
+  along with the parked report-card module and BullMQ dependencies.
+- `src/marks/types/reportCard.type.ts` is legacy-named but NOT dead —
   `MarksService` imports `SubjectResultDto` from it.
 
 ## Session keys vs. session labels (do not conflate)
@@ -117,16 +120,24 @@ than a thrown error. Never construct a session value by string
 manipulation at a call site — use the shared helpers in
 `common/utils/section-session.util.ts`:
 
-- `sectionSessionKey()` builds the stored key as `"SCI-A"` / `"COM-B"`.
-  It MUST be stream-prefixed because `Section`'s composite unique is
-  `[classId, session, academicYearId]` with no `stream` column — without
-  the prefix, Science "A" and Commerce "A" in one class would be the same
-  row.
-- `sectionDisplayName()` builds the visible name as `"1-SCI-A"`. It is
-  derived from a `name` field, not from the key, so it can never drift.
-- `authIdSessionSegment()` returns the **plain** label segment (`"A"`)
-  for authIds, never the key. Auth IDs are fixed-width, so a
-  multi-character segment would shift every following digit.
+- `sectionSessionKey(stream, label)` builds the stored key as `"SCI-A"` /
+  `"COM-B"`. It MUST be stream-prefixed because `Section`'s composite
+  unique is `[classId, session, academicYearId]` with no `stream` column —
+  without the prefix, Science "A" and Commerce "A" in one class would be
+  the same row.
+- `sectionName(className, sessionKey)` builds the canonical stored
+  `Section.name` as `"<className>-<sessionKey>"` (e.g. `"1-SCI-A"`).
+  Taking the class name as an argument prevents a section from lying
+  about which class it belongs to.
+- `sectionDisplayName(sessionKey)` strips the stream prefix to the plain
+  label (`"SCI-A"` → `"A"`); also used for the plain `session` field
+  recorded on a User.
+- `sectionStream(sessionKey)` resolves `"SCI-A"` → `Science`,
+  `"COM-B"` → `Commerce` (or `null` if unprefixed).
+- `authIdSessionSegment(sessionKey)` returns the **plain** label segment
+  (`"A"`) for authIds, never the key, and rejects labels longer than one
+  character. Auth IDs are fixed-width, so a multi-character segment would
+  shift every following digit.
 
 ## Auth, guards & rate limiting
 
@@ -134,11 +145,12 @@ manipulation at a call site — use the shared helpers in
   (or `'Teacher'`, `'Student'`) on every protected route. Public routes
   (e.g. Razorpay webhook, `/v1/health`) explicitly have no guard and are
   commented as intentionally public.
-- **Rate limiting:** `@Throttle({ default: { limit: N, ttl: 60000 } })`
-  per-route, tuned to the route's actual risk (mutation endpoints get
-  tighter limits than reads). Production uses Redis-backed throttling so
-  multiple Cloud Run instances share limits; it fails open if Redis is
-  unreachable.
+- **Rate limiting:** 100 req/min global default, with per-route
+  `@Throttle({ default: { limit: N, ttl: 60000 } })` overrides tuned to the
+  route's actual risk (mutation endpoints get tighter limits than reads).
+  `/v1/health` and `/v1/internal/*` opt out with `@SkipThrottle()`.
+  Production uses Redis-backed throttling so multiple Cloud Run instances
+  share limits; it fails open if Redis is unreachable.
 - Every service method that needs the current user resolves it the same
   way, via a private `resolveUser(authId)` helper:
   ```typescript
@@ -193,15 +205,24 @@ mint a whole cohort of accounts.
   BEFORE the combination lookup; otherwise a Commerce row in a `SCI-A`
   section resolves against the Science combination table and is written
   as a Science student.
-- The import is **all-or-nothing**: any row failure rolls back the whole
-  transaction, including `idSequence` bumps (no burned serial numbers),
-  and authIds are generated inside the transaction.
-- Duplicate emails are pre-checked before writing because
-  `PersonalDetails.email` is unique.
-- Email failures do NOT roll back the account; the response reports
-  `emailFailed` instead of throwing.
-- `DEFAULT_PASSWORD` is `nnpu123`, shared by the whole cohort (explicit
-  decision; the email asks recipients to change it).
+- Rows rejected by CSV validation (including in-file duplicate emails),
+  wrong-stream checks or unknown combination codes are collected in
+  `skipped` with line numbers and reasons; if every row is rejected the
+  request is a 400. Those skipped rows are the only partial-import path.
+- Any valid row that fails to write rolls back the whole transaction,
+  including `idSequence` bumps (no burned serial numbers). AuthIds are
+  generated inside the transaction so a rollback leaves no gaps.
+- Emails already registered to an account are pre-checked before writing
+  (400 naming them) because `PersonalDetails.email` is unique and a
+  mid-transaction P2002 would name only one row.
+- Accounts commit before email. Credential emails are dispatched in the
+  background (up to a 5-minute shared send budget) so a slow SMTP host can
+  never trip the HTTP proxy timeout after the transaction has committed.
+  A send failure does NOT roll back accounts — the HTTP response returns
+  `{ created, skipped, emailsQueued, emailed: 0, emailFailed: 0 }`, with
+  actual delivery counts logged when the background send finishes.
+- `DEFAULT_PASSWORD` defaults to `nnpu123`, shared by the whole cohort
+  (explicit decision; the email asks recipients to change it).
 
 ## 1st → 2nd PUC promotion
 
@@ -211,7 +232,8 @@ mint a whole cohort of accounts.
 
 - **No per-row input.** `Section.session` already encodes stream + section
   label, so a student in `SCI-A` goes to `SCI-A` in class 2; sources
-  cannot collide on the same target.
+  cannot collide on the same target. All source sections must belong to
+  one academic year, or the request is rejected.
 - **authIds are deliberately FROZEN** across promotion — an authId is a
   join record, not a description of current class. Every login keeps
   working, the cohort is not re-emailed and no `idSequence` bucket is
@@ -233,9 +255,10 @@ mint a whole cohort of accounts.
 `POST /users/pass-out` — Admin only, `@Throttle({ limit: 10 })`. Body:
 `sections[]`, optional `reason`, optional `dryRun`.
 
-- **Scoped to `role: 'Student'`.** A section id is also a valid
-  `Section.classTeacherId`; teachers attached to a passing-out cohort are
-  reported under `classTeachersUntouched` and left alone.
+- **Scoped to `role: 'Student'`.** A section can have a class teacher
+  attached via `Section.classTeacherId`; that teacher is reported under
+  `classTeachersUntouched` and left active — a student pass-out operation
+  never deactivates staff.
 - Only `isActive` is written; `sectionId` is deliberately kept so
   attendance and marks history survives as the record of the year they
   sat. Roster queries already filter `isActive: true`.
@@ -272,9 +295,11 @@ mint a whole cohort of accounts.
 
 ## Mail
 
-- `MailService` wraps `nodemailer` over SMTP. `.send()` for one email;
-  `.sendBulk()` for many, with a deliberate delay between sends to avoid
-  tripping SMTP rate limits. Gmail SMTP's ~500/day cap is a real
+- `MailService` wraps `nodemailer` over SMTP with explicit connection,
+  greeting and socket timeouts. `.send()` for one email; `.sendBulk()` for
+  many, spacing sends by 500ms and enforcing a shared 5-minute wall-clock
+  budget (remaining recipients are reported as failed rather than each
+  getting their own timeout). Gmail SMTP's ~500/day cap is a real
   constraint for bulk sends — consider a transactional provider before
   relying on Gmail for a full-cohort send.
 - Two admin mail actions, deliberately different in blast radius:
@@ -340,23 +365,24 @@ mint a whole cohort of accounts.
   captured. `SENTRY_DSN` is optional: absent means the SDK is not
   initialised and nothing is sent (soft-fail, just a log line).
   `AllExceptionsFilter` captures 5xx errors with sanitized request
-  context. PII (authorization/cookie headers, passwords, tokens) is
-  stripped in `beforeSend`; body is excluded from capture. Traces and
-  profiles sample rates default to `0` in Joi and are configured via
-  `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILES_SAMPLE_RATE`;
-  `SENTRY_RELEASE` is optional.
-- **App:** `src/sentry/` configures `@sentry/react-native` (native
-  support via `@sentry/react-native@8`, no separate Expo plugin) with
-  `SentryErrorBoundary` and navigation breadcrumbs. DSN, environment and
-  release come from `Constants.expoConfig.extra`, populated by
-  `app.config.js` from `SENTRY_DSN` / `SENTRY_ENVIRONMENT` /
-  `SENTRY_RELEASE` (empty DSN disables Sentry; PII fields are scrubbed
-  recursively). Native crash capture requires a dev-client prebuild;
-  without it only JS errors are captured.
+  headers/query/params and deliberately no body. `SentryService`
+  additionally scrubs sensitive header/body keys in `beforeSend` and drops
+  all events in `NODE_ENV=test`. Traces and profiles sample rates default
+  to `0` in Joi and are configured via `SENTRY_TRACES_SAMPLE_RATE` /
+  `SENTRY_PROFILES_SAMPLE_RATE`; `SENTRY_RELEASE` is optional.
+- **App:** `src/sentry/` configures `@sentry/react-native` v8 (configured
+  as an Expo config plugin in `app.json` with `useNativeInit: true` and
+  `disableAutoUpload: true`) with `SentryErrorBoundary` and navigation
+  breadcrumbs. DSN, environment and release come from
+  `Constants.expoConfig.extra`, populated by `app.config.js` from
+  `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` (empty DSN
+  disables Sentry; PII fields are scrubbed recursively). Native crash
+  capture requires a dev-client prebuild; without it only JS errors are
+  captured.
 - **CI/CD wiring:** `sync-expo-env` pushes `SENTRY_DSN`, `SENTRY_ORG`
-  (repo variable, `vima-devs`), `SENTRY_ENVIRONMENT` and the
-  commit-pinned `SENTRY_RELEASE` (`nnpu@<short SHA>`) into the Expo
-  Services environment before EAS builds/updates. App source-map upload
+  (repository variable), `SENTRY_ENVIRONMENT` and the commit-pinned
+  `SENTRY_RELEASE` (`nnpu@<short SHA>`) into the Expo Services environment
+  before EAS builds/updates. App source-map upload
   is deliberately disabled (`disableAutoUpload: true`) — release builds
   otherwise fail looking for org/slug/project auth. To enable it later,
   add `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` to the EAS environment and
@@ -367,9 +393,11 @@ mint a whole cohort of accounts.
 - `Week` enum currently has NO `Sunday` (schools don't operate Sundays).
   Code deriving "today" from `new Date().getDay()` must handle the `0`
   (Sunday) case explicitly.
-- Cron jobs run hourly and re-check a condition rather than firing once at
-  an exact scheduled instant — survives restarts/deploys without missing
-  a window, at the cost of imprecise-to-the-minute timing.
+- Cloud Scheduler invokes the internal endpoints on fixed schedules
+  (attendance seed daily at 06:00, attendance reminder 09:30 Mon–Sat,
+  announcement unpin hourly, pending-fee expiry hourly). Handlers
+  re-check state and are idempotent, so they survive restarts/retries
+  without missing a window at the cost of imprecise-to-the-minute timing.
 - `SCHOOL_TIMEZONE` is Joi-validated against `Intl.DateTimeFormat`. A bad
   zone must fail at boot, not per-request (e.g. `Asia/Banglore` booted
   and then 500'd every date route).
@@ -421,7 +449,8 @@ mint a whole cohort of accounts.
     throwaway RSA key generated in a step for Firebase `cert()`,
     10-minute timeout so a hung suite fails fast instead of waiting out
     the job limit.
-  - `app-quality`: `tsc --noEmit` + `eslint . --max-warnings 0`.
+  - `app-quality`: `tsc --noEmit` + `eslint . --ext .ts,.tsx
+    --max-warnings 0`.
   - `web/` is not covered; the app has no test suite, so typecheck+lint
     is its gate.
 - **Backend deploy (`./.github/workflows/prod-deploy.yml`)** on push to
