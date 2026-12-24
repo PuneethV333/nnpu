@@ -40,10 +40,15 @@ export const useMarkAttendance = () => {
   return useMutation({
     mutationKey: ['mark-attendance'],
     mutationFn: (body: MarkAttendanceBody) => markAttendance(body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['roster'] });
-      void queryClient.invalidateQueries({ queryKey: ['status'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    onSuccess: async () => {
+      // Keep the mutation pending until the refreshed roster and status land,
+      // so the saving indicator does not disappear before the page reflects
+      // the save.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['roster'] }),
+        queryClient.invalidateQueries({ queryKey: ['status'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
     },
   });
 };

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2, Volume2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/useToast';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import {
   useAnnouncements,
@@ -14,7 +15,10 @@ import {
 } from '@/lib/announcementType';
 import { errorMessage } from '@/lib/errorMessage';
 import { cn } from '@/lib/cn';
-import type { AnnouncementType, LatestAnnouncement } from '@/types/announcement';
+import type {
+  AnnouncementType,
+  LatestAnnouncement,
+} from '@/types/announcement';
 import {
   Banner,
   Button,
@@ -24,7 +28,11 @@ import {
   PillTabs,
 } from '@/components/ui/Primitives';
 import { ConfirmDialog } from '@/components/ui/Modal';
-import { EmptyState, ErrorState, SkeletonCards } from '@/components/ui/Feedback';
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonCards,
+} from '@/components/ui/Feedback';
 
 const PAGE_SIZE = 10;
 const MAX_PAGE = 1000;
@@ -52,7 +60,8 @@ const AnnouncementRow = ({
   onDelete?: () => void;
   deleting?: boolean;
 }) => {
-  const meta = ANNOUNCEMENT_TYPE_COPY[item.type] ?? ANNOUNCEMENT_TYPE_COPY.Normal;
+  const meta =
+    ANNOUNCEMENT_TYPE_COPY[item.type] ?? ANNOUNCEMENT_TYPE_COPY.Normal;
   return (
     <article
       className={cn(
@@ -91,11 +100,7 @@ const AnnouncementRow = ({
         ) : null}
       </div>
 
-      <button
-        type="button"
-        onClick={onOpen}
-        className="block w-full text-left"
-      >
+      <button type="button" onClick={onOpen} className="block w-full text-left">
         <h3 className="line-clamp-2 text-[15px] font-bold text-primary">
           {item.title}
         </h3>
@@ -202,7 +207,10 @@ const PageChunk = ({
 
       {visible.length === 0 && page === 1 ? (
         <p className="py-8 text-center text-sm text-subtle">
-          No {filter === 'All' ? '' : `${ANNOUNCEMENT_TYPE_COPY[filter].label.toLowerCase()} `}
+          No{' '}
+          {filter === 'All'
+            ? ''
+            : `${ANNOUNCEMENT_TYPE_COPY[filter].label.toLowerCase()} `}
           announcements on this page.
         </p>
       ) : null}
@@ -219,6 +227,7 @@ const PageChunk = ({
 export default function AnnouncementsPage() {
   usePageTitle('Announcements');
   const { role } = useAuth();
+  const { showToast } = useToast();
   const isAdmin = role === 'Admin';
 
   const [filter, setFilter] = useState<Filter>('All');
@@ -238,7 +247,14 @@ export default function AnnouncementsPage() {
     if (!deleteTarget) return;
     setDeleteError(null);
     remove.mutate(deleteTarget.id, {
-      onSuccess: () => setDeleteTarget(null),
+      onSuccess: () => {
+        showToast({
+          tone: 'success',
+          title: 'Announcement deleted',
+          message: deleteTarget.title,
+        });
+        setDeleteTarget(null);
+      },
       onError: (err) => setDeleteError(errorMessage(err, 'Could not delete')),
     });
   };

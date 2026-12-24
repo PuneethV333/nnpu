@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useCreatePeriod, useUpdatePeriod } from '@/hooks/useTimeTable';
+import { useToast } from '@/hooks/useToast';
 import { friendlyErrorMessage } from '@/lib/queryRetry';
 import type { PeriodView, Stream } from '@/types/timeTable';
 import { Button, FieldLabel, Input } from '@/components/ui/Primitives';
@@ -36,6 +37,7 @@ export const PeriodFormModal = ({
 }) => {
   const { mutate: create, isPending: creating } = useCreatePeriod();
   const { mutate: update, isPending: updating } = useUpdatePeriod();
+  const { showToast } = useToast();
   const saving = creating || updating;
 
   const [orderText, setOrderText] = useState(() =>
@@ -77,11 +79,19 @@ export const PeriodFormModal = ({
 
     const onError = (err: unknown) =>
       setError(friendlyErrorMessage(err, 'Could not save the period.'));
+    const onSuccess = () => {
+      showToast({
+        tone: 'success',
+        title: initial ? 'Period updated' : 'Period added',
+        message: `${stream} · Period ${order}`,
+      });
+      onClose();
+    };
 
     if (initial) {
-      update({ id: initial.id, body: common }, { onSuccess: onClose, onError });
+      update({ id: initial.id, body: common }, { onSuccess, onError });
     } else {
-      create({ stream, ...common }, { onSuccess: onClose, onError });
+      create({ stream, ...common }, { onSuccess, onError });
     }
   };
 
@@ -102,7 +112,12 @@ export const PeriodFormModal = ({
           >
             Cancel
           </Button>
-          <Button icon={Check} className="flex-1" onClick={submit} loading={saving}>
+          <Button
+            icon={Check}
+            className="flex-1"
+            onClick={submit}
+            loading={saving}
+          >
             {initial ? 'Save period' : 'Add period'}
           </Button>
         </div>

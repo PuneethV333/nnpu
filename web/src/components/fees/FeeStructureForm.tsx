@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { useCreateFeeStructure, useUpdateFeeStructure } from '@/hooks/useFees';
+import { useToast } from '@/hooks/useToast';
 import { errorMessage } from '@/lib/errorMessage';
 import { formatMoney, rupeesToPaise } from '@/lib/money';
 import type { FeeStructure } from '@/types/fees';
@@ -8,11 +9,7 @@ import { Banner, Button, FieldLabel, Input } from '@/components/ui/Primitives';
 import { cn } from '@/lib/cn';
 
 type AmountKey =
-  | 'tuitionFee'
-  | 'examFee'
-  | 'transportFee'
-  | 'hostelFee'
-  | 'otherFee';
+  'tuitionFee' | 'examFee' | 'transportFee' | 'hostelFee' | 'otherFee';
 
 const ALL: AmountKey[] = [
   'tuitionFee',
@@ -115,6 +112,7 @@ export const FeeStructureForm = ({
     initial ? fromStructure(initial) : BLANK,
   );
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const create = useCreateFeeStructure();
   const update = useUpdateFeeStructure();
@@ -154,11 +152,19 @@ export const FeeStructureForm = ({
     setError(null);
 
     const onError = (err: unknown) => setError(errorMessage(err));
+    const onSuccess = () => {
+      showToast({
+        tone: 'success',
+        title: initial ? 'Fee structure updated' : 'Fee structure created',
+        message: `${sectionName} · ${academicYearLabel}`,
+      });
+      onDone();
+    };
 
     if (initial) {
       update.mutate(
         { id: initial.id, body: result.paise },
-        { onSuccess: onDone, onError },
+        { onSuccess, onError },
       );
       return;
     }
@@ -169,7 +175,7 @@ export const FeeStructureForm = ({
         academicYearId,
         ...result.paise,
       },
-      { onSuccess: onDone, onError },
+      { onSuccess, onError },
     );
   };
 
@@ -231,9 +237,7 @@ export const FeeStructureForm = ({
         ) : null}
       </div>
 
-      {error ? (
-        <Banner tone="danger" title={error} />
-      ) : null}
+      {error ? <Banner tone="danger" title={error} /> : null}
 
       <div className="flex gap-3">
         <Button

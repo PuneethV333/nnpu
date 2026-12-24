@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Clock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useDeletePeriod, useGetPeriods } from '@/hooks/useTimeTable';
+import { useToast } from '@/hooks/useToast';
 import { friendlyErrorMessage } from '@/lib/queryRetry';
 import type { PeriodView, Stream } from '@/types/timeTable';
 import {
@@ -21,15 +22,14 @@ const STREAM_OPTIONS: { value: Stream; label: string }[] = [
   { value: 'Commerce', label: 'Commerce' },
 ];
 
-type FormTarget =
-  | { mode: 'create' }
-  | { mode: 'edit'; period: PeriodView };
+type FormTarget = { mode: 'create' } | { mode: 'edit'; period: PeriodView };
 
 export const PeriodsTab = () => {
   const [stream, setStream] = useState<Stream>('Science');
   const [form, setForm] = useState<FormTarget | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<PeriodView | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const { data: periods, isLoading, isError, refetch } = useGetPeriods(stream);
   const {
@@ -174,12 +174,21 @@ export const PeriodsTab = () => {
         }
         confirmLabel="Delete"
         danger
-        loading={deleting && confirmDelete !== null && deletingId === confirmDelete.id}
+        loading={
+          deleting && confirmDelete !== null && deletingId === confirmDelete.id
+        }
         onConfirm={() => {
           if (!confirmDelete) return;
           const period = confirmDelete;
           removePeriod(period.id, {
-            onSuccess: () => setConfirmDelete(null),
+            onSuccess: () => {
+              showToast({
+                tone: 'success',
+                title: 'Period deleted',
+                message: `${stream} · Period ${period.order}`,
+              });
+              setConfirmDelete(null);
+            },
             onError: (err) => {
               setConfirmDelete(null);
               setActionError(

@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -23,9 +24,10 @@ import {
   Button,
   Card,
   PageHeader,
+  Pill,
 } from '@/components/ui/Primitives';
 import { EmptyState } from '@/components/ui/Feedback';
-import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/Skeleton';
 import { errorMessage } from '@/lib/errorMessage';
 import {
@@ -41,24 +43,109 @@ import type { MarkAttendanceBody } from '@/types/attendance';
 import { cn } from '@/lib/cn';
 
 const attendanceErrorMessage = (err: unknown): string => {
-  const response = (
-    err as { response?: { status?: number; data?: { message?: unknown } } }
-  )?.response;
+  const status = (err as { response?: { status?: number } })?.response?.status;
 
-  if (response?.status === 401) {
+  if (status === 401) {
     return 'Your session expired. Sign in again to continue.';
-  }
-
-  const message = response?.data?.message;
-  const serverMessage: unknown = Array.isArray(message) ? message[0] : message;
-  if (typeof serverMessage === 'string' && serverMessage) {
-    return serverMessage;
   }
 
   return errorMessage(
     err,
     "Couldn't load this section. Check your connection.",
   );
+};
+
+type SaveFeedback = {
+  open: boolean;
+  type: 'success' | 'error';
+  title?: string;
+  message: string;
+  retryable?: boolean;
+};
+
+const CLOSED_FEEDBACK: SaveFeedback = {
+  open: false,
+  type: 'success',
+  message: '',
+};
+
+type RosterEditorState = {
+  /** Last statuses received from the server, used to detect local edits. */
+  base: Record<string, MarkStatus>;
+  /** Current selections, including unsaved changes. */
+  draft: Record<string, MarkStatus>;
+  feedback: SaveFeedback;
+};
+
+type RosterEditorAction =
+  | { type: 'sync'; roster: RosterItem[] }
+  | { type: 'set-status'; studentId: string; status: MarkStatus }
+  | { type: 'mark-all'; roster: RosterItem[]; status: MarkStatus }
+  | { type: 'feedback'; feedback: SaveFeedback }
+  | { type: 'dismiss-feedback' };
+
+const statusesFromRoster = (roster: RosterItem[]): Record<string, MarkStatus> =>
+  Object.fromEntries(roster.map((r) => [r.studentId, r.status]));
+
+const sameStatuses = (
+  a: Record<string, MarkStatus>,
+  b: Record<string, MarkStatus>,
+): boolean => {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => a[key] === b[key]);
+};
+
+const rosterEditorReducer = (
+  state: RosterEditorState,
+  action: RosterEditorAction,
+): RosterEditorState => {
+  switch (action.type) {
+    case 'sync': {
+      const base = statusesFromRoster(action.roster);
+      const draft: Record<string, MarkStatus> = {};
+
+      for (const [studentId, serverStatus] of Object.entries(base)) {
+        const previousBase = state.base[studentId];
+        const previousDraft = state.draft[studentId];
+        const hasUnsavedEdit =
+          previousBase !== undefined &&
+          previousDraft !== undefined &&
+          previousDraft !== previousBase;
+        draft[studentId] = hasUnsavedEdit ? previousDraft : serverStatus;
+      }
+
+      if (sameStatuses(base, state.base) && sameStatuses(draft, state.draft)) {
+        return state;
+      }
+      return { ...state, base, draft };
+    }
+    case 'set-status':
+      if (state.draft[action.studentId] === action.status) return state;
+      return {
+        ...state,
+        draft: { ...state.draft, [action.studentId]: action.status },
+      };
+    case 'mark-all':
+      return {
+        ...state,
+        draft: Object.fromEntries(
+          action.roster.map((r) => [r.studentId, action.status]),
+        ),
+      };
+    case 'feedback':
+      return { ...state, feedback: action.feedback };
+    case 'dismiss-feedback':
+      if (!state.feedback.open) return state;
+      return { ...state, feedback: { ...state.feedback, open: false } };
+    default:
+      return state;
+  }
+};
+
+const initialEditorState = (roster: RosterItem[]): RosterEditorState => {
+  const statuses = statusesFromRoster(roster);
+  return { base: statuses, draft: statuses, feedback: CLOSED_FEEDBACK };
 };
 
 const AttendanceSkeleton = () => (
@@ -133,7 +220,9 @@ const StudentRow = ({
             onClick={() => onChange(item.studentId, opt.value)}
             className={cn(
               'grid size-9 place-items-center rounded-full border text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50',
-              selected ? 'border-white text-white' : 'border-border text-muted-foreground',
+              selected
+                ? 'border-white text-white'
+                : 'border-border text-muted-foreground',
             )}
             style={{
               backgroundColor: selected ? opt.color : '#F3F4F6',
@@ -154,6 +243,7 @@ const RosterEditor = ({
   isoDate,
   isLocked,
   isSaving,
+  onDirtyChange,
   onSave,
 }: {
   roster: RosterItem[];
@@ -161,69 +251,103 @@ const RosterEditor = ({
   isoDate: string;
   isLocked: boolean;
   isSaving: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onSave: (
     body: MarkAttendanceBody,
     handlers: {
-      onSuccess: () => void;
+      onSuccess: (result: { message: string }) => void;
       onError: (err: unknown) => void;
     },
   ) => void;
 }) => {
-  const [draft, setDraft] = useState<Record<string, MarkStatus>>(() =>
-    Object.fromEntries(
-      roster.map((r) => [r.studentId, r.status as MarkStatus]),
-    ),
+  const [state, dispatch] = useReducer(
+    rosterEditorReducer,
+    roster,
+    initialEditorState,
   );
-  const [result, setResult] = useState<{
-    open: boolean;
-    type: 'success' | 'error';
-    message: string;
-  }>({ open: false, type: 'success', message: '' });
+  const { base, draft, feedback } = state;
+
+  // Reconcile the draft whenever the server roster changes. Edits the user has
+  // not saved yet are preserved; untouched rows follow the server (so a save
+  // or a background refetch cannot wipe local changes or leave stale statuses).
+  useEffect(() => {
+    dispatch({ type: 'sync', roster });
+  }, [roster]);
+
+  const markedCount = roster.filter(
+    (r) => (draft[r.studentId] ?? r.status) !== 'NotMarked',
+  ).length;
+  const unmarkedCount = roster.length - markedCount;
+  const isDirty = roster.some(
+    (r) => (draft[r.studentId] ?? r.status) !== (base[r.studentId] ?? r.status),
+  );
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const markAll = (value: MarkStatus) => {
-    setDraft(Object.fromEntries(roster.map((r) => [r.studentId, value])));
+    if (isLocked || isSaving) return;
+    dispatch({ type: 'mark-all', roster, status: value });
   };
 
-  const handleChange = useCallback(
-    (studentId: string, value: MarkStatus) => {
-      setDraft((d) => ({ ...d, [studentId]: value }));
-    },
-    [],
-  );
+  const handleChange = useCallback((studentId: string, value: MarkStatus) => {
+    dispatch({ type: 'set-status', studentId, status: value });
+  }, []);
+
+  const dismissFeedback = () => dispatch({ type: 'dismiss-feedback' });
 
   const handleSave = () => {
+    if (isSaving) return;
+
+    if (unmarkedCount > 0) {
+      dispatch({
+        type: 'feedback',
+        feedback: {
+          open: true,
+          type: 'error',
+          title: 'Attendance incomplete',
+          message: `Mark every student before saving. ${unmarkedCount} of ${roster.length} ${
+            unmarkedCount === 1 ? 'student is' : 'students are'
+          } still unmarked.`,
+          retryable: false,
+        },
+      });
+      return;
+    }
+
     const entries = roster.map((r) => ({
       studentId: r.studentId,
-      status: draft[r.studentId] ?? 'NotMarked',
+      status: draft[r.studentId] ?? r.status,
     }));
     onSave(
       { sectionId, date: isoDate, entries },
       {
-        onSuccess: () =>
-          setResult({
-            open: true,
-            type: 'success',
-            message: 'Attendance updated successfully.',
+        onSuccess: (result) =>
+          dispatch({
+            type: 'feedback',
+            feedback: {
+              open: true,
+              type: 'success',
+              title: 'Attendance saved',
+              message: result.message || 'Attendance updated successfully.',
+            },
           }),
-        onError: (err) => {
-          const raw =
-            (err as { response?: { data?: { message?: unknown } } })?.response
-              ?.data?.message ?? 'Something went wrong. Try again.';
-          const message =
-            typeof raw === 'string'
-              ? raw
-              : Array.isArray(raw)
-                ? raw.join(' ')
-                : String(raw);
-          setResult({ open: true, type: 'error', message });
-        },
+        onError: (err) =>
+          dispatch({
+            type: 'feedback',
+            feedback: {
+              open: true,
+              type: 'error',
+              message: errorMessage(err, 'Something went wrong. Try again.'),
+              retryable: true,
+            },
+          }),
       },
     );
   };
 
-  const markedCount = Object.values(draft).filter(
-    (v) => v !== 'NotMarked',
-  ).length;
+  const controlsDisabled = isLocked || isSaving;
 
   return (
     <>
@@ -233,7 +357,7 @@ const RosterEditor = ({
             <button
               key={opt.value}
               type="button"
-              disabled={isLocked}
+              disabled={controlsDisabled}
               onClick={() => markAll(opt.value)}
               className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
               style={{
@@ -251,24 +375,42 @@ const RosterEditor = ({
             </button>
           ))}
         </div>
-        <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-          {markedCount}/{roster.length}
-        </span>
+        <div className="flex items-center gap-2">
+          {isDirty && !isLocked && !isSaving ? (
+            <Pill label="Unsaved changes" color="#D97706" />
+          ) : null}
+          <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+            {markedCount}/{roster.length}
+          </span>
+        </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-muted bg-card">
+      <div
+        aria-busy={isSaving}
+        className={cn(
+          'overflow-hidden rounded-2xl border border-muted bg-card transition-opacity',
+          isSaving && 'opacity-70',
+        )}
+      >
         {roster.map((item) => (
           <StudentRow
             key={item.studentId}
             item={item}
-            status={draft[item.studentId] ?? 'NotMarked'}
-            disabled={isLocked}
+            status={draft[item.studentId] ?? item.status}
+            disabled={controlsDisabled}
             onChange={handleChange}
           />
         ))}
       </div>
 
       <div className="pt-4">
+        {!isLocked && unmarkedCount > 0 ? (
+          <p className="mb-2 text-center text-xs text-muted-foreground">
+            {unmarkedCount}{' '}
+            {unmarkedCount === 1 ? 'student is' : 'students are'} still unmarked
+            — every student must be marked before saving.
+          </p>
+        ) : null}
         <Button
           size="lg"
           className="w-full"
@@ -277,36 +419,34 @@ const RosterEditor = ({
           disabled={isLocked}
           onClick={handleSave}
         >
-          Save Attendance
+          {isSaving ? 'Saving attendance…' : 'Save Attendance'}
         </Button>
       </div>
 
       <Modal
-        open={result.open}
-        onClose={() =>
-          setResult((m) => ({ ...m, open: false }))
+        open={feedback.open}
+        onClose={dismissFeedback}
+        title={
+          feedback.title ??
+          (feedback.type === 'success' ? 'Saved' : "Couldn't save")
         }
-        title={result.type === 'success' ? 'Saved' : "Couldn't save"}
         size="sm"
         footer={
           <div className="flex gap-2">
-            {result.type === 'error' ? (
+            {feedback.type === 'error' && feedback.retryable ? (
               <Button
                 variant="secondary"
                 className="flex-1"
                 onClick={() => {
-                  setResult((m) => ({ ...m, open: false }));
+                  dismissFeedback();
                   handleSave();
                 }}
               >
                 Try Again
               </Button>
             ) : null}
-            <Button
-              className="flex-1"
-              onClick={() => setResult((m) => ({ ...m, open: false }))}
-            >
-              {result.type === 'success' ? 'Done' : 'Dismiss'}
+            <Button className="flex-1" onClick={dismissFeedback}>
+              {feedback.type === 'success' ? 'Done' : 'Dismiss'}
             </Button>
           </div>
         }
@@ -316,19 +456,19 @@ const RosterEditor = ({
             aria-hidden="true"
             className={cn(
               'grid size-14 place-items-center rounded-full',
-              result.type === 'success'
+              feedback.type === 'success'
                 ? 'bg-[#ECFDF5] text-[#10B981]'
                 : 'bg-destructive-soft text-destructive',
             )}
           >
-            {result.type === 'success' ? (
+            {feedback.type === 'success' ? (
               <CheckCircle2 className="size-7" />
             ) : (
-              <Circle className="size-7" />
+              <AlertCircle className="size-7" />
             )}
           </span>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            {result.message}
+            {feedback.message}
           </p>
         </div>
       </Modal>
@@ -339,10 +479,30 @@ const RosterEditor = ({
 export default function AttendancePage() {
   usePageTitle('Attendance');
 
-  const { data: sections, isLoading: sectionsLoading } = useGetAllSections();
-  const [pickedSectionId, setPickedSectionId] = useState('');
-  const sectionId = pickedSectionId;
+  const {
+    data: sections,
+    isLoading: sectionsLoading,
+    isError: sectionsError,
+    isFetching: sectionsFetching,
+    refetch: refetchSections,
+  } = useGetAllSections();
+  const [sectionId, setSectionId] = useState('');
   const [dayOffset, setDayOffset] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+
+  const handleDirtyChange = useCallback((next: boolean) => {
+    setDirty(next);
+  }, []);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
 
   const date = useMemo(
     () => shiftDate(parseDayKey(getSchoolToday().key), dayOffset),
@@ -353,35 +513,127 @@ export default function AttendancePage() {
   const statusQuery = useCheckStatus(sectionId, isoDate);
   const rosterQuery = useGetRoster(sectionId, isoDate);
   const mark = useMarkAttendance();
+  const isSaving = mark.isPending;
 
   const status = statusQuery.data;
   const roster = rosterQuery.data;
 
-  const rosterKey =
-    roster?.map((r) => `${r.studentId}:${r.status}`).join(',') ?? '';
-
   const isLocked = status?.isLocked ?? false;
   const isMarked = status?.isMarked ?? false;
   const disableNextDay = dayOffset >= 0;
+
+  // A failed background refresh should not throw away a roster the admin can
+  // still see (or unsaved edits on it). Only treat an error as fatal when it
+  // leaves us with no data to render.
+  const hasFatalLoadError =
+    !!sectionId &&
+    ((statusQuery.isError && !status) || (rosterQuery.isError && !roster));
+  const hasStaleRefreshError =
+    !!sectionId &&
+    !hasFatalLoadError &&
+    (statusQuery.isError || rosterQuery.isError);
   const isInitialLoad =
-    !!sectionId && (statusQuery.isLoading || rosterQuery.isLoading);
+    !!sectionId &&
+    !hasFatalLoadError &&
+    !hasStaleRefreshError &&
+    ((statusQuery.isLoading && !status) || (rosterQuery.isLoading && !roster));
+  const isRefreshing =
+    !!sectionId &&
+    !isInitialLoad &&
+    !hasFatalLoadError &&
+    (statusQuery.isFetching || rosterQuery.isFetching);
+  const isRetrying = statusQuery.isFetching || rosterQuery.isFetching;
+
+  const confirmLeave = useCallback(
+    (action: () => void) => {
+      if (!dirty) {
+        action();
+        return;
+      }
+      setPendingAction(() => action);
+    },
+    [dirty],
+  );
+
+  const requestSectionChange = (nextSectionId: string) => {
+    if (nextSectionId === sectionId || isSaving) return;
+    confirmLeave(() => setSectionId(nextSectionId));
+  };
+
+  const requestDayChange = (delta: number) => {
+    if (isSaving) return;
+    const nextOffset = dayOffset + delta;
+    if (nextOffset > 0 || nextOffset === dayOffset) return;
+    confirmLeave(() => setDayOffset(nextOffset));
+  };
+
+  const confirmPendingAction = () => {
+    const action = pendingAction;
+    setPendingAction(null);
+    setDirty(false);
+    action?.();
+  };
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="Mark Attendance" />
+    <div className="space-y-5" aria-busy={isInitialLoad || isSaving}>
+      <PageHeader
+        title="Mark Attendance"
+        right={
+          dirty || isSaving || isRefreshing ? (
+            <div className="flex items-center gap-2">
+              {isSaving || isRefreshing ? (
+                <span
+                  role="status"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                >
+                  <RefreshCw
+                    className="size-3.5 animate-spin text-accent"
+                    aria-hidden="true"
+                  />
+                  {isSaving ? 'Saving attendance…' : 'Updating…'}
+                </span>
+              ) : null}
+              {dirty && !isSaving ? (
+                <Pill label="Unsaved" color="#D97706" />
+              ) : null}
+            </div>
+          ) : undefined
+        }
+      />
 
-      <section aria-label="Sections">
+      <section aria-label="Sections" aria-busy={sectionsFetching || isSaving}>
         {sectionsLoading ? (
           <div className="flex gap-2">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-9 w-28 rounded-full" />
             ))}
           </div>
+        ) : sectionsError ? (
+          <Banner
+            tone="danger"
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={RefreshCw}
+                loading={sectionsFetching}
+                onClick={() => void refetchSections()}
+              >
+                Try again
+              </Button>
+            }
+          >
+            {errorMessage(
+              sectionsError,
+              "Couldn't load sections. Check your connection.",
+            )}
+          </Banner>
         ) : sections && sections.length > 0 ? (
           <SectionPicker
             sections={sections}
             selectedId={sectionId}
-            onSelect={setPickedSectionId}
+            onSelect={requestSectionChange}
+            disabled={isSaving}
           />
         ) : sections ? (
           <p className="text-sm text-subtle">No sections found.</p>
@@ -392,8 +644,9 @@ export default function AttendancePage() {
         <button
           type="button"
           aria-label="Previous day"
-          onClick={() => setDayOffset((d) => d - 1)}
-          className="grid size-10 place-items-center rounded-full border border-border bg-card text-label hover:bg-muted"
+          disabled={isSaving}
+          onClick={() => requestDayChange(-1)}
+          className="grid size-10 place-items-center rounded-full border border-border bg-card text-label hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronLeft className="size-5" aria-hidden="true" />
         </button>
@@ -410,8 +663,8 @@ export default function AttendancePage() {
         <button
           type="button"
           aria-label="Next day"
-          disabled={disableNextDay}
-          onClick={() => !disableNextDay && setDayOffset((d) => d + 1)}
+          disabled={disableNextDay || isSaving}
+          onClick={() => requestDayChange(1)}
           className="grid size-10 place-items-center rounded-full border border-border bg-card text-label hover:bg-muted disabled:cursor-not-allowed disabled:opacity-30"
         >
           <ChevronRight className="size-5" aria-hidden="true" />
@@ -429,14 +682,16 @@ export default function AttendancePage() {
 
       {isInitialLoad ? <AttendanceSkeleton /> : null}
 
-      {sectionId && (statusQuery.isError || rosterQuery.isError) ? (
+      {hasFatalLoadError ? (
         <Banner
           tone="danger"
+          title="Couldn't load attendance"
           action={
             <Button
               variant="secondary"
               size="sm"
               icon={RefreshCw}
+              loading={isRetrying}
               onClick={() => {
                 void rosterQuery.refetch();
                 void statusQuery.refetch();
@@ -450,13 +705,34 @@ export default function AttendancePage() {
         </Banner>
       ) : null}
 
-      {sectionId && !isInitialLoad && status ? (
+      {hasStaleRefreshError ? (
+        <Banner
+          tone="warning"
+          title="Couldn't refresh the latest attendance"
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={RefreshCw}
+              loading={isRetrying}
+              onClick={() => {
+                void rosterQuery.refetch();
+                void statusQuery.refetch();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {attendanceErrorMessage(rosterQuery.error ?? statusQuery.error)}{' '}
+          Showing the last loaded data; your edits are still here.
+        </Banner>
+      ) : null}
+
+      {sectionId && !isInitialLoad && !hasFatalLoadError && status ? (
         <div className="space-y-3">
           {isLocked ? (
-            <Banner
-              tone="warning"
-              className="items-center"
-            >
+            <Banner tone="warning" className="items-center">
               <span className="inline-flex items-center gap-2">
                 <Lock className="size-4" aria-hidden="true" />
                 Locked — attendance can only be edited for today and the
@@ -479,19 +755,29 @@ export default function AttendancePage() {
         </div>
       ) : null}
 
-      {sectionId && roster && roster.length > 0 ? (
+      {sectionId &&
+      !isInitialLoad &&
+      !hasFatalLoadError &&
+      status &&
+      roster &&
+      roster.length > 0 ? (
         <RosterEditor
-          key={`${sectionId}:${isoDate}:${rosterKey}`}
+          key={`${sectionId}:${isoDate}`}
           roster={roster}
           sectionId={sectionId}
           isoDate={isoDate}
           isLocked={isLocked}
-          isSaving={mark.isPending}
+          isSaving={isSaving}
+          onDirtyChange={handleDirtyChange}
           onSave={(body, handlers) => mark.mutate(body, handlers)}
         />
       ) : null}
 
-      {sectionId && roster && roster.length === 0 && !rosterQuery.isLoading ? (
+      {sectionId &&
+      !isInitialLoad &&
+      !hasFatalLoadError &&
+      roster &&
+      roster.length === 0 ? (
         <Card>
           <EmptyState
             icon={Inbox}
@@ -499,6 +785,17 @@ export default function AttendancePage() {
           />
         </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={pendingAction !== null}
+        title="Discard unsaved changes?"
+        message="You have attendance changes that haven't been saved. Changing the section or day will discard them."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        danger
+        onConfirm={confirmPendingAction}
+        onClose={() => setPendingAction(null)}
+      />
     </div>
   );
 }

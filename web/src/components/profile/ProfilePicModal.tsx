@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Camera, Image as ImageIcon, LoaderCircle } from 'lucide-react';
 import { useUpdateProfilePic } from '@/hooks/useUsers';
+import { useToast } from '@/hooks/useToast';
 import { cloudinaryConfig } from '@/lib/env';
 import { errorMessage } from '@/lib/errorMessage';
 import { Button } from '@/components/ui/Primitives';
@@ -21,6 +22,7 @@ export const ProfilePicModal = ({
   onClose: () => void;
 }) => {
   const { mutate: updateProfilePic, isPending } = useUpdateProfilePic();
+  const { showToast } = useToast();
   const [error, setError] = useState<string | null>(null);
   const libraryRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -53,7 +55,13 @@ export const ProfilePicModal = ({
 
     setError(null);
     updateProfilePic(file, {
-      onSuccess: () => onClose(),
+      onSuccess: () => {
+        showToast({
+          tone: 'success',
+          title: 'Profile picture updated',
+        });
+        onClose();
+      },
       onError: (err) => setError(errorMessage(err, 'Upload failed.')),
     });
   };

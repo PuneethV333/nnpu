@@ -1,9 +1,12 @@
+import { Suspense } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
 import { SchoolLogo } from '@/components/SchoolLogo';
 import { Wordmark } from '@/components/Wordmark';
+import { CenteredLoader } from '@/components/ui/Feedback';
 import { cn } from '@/lib/cn';
 
 /**
@@ -53,6 +56,7 @@ const AdminNav = ({ className }: { className?: string }) => (
 export const AppShell = () => {
   const { user, role, logout } = useAuth();
   const notifications = useNotifications();
+  const activeRequests = useIsFetching() + useIsMutating();
 
   const unread = (notifications.data ?? []).filter((n) => !n.isRead).length;
   const name = user?.details?.name ?? '';
@@ -61,6 +65,16 @@ export const AppShell = () => {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
+      {activeRequests > 0 ? (
+        <div
+          role="progressbar"
+          aria-label="Loading"
+          className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-accent/20"
+        >
+          <div className="h-full w-1/3 animate-[top-progress_1.1s_ease-in-out_infinite] rounded-full bg-accent" />
+        </div>
+      ) : null}
+
       {/* Keyboard users land here first: the top bar has half a dozen
           interactive elements before the page content. */}
       <a
@@ -150,7 +164,9 @@ export const AppShell = () => {
         tabIndex={-1}
         className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 outline-none sm:px-6 lg:py-8"
       >
-        <Outlet />
+        <Suspense fallback={<CenteredLoader label="Loading page…" />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className="mx-auto w-full max-w-6xl px-4 pb-6 sm:px-6">
