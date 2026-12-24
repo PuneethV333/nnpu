@@ -1,9 +1,16 @@
 import { AxiosError, create, type InternalAxiosRequestConfig } from 'axios';
-import { requireApiBaseUrl } from './env';
+import { apiBaseUrl } from './env';
 import { tokenStore } from './tokenStore';
 import { RefreshResponseSchema } from '@/types/auth';
 
-const apiBaseUrl = requireApiBaseUrl();
+/**
+ * `VITE_API_URL` is optional on the public website: the college site never
+ * calls the API, so a missing value must not crash the bundle at import time.
+ * The portal screens still need it, and the request interceptor below surfaces
+ * the same message the moment one of them actually tries to reach the backend.
+ */
+const missingApiUrlMessage =
+  'VITE_API_URL is not set. Copy web/.env.example to web/.env and point it at the backend, then restart the dev server.';
 
 type SessionExpiredListener = () => void;
 let sessionExpiredListener: SessionExpiredListener | null = null;
@@ -16,11 +23,14 @@ export function onSessionExpired(listener: SessionExpiredListener): () => void {
 }
 
 export const api = create({
-  baseURL: apiBaseUrl,
+  baseURL: apiBaseUrl ?? '',
   timeout: 15000,
 });
 
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  if (!apiBaseUrl) {
+    return Promise.reject(new Error(missingApiUrlMessage));
+  }
   const token = tokenStore.getAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -28,7 +38,7 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-const refreshClient = create({ baseURL: apiBaseUrl, timeout: 15000 });
+const refreshClient = create({ baseURL: apiBaseUrl ?? '', timeout: 15000 });
 
 /**
  * Serialises refresh across tabs.

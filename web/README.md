@@ -1,6 +1,8 @@
 # Web client
 
-The browser version of the school management system. Same backend, same theme
+The browser side of NNPU: the **public college website** (`/`, `/about`,
+`/programmes`, `/admissions`, `/campus`, `/calendar`, `/contact`) and the
+**school management portal** (`/login`, `/home`, …). Same backend, same theme
 tokens, same auth flow as the Expo app — only the rendering layer differs.
 
 ## Run it
@@ -11,7 +13,8 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-`web/.env` must contain the backend origin:
+The public website needs no configuration. The portal screens need `web/.env`
+with the backend origin:
 
 ```
 VITE_API_URL=http://localhost:5000
@@ -53,18 +56,44 @@ ships as static files that nginx can serve without a Node process.
 ```
 src/
   api/        raw axios calls + Zod parse
-  components/  shared UI
+  assets/     crest, campus photo (from app/) and site photography
+  components/  shared UI + components/site/ for the public website
   context/     AuthContext
-  hooks/      useAuth and friends
-  lib/        env, api client, token store, helpers
-  routes/     one directory per screen
+  data/       college.ts — public content mirrored from the backend seed
+  hooks/      useAuth, usePageTitle, usePageMeta
+  lib/        env, api client, token store, calendar helpers, site styles
+  routes/     route screens + routes/site/* for the public website
   types/      Zod schemas for every API response
 ```
 
 `api/` is never called from a component — it goes through a hook, same rule as
 the app (see the repo root AGENTS.md).
 
-## Screens
+## Public college website
+
+The website is static and reads no API: every academic fact on it (streams,
+combinations, subjects, period timings, assessment dates, the academic calendar)
+lives in `src/data/college.ts` and mirrors the backend seed, because no backend
+route is unauthenticated except the health probe.
+
+| Route         | Page                                                               |
+| ------------- | ------------------------------------------------------------------ |
+| `/`           | Home — hero, stats, programmes, portal, campus life, calendar, CTA |
+| `/about`      | About the college, trust, vision/mission/method, office            |
+| `/programmes` | Science & Commerce combinations, languages, period grids, exams    |
+| `/admissions` | Eligibility, documents, process, key dates, FAQs, enquiry form     |
+| `/campus`     | Gallery, facilities, college events                                |
+| `/calendar`   | Full 2026–27 calendar, filterable by event / exam / holiday        |
+| `/contact`    | Address, phones, email, directions and the enquiry form           |
+
+The enquiry form validates in the browser and opens a pre-filled `mailto:` draft
+to the college inbox — there is no form endpoint to post to, and none was added.
+`VITE_API_URL` is optional at build time: `apiClient` only fails when a portal
+request is actually made without it.
+
+`web/vercel.json` rewrites unknown paths to `index.html` for client-side routing.
+
+## Portal screens
 
 | Route            | State                                                                     |
 | ---------------- | ------------------------------------------------------------------------- |
@@ -76,8 +105,8 @@ the app (see the repo root AGENTS.md).
 | `/school`        | Stub.                                                                     |
 | `/notifications` | Stub.                                                                     |
 
-`/` redirects to `/home`. Every stub is a real route so no link on the home page
-is dead; each is deleted as its screen is built.
+Every stub is a real route so no link on the home page is dead; each is deleted
+as its screen is built.
 
 `RequireAuth` records the requested path in router state, so a deep link that
 bounces through `/login` comes back to where it was going instead of dumping the

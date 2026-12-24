@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { isAxiosError } from 'axios';
 import { ZodError } from 'zod';
 import {
   ArrowBigUp,
+  ArrowLeft,
   ArrowRight,
   CircleAlert,
   Eye,
@@ -359,6 +360,13 @@ export default function LoginPage() {
               </form>
 
               <div className="mt-6 border-t border-border pt-4">
+                <Link
+                  to="/"
+                  className="mb-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-colors hover:text-accent-strong"
+                >
+                  <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  Back to the college website
+                </Link>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Can’t get in? Ask an admin to reset your password.
                   Passwords can’t be recovered — only reset.

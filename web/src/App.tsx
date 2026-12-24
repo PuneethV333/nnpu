@@ -1,19 +1,32 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { AuthProvider } from '@/context/AuthProvider';
 import { RequireAuth } from '@/components/RequireAuth';
 import { AppShell } from '@/components/AppShell';
+import { SiteLayout } from '@/components/site/SiteLayout';
 import LoginPage from '@/routes/LoginPage';
-import HomePage from '@/routes/HomePage';
+import PortalHomePage from '@/routes/HomePage';
 import ComingSoonPage from '@/routes/ComingSoonPage';
+import HomePage from '@/routes/site/HomePage';
+import AboutPage from '@/routes/site/AboutPage';
+import ProgrammesPage from '@/routes/site/ProgrammesPage';
+import AdmissionsPage from '@/routes/site/AdmissionsPage';
+import CampusPage from '@/routes/site/CampusPage';
+import CalendarPage from '@/routes/site/CalendarPage';
+import ContactPage from '@/routes/site/ContactPage';
+import NotFoundPage from '@/routes/site/NotFoundPage';
 
 /**
  * Route table.
  *
- * `/home` is the landing screen once signed in. The stub routes exist so every
- * link on the home page resolves; each one is replaced by its real screen as
- * it is built.
+ * Two halves sharing one origin:
+ * - the public college website (`/`, `/about`, `/programmes`, …) in `SiteLayout`
+ * - the school management portal (`/login`, `/home`, …) in `RequireAuth` + `AppShell`
+ *
+ * The portal is unchanged from before the website; the site simply adds the
+ * public routes in front of it and links to the portal from the header, the
+ * home page and the footer.
  */
 export default function App() {
   return (
@@ -21,12 +34,22 @@ export default function App() {
       <BrowserRouter>
         <AuthProvider>
           <Routes>
+            <Route element={<SiteLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="/about" element={<AboutPage />} />
+              <Route path="/programmes" element={<ProgrammesPage />} />
+              <Route path="/admissions" element={<AdmissionsPage />} />
+              <Route path="/campus" element={<CampusPage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/contact" element={<ContactPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+
             <Route path="/login" element={<LoginPage />} />
 
             <Route element={<RequireAuth />}>
               <Route element={<AppShell />}>
-                <Route index element={<Navigate to="/home" replace />} />
-                <Route path="/home" element={<HomePage />} />
+                <Route path="/home" element={<PortalHomePage />} />
 
                 <Route
                   path="/attendance"
@@ -75,10 +98,6 @@ export default function App() {
                 />
               </Route>
             </Route>
-
-            {/* Unknown paths are not an error page yet — send them to the root,
-                which either lands on the home page or bounces to /login. */}
-            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AuthProvider>
       </BrowserRouter>
