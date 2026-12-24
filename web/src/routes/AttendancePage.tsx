@@ -41,18 +41,10 @@ import type { MarkAttendanceBody } from '@/types/attendance';
 import { cn } from '@/lib/cn';
 
 const attendanceErrorMessage = (err: unknown): string => {
-  const response = (
-    err as { response?: { status?: number; data?: { message?: unknown } } }
-  )?.response;
+  const status = (err as { response?: { status?: number } })?.response?.status;
 
-  if (response?.status === 401) {
+  if (status === 401) {
     return 'Your session expired. Sign in again to continue.';
-  }
-
-  const message = response?.data?.message;
-  const serverMessage: unknown = Array.isArray(message) ? message[0] : message;
-  if (typeof serverMessage === 'string' && serverMessage) {
-    return serverMessage;
   }
 
   return errorMessage(
@@ -177,7 +169,9 @@ const RosterEditor = ({
   const [result, setResult] = useState<{
     open: boolean;
     type: 'success' | 'error';
+    title?: string;
     message: string;
+    retryable?: boolean;
   }>({ open: false, type: 'success', message: '' });
 
   const markAll = (value: MarkStatus) => {
@@ -191,7 +185,25 @@ const RosterEditor = ({
     [],
   );
 
+  const markedCount = Object.values(draft).filter(
+    (v) => v !== 'NotMarked',
+  ).length;
+  const unmarkedCount = roster.length - markedCount;
+
   const handleSave = () => {
+    if (unmarkedCount > 0) {
+      setResult({
+        open: true,
+        type: 'error',
+        title: 'Attendance incomplete',
+        message: `Mark every student before saving. ${unmarkedCount} of ${roster.length} ${
+          unmarkedCount === 1 ? 'student is' : 'students are'
+        } still unmarked.`,
+        retryable: false,
+      });
+      return;
+    }
+
     const entries = roster.map((r) => ({
       studentId: r.studentId,
       status: draft[r.studentId] ?? 'NotMarked',
@@ -206,24 +218,16 @@ const RosterEditor = ({
             message: 'Attendance updated successfully.',
           }),
         onError: (err) => {
-          const raw =
-            (err as { response?: { data?: { message?: unknown } } })?.response
-              ?.data?.message ?? 'Something went wrong. Try again.';
-          const message =
-            typeof raw === 'string'
-              ? raw
-              : Array.isArray(raw)
-                ? raw.join(' ')
-                : String(raw);
-          setResult({ open: true, type: 'error', message });
+          setResult({
+            open: true,
+            type: 'error',
+            message: errorMessage(err, 'Something went wrong. Try again.'),
+            retryable: true,
+          });
         },
       },
     );
   };
-
-  const markedCount = Object.values(draft).filter(
-    (v) => v !== 'NotMarked',
-  ).length;
 
   return (
     <>
@@ -269,6 +273,12 @@ const RosterEditor = ({
       </div>
 
       <div className="pt-4">
+        {unmarkedCount > 0 ? (
+          <p className="mb-2 text-center text-xs text-muted-foreground">
+            {unmarkedCount} {unmarkedCount === 1 ? 'student is' : 'students are'}{' '}
+            still unmarked — every student must be marked before saving.
+          </p>
+        ) : null}
         <Button
           size="lg"
           className="w-full"
@@ -286,11 +296,14 @@ const RosterEditor = ({
         onClose={() =>
           setResult((m) => ({ ...m, open: false }))
         }
-        title={result.type === 'success' ? 'Saved' : "Couldn't save"}
+        title={
+          result.title ??
+          (result.type === 'success' ? 'Saved' : "Couldn't save")
+        }
         size="sm"
         footer={
           <div className="flex gap-2">
-            {result.type === 'error' ? (
+            {result.type === 'error' && result.retryable ? (
               <Button
                 variant="secondary"
                 className="flex-1"
