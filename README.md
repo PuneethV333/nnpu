@@ -454,8 +454,9 @@ mint a whole cohort of accounts.
   - `web/` is not covered; the app has no test suite, so typecheck+lint
     is its gate.
 - **Backend deploy (`./.github/workflows/prod-deploy.yml`)** on push to
-  `main` or manual dispatch (`skip_tests` is an emergency hotfix escape
-  hatch). Runs `ci.yml` as the gate, then `backend/deploy/deploy.sh`:
+  `main` touching `backend/**` or the workflow itself, or manual dispatch
+  (`skip_tests` is an emergency hotfix escape hatch). Runs `ci.yml` as the
+  gate, then `backend/deploy/deploy.sh`:
   applies Prisma migrations, upserts Secret Manager secrets, deploys
   Cloud Run (`asia-south1`, `nnpu-backend`, max 3 instances, DB pool 5),
   creates/updates Cloud Scheduler jobs, and verifies `/v1/health`.

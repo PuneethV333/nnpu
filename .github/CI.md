@@ -12,8 +12,9 @@
   - Firebase's key is **generated in a step**, not committed. `cert()` parses
     the PEM during `onModuleInit`, so `"dummy"` would crash the suite.
 - `.github/workflows/prod-deploy.yml` — backend CD to **Google Cloud Run**
-  (`asia-south1`, service `nnpu-backend`). On push to main (or manual
-  `workflow_dispatch`): runs `ci.yml` first, then `backend/deploy/deploy.sh`
+  (`asia-south1`, service `nnpu-backend`). On push to main touching
+  `backend/**` or the workflow itself (or manual `workflow_dispatch`): runs
+  `ci.yml` first, then `backend/deploy/deploy.sh`
   applies Prisma migrations, upserts Secret Manager secrets, deploys Cloud Run
   and the Cloud Scheduler jobs, then polls `/v1/health`.
 - `.github/workflows/app-deploy.yml` — Expo **EAS Build / Update** continuous
