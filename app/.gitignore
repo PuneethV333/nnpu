@@ -14,10 +14,6 @@
 expo-env.d.ts
 # @end expo-cli
 
-# Generated at prebuild from app.json plugin options (contains the public Sentry
-# DSN/environment/release, no auth token).
-/sentry.options.json
-
 .env
 
 # Firebase config carries this project's project_id, storage bucket and

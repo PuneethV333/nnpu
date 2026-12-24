@@ -57,39 +57,18 @@ the SDK soft-fails if absent).
 `SchedulerAuthGuard` expects).
 
 ### App (EAS Build / Update)
-Repository variable: `SENTRY_ORG=vima-devs`.
-
 Repository secrets:
 `EXPO_TOKEN` (https://expo.dev/settings/access-tokens), plus the values from
 `app/.env`:
 `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID`,
 `EXPO_PUBLIC_PUSH_ENABLED`, `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME`,
-`EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET`, `SENTRY_DSN` (Sentry DSN for
-frontend error/performance monitoring — public by design, but still set as
-a secret so it's not committed), `GOOGLE_SERVICES_JSON_BASE64`
-(base64 of `app/google-services.json`) and
+`EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET`,
+`GOOGLE_SERVICES_JSON_BASE64` (base64 of `app/google-services.json`) and
 `GOOGLE_SERVICES_INFO_PLIST_BASE64` (base64 of
 `app/GoogleService-Info.plist`). The sync action uploads them to EAS as secret
 file variables `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICES_INFO_PLIST`, which
 `app.config.js` reads for `android.googleServicesFile` and
-`ios.googleServicesFile`. `SENTRY_DSN` is read by `app.config.js` and injected
-into `Constants.expoConfig.extra` for the Sentry SDK. The sync action also
-upserts `SENTRY_ENVIRONMENT` (plaintext) to the environment's own name
-(`preview` / `production` / `development`), so `app.config.js` resolves it
-correctly both during EAS Build and `eas update --environment` (where
-`EAS_BUILD_PROFILE` is not set). No extra GitHub secret is needed for it.
-`SENTRY_ORG` comes from the GitHub Actions repository variable
-`SENTRY_ORG=vima-devs` and is synced as plaintext. `SENTRY_RELEASE` is
-computed on every run as `nnpu@<short git SHA>` and synced as plaintext so
-builds and OTA updates share the same release tag.
-
-The Sentry Expo plugin sets `disableAutoUpload: true`: runtime DSN,
-environment and release are configured, but release builds must not attempt to
-upload source maps yet. Gradle otherwise fails the build in
-`createBundleReleaseJsAndAssets_SentryUpload_*` with "An organization ID or
-slug is required". `SENTRY_ORG` is already synced; to enable source-map upload
-later, add `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` to the EAS environment and
-flip that flag off.
+`ios.googleServicesFile`.
 
 `eas.json` build profiles set `environment` to `development` / `preview` /
 `production`; the sync action upserts those values on Expo servers before each
@@ -101,10 +80,9 @@ GitHub action's fingerprint equal to the one EAS Build calculates, and keep
 JS-only deploys on EAS Update instead of minting a new runtime every commit:
 
 - `app/fingerprint.config.js` extends the `balanced` preset with
-  `ExpoConfigExtraSection`, excluding `extra` (the commit-pinned
-  `SENTRY_RELEASE`, `SENTRY_DSN` and `SENTRY_ENVIRONMENT`) from the
-  fingerprint. Put dynamic runtime-only values in `extra`; keep
-  native-affecting config out of it.
+  `ExpoConfigExtraSection`, excluding `extra` from the fingerprint. Put
+  dynamic runtime-only values in `extra`; keep native-affecting config out of
+  it.
 - Before the deploy action runs, the workflow decodes
   `GOOGLE_SERVICES_JSON_BASE64` / `GOOGLE_SERVICES_INFO_PLIST_BASE64` into the
   app directory. Secret file env vars are only materialized on EAS builders,

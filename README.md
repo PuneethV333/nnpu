@@ -24,14 +24,13 @@ file.
 - **Payments:** Razorpay, with both client-verified and server-to-server
   webhook confirmation paths (idempotent via `status: { not: 'Success' }`
   guards).
-- **Monitoring:** Sentry for backend error/performance monitoring and
-  React Native error/performance monitoring. Both are soft-fail when no
-  DSN is configured.
+- **Monitoring:** Sentry for backend error/performance monitoring.
+  Soft-fails when no DSN is configured.
 - **Media:** Cloudinary unsigned uploads for profile pictures and
   announcement/exam-timetable images — the client uploads directly and
   sends the resulting URL to the backend.
 - **Third-party integrations:** Firebase FCM (push), Razorpay (payments),
-  Cloudinary (media) and Sentry (monitoring). Google Forms/Drive was
+  Cloudinary (media) and Sentry (backend monitoring). Google Forms/Drive was
   removed along with the enrollment drive pipeline; `src/google/` no
   longer exists.
 
@@ -370,27 +369,7 @@ mint a whole cohort of accounts.
   all events in `NODE_ENV=test`. Traces and profiles sample rates default
   to `0` in Joi and are configured via `SENTRY_TRACES_SAMPLE_RATE` /
   `SENTRY_PROFILES_SAMPLE_RATE`; `SENTRY_RELEASE` is optional.
-- **App:** `src/sentry/` configures `@sentry/react-native` v8 (configured
-  as an Expo config plugin in `app.json` with `disableAutoUpload: true`)
-  with `SentryErrorBoundary` and navigation breadcrumbs. The native SDK is
-  initialised from JS (`autoInitializeNativeSdk: true`), NOT via
-  `useNativeInit`, because the native `RNSentrySDK.init` call crashes app
-  startup if the plugin-generated `sentry.options.json` asset is missing or
-  has no DSN. The plugin still gets DSN/environment/release injected by
-  `app.config.js`. DSN, environment and release come from
-  `Constants.expoConfig.extra`, populated by `app.config.js` from
-  `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` (empty DSN
-  disables Sentry; PII fields are scrubbed recursively). Native crash
-  capture requires a dev-client prebuild; without it only JS errors are
-  captured.
-- **CI/CD wiring:** `sync-expo-env` pushes `SENTRY_DSN`, `SENTRY_ORG`
-  (repository variable), `SENTRY_ENVIRONMENT` and the commit-pinned
-  `SENTRY_RELEASE` (`nnpu@<short SHA>`) into the Expo Services environment
-  before EAS builds/updates. App source-map upload
-  is deliberately disabled (`disableAutoUpload: true`) — release builds
-  otherwise fail looking for org/slug/project auth. To enable it later,
-  add `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` to the EAS environment and
-  flip the flag; see `.github/CI.md`.
+- **App:** Sentry is not included; the mobile app has no monitoring SDK.
 
 ## Timezone/date gotchas
 
@@ -476,8 +455,8 @@ mint a whole cohort of accounts.
   to a store). Build each Android profile once manually before the first
   automated run so EAS credentials exist. Runtime version policy is
   `fingerprint`; `app/fingerprint.config.js` extends `balanced` with
-  `ExpoConfigExtraSection` excluding `extra` so per-commit Sentry fields
-  do not change the runtime version. `eas.json` production uses
+  `ExpoConfigExtraSection` excluding `extra` so runtime-only values do
+  not change the runtime version. `eas.json` production uses
   `autoIncrement: true` with `cli.appVersionSource: "remote"`.
 - **DB backups are disabled for now:** the old `pg_dump` → R2 workflow is
   parked at `.github/disabled/db-backup.yml` and not loaded by Actions.
@@ -497,9 +476,6 @@ mint a whole cohort of accounts.
 - `web/` is not covered by CI or the pre-commit hook.
 - Database backups are parked at `.github/disabled/db-backup.yml` (see
   above).
-- App Sentry source-map upload is disabled (`disableAutoUpload: true`)
-  until `SENTRY_PROJECT` + `SENTRY_AUTH_TOKEN` are configured in the EAS
-  environment.
 
 ## Deployment notes
 

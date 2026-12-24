@@ -10,7 +10,7 @@
 #
 # `eas env:set` both creates and updates, so this is safe on every run.
 name: Sync Expo environment variables
-description: Upsert EXPO_PUBLIC_* config, Sentry settings, and the Firebase google-services files into an Expo Services environment.
+description: Upsert EXPO_PUBLIC_* config and the Firebase google-services files into an Expo Services environment.
 
 inputs:
   environment:
@@ -40,12 +40,6 @@ inputs:
   google-services-info-plist-base64:
     description: Base64-encoded app/GoogleService-Info.plist (repo secret)
     required: true
-  sentry-dsn:
-    description: Sentry DSN for frontend error monitoring (repo secret)
-    required: true
-  sentry-org:
-    description: Sentry organization slug (repo variable SENTRY_ORG)
-    required: true
 
 runs:
   using: composite
@@ -62,16 +56,13 @@ runs:
         EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ inputs.cloudinary-upload-preset }}
         GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
         GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
-        SENTRY_DSN: ${{ inputs.sentry-dsn }}
-        SENTRY_ORG: ${{ inputs.sentry-org }}
       run: |
         set -euo pipefail
         missing=0
         for name in EXPO_TOKEN EAS_ENVIRONMENT EXPO_PUBLIC_API_URL \
           EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_PUSH_ENABLED \
           EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET \
-          GOOGLE_SERVICES_JSON_BASE64 GOOGLE_SERVICES_INFO_PLIST_BASE64 \
-          SENTRY_DSN SENTRY_ORG; do
+          GOOGLE_SERVICES_JSON_BASE64 GOOGLE_SERVICES_INFO_PLIST_BASE64; do
           if [[ -z "${!name:-}" ]]; then
             echo "::error::${name} is empty. Add the matching repository secret or variable (see .github/CI.md)." >&2
             missing=1
@@ -98,8 +89,6 @@ runs:
         EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ inputs.cloudinary-upload-preset }}
         GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
         GOOGLE_SERVICES_INFO_PLIST_BASE64: ${{ inputs.google-services-info-plist-base64 }}
-        SENTRY_DSN: ${{ inputs.sentry-dsn }}
-        SENTRY_ORG: ${{ inputs.sentry-org }}
       run: |
         set -euo pipefail
 
@@ -124,36 +113,6 @@ runs:
           --environment "$EAS_ENVIRONMENT" --non-interactive
         eas env:set --name EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET \
           --value "$EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET" \
-          --type string --visibility plaintext \
-          --environment "$EAS_ENVIRONMENT" --non-interactive
-
-        # Sentry DSN is public by design (client key). Plaintext visibility
-        # lets app.config.js read it at build time and inject it into
-        # Constants.expoConfig.extra for the Sentry SDK.
-        eas env:set --name SENTRY_DSN \
-          --value "$SENTRY_DSN" \
-          --type string --visibility plaintext \
-          --environment "$EAS_ENVIRONMENT" --non-interactive
-
-        # The SDK also reads Constants.expoConfig.extra.SENTRY_ENVIRONMENT.
-        # app.config.js falls back to EAS_BUILD_PROFILE on EAS Build servers,
-        # but that is unset during `eas update --environment`, so state the
-        # environment explicitly for both builds and updates.
-        eas env:set --name SENTRY_ENVIRONMENT \
-          --value "$EAS_ENVIRONMENT" \
-          --type string --visibility plaintext \
-          --environment "$EAS_ENVIRONMENT" --non-interactive
-
-        # Sentry organization for build-time source-map tooling, and the
-        # commit-pinned release tag shared by builds and OTA updates.
-        eas env:set --name SENTRY_ORG \
-          --value "$SENTRY_ORG" \
-          --type string --visibility plaintext \
-          --environment "$EAS_ENVIRONMENT" --non-interactive
-
-        SENTRY_RELEASE="nnpu@$(git rev-parse --short HEAD)"
-        eas env:set --name SENTRY_RELEASE \
-          --value "$SENTRY_RELEASE" \
           --type string --visibility plaintext \
           --environment "$EAS_ENVIRONMENT" --non-interactive
 
