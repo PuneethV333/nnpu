@@ -39,7 +39,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   });
 
   const clearSession = useCallback(async () => {
-    await tokenStore.clearTokens();
+    try {
+      await tokenStore.clearTokens();
+    } catch (err) {
+      // A storage failure must not leave the app stuck in `isLoading`.
+      console.warn('[auth] failed to clear stored tokens', err);
+    }
     setState({
       isLoading: false,
       isAuthenticated: false,
@@ -59,28 +64,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    (async () => {
-      const [accessToken, refreshToken] = await Promise.all([
-        tokenStore.getAccessToken(),
-        tokenStore.getRefreshToken(),
-      ]);
-
-      // A missing access token does not mean the session is gone: it expires
-      // after 30 minutes while the refresh token stays valid. Clearing here
-      // signed the user out on every cold start after that. Let `getMe()` go
-      // through the client interceptor, which refreshes on its 401 when a
-      // refresh token is available; only an empty store is a logged-out state.
-      if (!accessToken && !refreshToken) {
-        await clearSession();
-        return;
-      }
-
+    let cancelled = false;
+    const bootstrapAuth = async () => {
       try {
-        await loadCurrentUser();
-      } catch {
-        await clearSession();
+        const [accessToken, refreshToken] = await Promise.all([
+          tokenStore.getAccessToken(),
+          tokenStore.getRefreshToken(),
+        ]);
+
+        // A missing access token does not mean the session is gone: it expires
+        // after 30 minutes while the refresh token stays valid. Clearing here
+        // signed the user out on every cold start after that. Let `getMe()` go
+        // through the client interceptor, which refreshes on its 401 when a
+        // refresh token is available; only an empty store is a logged-out state.
+        if (!accessToken && !refreshToken) {
+          await clearSession();
+          return;
+        }
+
+        try {
+          await loadCurrentUser();
+        } catch {
+          if (!cancelled) await clearSession();
+        }
+      } catch (err) {
+        console.warn('[auth] failed to restore session', err);
+        if (!cancelled) await clearSession();
       }
-    })();
+    };
+    void bootstrapAuth();
+    return () => {
+      cancelled = true;
+    };
   }, [loadCurrentUser, clearSession]);
 
   useEffect(() => {

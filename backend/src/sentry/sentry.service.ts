@@ -2,24 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as Sentry from '@sentry/node';
 import { LoggerService } from '@/logger/logger.service';
-
-/**
- * Keys that must never leave the server as part of a Sentry event.
- * Matched case-insensitively against request header and body keys.
- */
-const SANITIZED_KEYS = new Set([
-  'authorization',
-  'cookie',
-  'set-cookie',
-  'password',
-  'oldpassword',
-  'newpassword',
-  'refreshtoken',
-  'accesstoken',
-  'token',
-  'secret',
-  'authtoken',
-]);
+import {
+  sanitizeQueryValue,
+  sanitizeUrl,
+  sanitizeValue,
+} from '@/common/utils/sentry-sanitize.util';
 
 /**
  * Wraps the Sentry Node SDK so the backend can capture errors and performance
@@ -70,14 +57,8 @@ export class SentryService {
       dsn,
       environment,
       ...(release ? { release } : {}),
-      tracesSampleRate: this.sampleRate(
-        'SENTRY_TRACES_SAMPLE_RATE',
-        environment,
-      ),
-      profilesSampleRate: this.sampleRate(
-        'SENTRY_PROFILES_SAMPLE_RATE',
-        environment,
-      ),
+      tracesSampleRate: this.sampleRate('SENTRY_TRACES_SAMPLE_RATE'),
+      profilesSampleRate: this.sampleRate('SENTRY_PROFILES_SAMPLE_RATE'),
       integrations: [
         Sentry.httpIntegration(),
         Sentry.onUncaughtExceptionIntegration(),
@@ -96,13 +77,15 @@ export class SentryService {
   }
 
   /**
-   * Parses a sample-rate env var into a number in [0, 1]. Defaults to 0.1 in
-   * production and 0 everywhere else when unset.
+   * Parses a sample-rate env var into a number in [0, 1]. Defaults to 0 when
+   * unset or invalid, matching the Joi schema defaults (`SENTRY_TRACES_SAMPLE_RATE`
+   * and `SENTRY_PROFILES_SAMPLE_RATE`). Sentry is initialised before Nest's
+   * ConfigModule runs Joi validation, so this fallback must agree with it.
    */
-  private sampleRate(key: string, environment: string): number {
+  private sampleRate(key: string): number {
     const raw = this.config.get<string>(key);
     if (raw === undefined || raw === '') {
-      return environment === 'production' ? 0.1 : 0;
+      return 0;
     }
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) {
@@ -110,7 +93,7 @@ export class SentryService {
         `Invalid ${key}=${raw}, falling back to default`,
         'SentryService',
       );
-      return environment === 'production' ? 0.1 : 0;
+      return 0;
     }
     return Math.min(Math.max(parsed, 0), 1);
   }
@@ -138,51 +121,41 @@ export class SentryService {
   }
 
   private sanitizeEvent(event: Sentry.Event): Sentry.Event {
+    const sanitized: Sentry.Event = { ...event };
     if (event.request) {
-      event.request.headers = this.sanitizeHeaders(event.request.headers ?? {});
-      if (
-        event.request.data &&
-        typeof event.request.data === 'object' &&
-        !Array.isArray(event.request.data)
-      ) {
-        event.request.data = this.sanitizeObject(
-          event.request.data as Record<string, unknown>,
-        );
+      const request = sanitizeValue(event.request) as NonNullable<
+        Sentry.Event['request']
+      >;
+      if (typeof request.url === 'string') {
+        request.url = sanitizeUrl(request.url);
       }
+      if (event.request.query_string !== undefined) {
+        request.query_string = sanitizeQueryValue(
+          event.request.query_string,
+        ) as typeof request.query_string;
+      }
+      sanitized.request = request;
     }
-    return event;
-  }
-
-  private sanitizeHeaders(
-    headers: Record<string, string>,
-  ): Record<string, string> {
-    const sanitized: Record<string, string> = {};
-    for (const [key, value] of Object.entries(headers)) {
-      if (SANITIZED_KEYS.has(key.toLowerCase())) {
-        sanitized[key] = '[Filtered]';
-      } else {
-        sanitized[key] = value;
-      }
+    if (event.extra) {
+      sanitized.extra = sanitizeValue(event.extra) as Record<string, unknown>;
     }
-    return sanitized;
-  }
-
-  /**
-   * Recursively scrubs password/token-like keys from an object so secrets are
-   * never transmitted to Sentry.
-   */
-  private sanitizeObject(
-    obj: Record<string, unknown>,
-  ): Record<string, unknown> {
-    const sanitized: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj)) {
-      if (SANITIZED_KEYS.has(key.toLowerCase())) {
-        sanitized[key] = '[Filtered]';
-      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
-        sanitized[key] = this.sanitizeObject(value as Record<string, unknown>);
-      } else {
-        sanitized[key] = value;
-      }
+    if (event.contexts) {
+      sanitized.contexts = sanitizeValue(
+        event.contexts,
+      ) as Sentry.Event['contexts'];
+    }
+    if (event.tags) {
+      sanitized.tags = sanitizeValue(event.tags) as NonNullable<
+        Sentry.Event['tags']
+      >;
+    }
+    if (event.breadcrumbs) {
+      sanitized.breadcrumbs = sanitizeValue(
+        event.breadcrumbs,
+      ) as Sentry.Breadcrumb[];
+    }
+    if (event.user) {
+      sanitized.user = sanitizeValue(event.user) as Sentry.User;
     }
     return sanitized;
   }
@@ -193,5 +166,13 @@ export class SentryService {
    */
   captureException(exception: unknown, context?: Sentry.CaptureContext): void {
     Sentry.captureException(exception, context);
+  }
+
+  /**
+   * Flush buffered events before process exit. Returns true when the queue
+   * drained within the timeout.
+   */
+  flush(timeoutMs = 2000): Promise<boolean> {
+    return Sentry.flush(timeoutMs);
   }
 }

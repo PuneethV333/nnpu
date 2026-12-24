@@ -109,9 +109,12 @@ import { SentryModule } from './sentry/sentry.module';
           .min(1000)
           .default(1800000),
         // Sentry error/performance monitoring. SENTRY_DSN is optional — when
-        // absent the SDK is not initialised and no events are sent (soft-fail).
-        SENTRY_DSN: Joi.string().uri().optional(),
-        SENTRY_RELEASE: Joi.string().optional(),
+        // absent (or empty, as in .env.example) the SDK is not initialised and
+        // no events are sent (soft-fail). `.allow('')` is required because
+        // dotenv yields an empty string for `SENTRY_DSN=`, which Joi rejects by
+        // default and would otherwise crash boot despite the var being optional.
+        SENTRY_DSN: Joi.string().uri().allow('').optional(),
+        SENTRY_RELEASE: Joi.string().allow('').optional(),
         SENTRY_TRACES_SAMPLE_RATE: Joi.number().min(0).max(1).default(0),
         SENTRY_PROFILES_SAMPLE_RATE: Joi.number().min(0).max(1).default(0),
       }),

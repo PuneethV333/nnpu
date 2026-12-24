@@ -2,7 +2,7 @@
  * Sentry error & performance monitoring for the NNPU React Native (Expo) app.
  *
  * Notes:
- * - `@sentry/react-native@8.41.0` ships Expo support natively
+ * - `@sentry/react-native@~8.28.1` ships Expo support natively
  *   (`withSentry` plugin, `expoRouterIntegration`, `expoContextIntegration`,
  *   `expoConstantsIntegration`), so this module and `app.json` use it directly.
  * - Native crash capture requires a dev-client build:
@@ -46,25 +46,49 @@ function resolveRelease(): string | undefined {
 
 /**
  * Field names that always hold PII/secrets and must never leave the device.
- * Matches keys case-insensitively (password, accessToken, refreshToken,
- * authId, token, secret, apiKey, …).
+ * Keys are normalised by dropping case and non-alphanumeric characters, so
+ * camelCase, snake_case and kebab-case variants all match the same entry.
  */
-const PII_KEY = /^(password|accessToken|refreshToken|authId|token|secret|apiKey|apikey|credential)$/i;
+const PII_KEYS = new Set([
+  'password',
+  'oldpassword',
+  'newpassword',
+  'currentpassword',
+  'accesstoken',
+  'refreshtoken',
+  'authtoken',
+  'idtoken',
+  'sessiontoken',
+  'token',
+  'secret',
+  'apikey',
+  'credential',
+  'credentials',
+  'authid',
+  'authorization',
+  'cookie',
+  'setcookie',
+]);
+
+const isPiiKey = (key: string): boolean =>
+  PII_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]/g, ''));
 
 /**
  * Recursively strip PII from an arbitrary JSON value. Object keys matching
- * `PII_KEY` are replaced with `[Filtered]`. Arrays and scalars pass through.
+ * `PII_KEYS` are replaced with `[Filtered]`. Arrays and scalars pass through.
  */
-function scrubPii(value: unknown): unknown {
+function scrubPii(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return value;
   }
-  if (Array.isArray(value)) return value.map(scrubPii);
+  if (Array.isArray(value)) return value.map((item) => scrubPii(item, seen));
   if (typeof value === 'object') {
+    if (seen.has(value)) return '[Circular]';
+    seen.add(value);
     const cleaned: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      cleaned[key] = PII_KEY.test(key) ? '[Filtered]' : scrubPii(val);
+      cleaned[key] = isPiiKey(key) ? '[Filtered]' : scrubPii(val, seen);
     }
     return cleaned;
   }
@@ -86,45 +110,63 @@ function initSentry(): void {
     return;
   }
 
-  Sentry.init({
-    dsn,
-    environment: resolveEnvironment(),
-    release: resolveRelease(),
-    enableAutoSessionTracking: true,
-    sendDefaultPii: false,
-    // Capture uncaught JS errors and unhandled promise rejections.
-    integrations: [
-      Sentry.reactNativeErrorHandlersIntegration({
-        onerror: true,
-        onunhandledrejection: true,
-        patchGlobalPromise: true,
-      }),
-      Sentry.reactNativeTracingIntegration(),
-      Sentry.expoRouterIntegration(),
-      Sentry.expoContextIntegration(),
-      Sentry.expoConstantsIntegration(),
-      Sentry.deviceContextIntegration(),
-      Sentry.breadcrumbsIntegration(),
-    ],
-    beforeSend: (event) => {
-      if (event.extra) {
-        event.extra = scrubPii(event.extra) as Record<string, unknown>;
-      }
-      if (event.contexts) {
-        event.contexts = scrubPii(event.contexts) as unknown as NonNullable<typeof event.contexts>;
-      }
-      if (event.tags) {
-        event.tags = scrubPii(event.tags) as unknown as NonNullable<typeof event.tags>;
-      }
-      // Never transmit authId/email/tokens via the user context.
-      if (event.user) {
-        const user = event.user as Record<string, unknown>;
-        const { authId, email, ...rest } = user;
-        event.user = scrubPii(rest) as Sentry.User;
-      }
-      return event;
-    },
-  });
+  try {
+    Sentry.init({
+      dsn,
+      environment: resolveEnvironment(),
+      release: resolveRelease(),
+      enableAutoSessionTracking: true,
+      sendDefaultPii: false,
+      // Capture uncaught JS errors and unhandled promise rejections.
+      integrations: [
+        Sentry.reactNativeErrorHandlersIntegration({
+          onerror: true,
+          onunhandledrejection: true,
+          patchGlobalPromise: true,
+        }),
+        Sentry.reactNativeTracingIntegration(),
+        Sentry.expoRouterIntegration(),
+        Sentry.expoContextIntegration(),
+        Sentry.expoConstantsIntegration(),
+        Sentry.deviceContextIntegration(),
+        Sentry.breadcrumbsIntegration(),
+      ],
+      beforeSend: (event) => {
+        if (event.extra) {
+          event.extra = scrubPii(event.extra) as Record<string, unknown>;
+        }
+        if (event.contexts) {
+          event.contexts = scrubPii(event.contexts) as unknown as NonNullable<typeof event.contexts>;
+        }
+        if (event.tags) {
+          event.tags = scrubPii(event.tags) as unknown as NonNullable<typeof event.tags>;
+        }
+        const request = (event as unknown as { request?: Record<string, unknown> }).request;
+        if (request) {
+          (event as unknown as { request?: Record<string, unknown> }).request =
+            scrubPii(request) as Record<string, unknown>;
+        }
+        if (event.breadcrumbs) {
+          event.breadcrumbs = event.breadcrumbs.map((breadcrumb) => ({
+            ...breadcrumb,
+            data: breadcrumb.data
+              ? (scrubPii(breadcrumb.data) as Record<string, unknown>)
+              : breadcrumb.data,
+          }));
+        }
+        // Never transmit authId/email/tokens via the user context.
+        if (event.user) {
+          const user = event.user as Record<string, unknown>;
+          const { authId, email, ...rest } = user;
+          event.user = scrubPii(rest) as Sentry.User;
+        }
+        return event;
+      },
+    });
+  } catch (error) {
+    // Monitoring must never prevent the app from opening.
+    console.warn('[sentry] initialisation failed', error);
+  }
 }
 
 // Re-export the whole Sentry SDK so consumers can do

@@ -8,24 +8,10 @@ import {
 import { Request, Response } from 'express';
 import * as Sentry from '@sentry/node';
 import { LoggerService } from '@/logger/logger.service';
-
-/**
- * Keys stripped from the request context before it is sent to Sentry.
- * Matched case-insensitively.
- */
-const SENTRY_SANITIZED_KEYS = new Set([
-  'authorization',
-  'cookie',
-  'set-cookie',
-  'password',
-  'oldpassword',
-  'newpassword',
-  'refreshtoken',
-  'accesstoken',
-  'token',
-  'secret',
-  'authtoken',
-]);
+import {
+  sanitizeHeaders,
+  sanitizeValue,
+} from '@/common/utils/sentry-sanitize.util';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -63,16 +49,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
       Sentry.captureException(exception, {
         tags: {
           statusCode: String(status),
-          route: request.url,
+          // `request.url` includes the query string in Express; use the path
+          // alone so a secret in `?token=…` cannot leak into tags.
+          route: request.path || request.url.split('?')[0],
           method: request.method,
         },
         extra: {
           ip: request.ip,
-          headers: this.sanitizeHeaders(
+          headers: sanitizeHeaders(
             (request.headers as Record<string, string> | undefined) ?? {},
           ),
-          query: request.query,
-          params: request.params,
+          query: sanitizeValue(request.query),
+          params: sanitizeValue(request.params),
           // Body is intentionally excluded: it may contain passwords/tokens.
         },
       });
@@ -86,19 +74,5 @@ export class AllExceptionsFilter implements ExceptionFilter {
       path: request.url,
       timestamp: new Date().toISOString(),
     });
-  }
-
-  private sanitizeHeaders(
-    headers: Record<string, string>,
-  ): Record<string, string> {
-    const sanitized: Record<string, string> = {};
-    for (const [key, value] of Object.entries(headers)) {
-      if (SENTRY_SANITIZED_KEYS.has(key.toLowerCase())) {
-        sanitized[key] = '[Filtered]';
-      } else {
-        sanitized[key] = value;
-      }
-    }
-    return sanitized;
   }
 }

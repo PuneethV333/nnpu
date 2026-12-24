@@ -53,7 +53,7 @@ export default function RootLayout() {
     SplashScreen.preventAutoHideAsync();
   }, []);
 
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     inter_regular: Inter_400Regular,
     inter_medium: Inter_500Medium,
     inter_semi: Inter_600SemiBold,
@@ -61,12 +61,14 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded) {
+    // Hide the native splash when fonts are ready OR failed — otherwise a font
+    // error leaves the app stuck on the splash forever.
+    if (fontsLoaded || fontError) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded]);
+  }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded && !fontError) {
     return null;
   }
 

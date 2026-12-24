@@ -27,23 +27,55 @@ const sentryRelease =
     }
   })();
 
-export default ({ config }) => ({
-  ...config,
-  android: {
-    ...config.android,
-    googleServicesFile,
-  },
-  ios: {
-    ...config.ios,
-    googleServicesFile: googleServicesInfoPlist,
-  },
-  // Runtime-only values. `fingerprint.config.js` skips `extra` so the
-  // per-commit SENTRY_RELEASE and per-environment Sentry config do not change
-  // the native runtime version.
-  extra: {
-    ...config.extra,
-    SENTRY_DSN: sentryDsn,
-    SENTRY_ENVIRONMENT: sentryEnvironment,
-    SENTRY_RELEASE: sentryRelease,
-  },
-});
+export default ({ config }) => {
+  // With `useNativeInit: true` the native SDK starts before JS using
+  // `sentry.options.json`, which the Expo plugin generates from its own
+  // options. Passing the runtime DSN/environment/release here ensures that
+  // file contains a DSN (previously it only had `environment`, and release
+  // builds then skipped the JS native init because `__SENTRY_OPTIONS__` was
+  // present, leaving the native SDK without a DSN).
+  const sentryPluginOptions = {
+    dsn: sentryDsn,
+    environment: sentryEnvironment,
+    release: sentryRelease,
+  };
+  const plugins = (config.plugins ?? []).map((plugin) => {
+    if (plugin === "@sentry/react-native") {
+      return [plugin, { options: sentryPluginOptions }];
+    }
+    if (Array.isArray(plugin) && plugin[0] === "@sentry/react-native") {
+      const pluginConfig = plugin[1] ?? {};
+      const existingOptions = pluginConfig.options ?? {};
+      return [
+        plugin[0],
+        {
+          ...pluginConfig,
+          options: { ...existingOptions, ...sentryPluginOptions },
+        },
+      ];
+    }
+    return plugin;
+  });
+
+  return {
+    ...config,
+    plugins,
+    android: {
+      ...config.android,
+      googleServicesFile,
+    },
+    ios: {
+      ...config.ios,
+      googleServicesFile: googleServicesInfoPlist,
+    },
+    // Runtime-only values. `fingerprint.config.js` skips `extra` so the
+    // per-commit SENTRY_RELEASE and per-environment Sentry config do not change
+    // the native runtime version.
+    extra: {
+      ...config.extra,
+      SENTRY_DSN: sentryDsn,
+      SENTRY_ENVIRONMENT: sentryEnvironment,
+      SENTRY_RELEASE: sentryRelease,
+    },
+  };
+};

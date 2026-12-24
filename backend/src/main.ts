@@ -15,19 +15,18 @@ import { SentryService } from '@/sentry/sentry.service';
 // SENTRY_DSN and friends before Nest's ConfigModule bootstraps.
 dotenv.config();
 
-async function bootstrap() {
-  // Sentry must be initialised before NestFactory.create so that crashes
-  // during bootstrap itself are captured. ConfigService/LoggerService are
-  // instantiated directly here (rather than injected) because the DI
-  // container does not exist yet. Block-scoped so they don't collide with
-  // the DI-resolved instances obtained after NestFactory.create below.
-  {
-    const configService = new ConfigService();
-    const logger = new LoggerService();
-    const sentry = new SentryService(configService, logger);
-    sentry.init();
-  }
+// Sentry must be initialised before NestFactory.create so that crashes during
+// bootstrap itself are captured, and before the process handlers below so its
+// own uncaughtException/unhandledRejection listeners are registered first.
+// ConfigService/LoggerService are instantiated directly here (rather than
+// injected) because the DI container does not exist yet.
+const sentryService = new SentryService(
+  new ConfigService(),
+  new LoggerService(),
+);
+sentryService.init();
 
+async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
     bufferLogs: true,
@@ -101,15 +100,31 @@ async function bootstrap() {
 }
 
 process.on('unhandledRejection', (reason) => {
+  // Sentry's onUnhandledRejectionIntegration listener is registered first by
+  // sentryService.init(); it captures the rejection. This handler only logs.
   console.error('Unhandled Rejection:', reason);
 });
 
 process.on('uncaughtException', (err) => {
   console.error('Uncaught Exception:', err);
-  process.exit(1);
+  // Sentry's listener (registered during init above) runs before this one and
+  // captures the error without exiting because another handler exists. Flush
+  // the queue before exiting so the event isn't lost in the transport buffer.
+  void (async () => {
+    try {
+      await sentryService.flush(2000);
+    } finally {
+      process.exit(1);
+    }
+  })();
 });
 
-bootstrap().catch((err) => {
+bootstrap().catch(async (err) => {
   console.error('Bootstrap failed:', err);
-  process.exit(1);
+  sentryService.captureException(err);
+  try {
+    await sentryService.flush(2000);
+  } finally {
+    process.exit(1);
+  }
 });
