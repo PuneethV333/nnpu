@@ -7,6 +7,7 @@ import { ProfilePicModal } from '@/components/profile/ProfilePicModal';
 import {
   Card,
   PageHeader,
+  SectionTitle,
   StatCard,
 } from '@/components/ui/Primitives';
 import { CenteredLoader, ErrorState } from '@/components/ui/Feedback';
@@ -35,11 +36,15 @@ export default function ProfilePage() {
     );
   }
 
-  const name = user.details?.name ?? 'Admin';
+  const isAdmin = user.role === 'Admin';
+  const isTeacher = user.role === 'Teacher';
+  const name = user.details?.name ?? user.role;
   const profilePic = user.details?.profilePic ?? null;
   const school = user.school;
   const hasGenderStats =
     school?.noOfBoys != null || school?.noOfGirls != null;
+  const classTeacherOf = user.classTeacherOf;
+  const teachingSubjects = user.teachingSubjects;
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -88,16 +93,65 @@ export default function ProfilePage() {
         ) : null}
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <StatCard label="Students" value={school?.noOfStudents ?? 0} />
-        <StatCard label="Teachers" value={school?.noOfTeacher ?? 0} />
-      </div>
+      {isTeacher ? (
+        <>
+          {classTeacherOf ? (
+            <Card>
+              <p className="text-xs font-semibold tracking-wide text-subtle uppercase">
+                Class teacher
+              </p>
+              <p className="mt-1 text-lg font-bold text-primary">
+                {classTeacherOf.name}
+              </p>
+              {classTeacherOf.class ? (
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {classTeacherOf.class.name}
+                </p>
+              ) : null}
+            </Card>
+          ) : null}
 
-      {hasGenderStats ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <StatCard label="Boys" value={school?.noOfBoys ?? 0} />
-          <StatCard label="Girls" value={school?.noOfGirls ?? 0} />
-        </div>
+          <Card>
+            <SectionTitle title="Teaching subjects" />
+            {teachingSubjects.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No subjects assigned yet.
+              </p>
+            ) : (
+              <ul>
+                {teachingSubjects.map((item, index) => (
+                  <li
+                    key={`${item.subject.name}-${item.section.name}-${index}`}
+                    className="flex items-center justify-between gap-3 border-b border-muted py-3 first:pt-0 last:border-b-0 last:pb-0"
+                  >
+                    <span className="truncate text-[15px] font-medium text-primary">
+                      {item.subject.name}
+                    </span>
+                    <span className="shrink-0 text-sm text-muted-foreground">
+                      {item.section.name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </>
+      ) : null}
+
+      {isAdmin ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <StatCard label="Students" value={school?.noOfStudents ?? 0} />
+            <StatCard label="Teachers" value={school?.noOfTeacher ?? 0} />
+          </div>
+
+          {hasGenderStats ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <StatCard label="Boys" value={school?.noOfBoys ?? 0} />
+              <StatCard label="Girls" value={school?.noOfGirls ?? 0} />
+            </div>
+          ) : null}
+        </>
       ) : null}
 
       <Card className="overflow-hidden p-0">

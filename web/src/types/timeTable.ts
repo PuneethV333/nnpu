@@ -93,6 +93,37 @@ export type CreatePeriodBody = {
 
 export type UpdatePeriodBody = Partial<CreatePeriodBody>;
 
+/** The signed-in user's own timetable (`/time-table`, `/time-table/todays`). */
+export const timetableOptionSchema = z.object({
+  subject: z.string(),
+  teacher: z.string().nullable(),
+  language: z.string().nullable(),
+  combination: z.string().nullable(),
+  // Populated on a teacher's own timetable; null on the student view.
+  section: z.string().nullable(),
+});
+export type TimetableOption = z.infer<typeof timetableOptionSchema>;
+
+export const timetableSlotSchema = z.object({
+  periodId: z.string(),
+  order: z.number().int(),
+  startTime: z.string(),
+  endTime: z.string(),
+  isBreak: z.boolean(),
+  label: z.string().nullable(),
+  options: z.array(timetableOptionSchema),
+});
+export type TimetableSlot = z.infer<typeof timetableSlotSchema>;
+
+export const timetableDaySchema = z.object({
+  day: weekDaySchema,
+  slots: z.array(timetableSlotSchema),
+});
+export type TimetableDay = z.infer<typeof timetableDaySchema>;
+
+/** `GET /time-table/todays` answers null on a Sunday. */
+export const todaysTimetableSchema = timetableDaySchema.nullable();
+
 export type TimetableSlotInput = {
   day: WeekDay;
   periodId: string;

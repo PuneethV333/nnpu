@@ -5,6 +5,7 @@ import {
   deletePeriod,
   getPeriods,
   getSectionTimetableEditor,
+  getTodaysTimetable,
   replaceSectionSlots,
   updatePeriod,
 } from '@/api/timeTable';
@@ -21,6 +22,17 @@ const useInvalidateTimetable = () => {
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['time-table'] });
   };
+};
+
+/** The teacher's own periods for today (`GET /time-table/todays`). */
+export const useTodaysTimetable = () => {
+  const { isAuthenticated, role } = useAuth();
+  return useQuery({
+    queryKey: ['time-table', 'todays'],
+    queryFn: getTodaysTimetable,
+    enabled: isAuthenticated && role === 'Teacher',
+    retry: retryTransient,
+  });
 };
 
 export const useGetPeriods = (stream: Stream) => {

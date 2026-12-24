@@ -10,6 +10,12 @@ import {
   type SetClassTeacherResponse,
 } from '@/types/section';
 
+/** Sections the signed-in teacher is class teacher of or teaches a subject in. */
+export const getMySections = async (): Promise<Section[]> => {
+  const res = await api.get('/sections/mine');
+  return sectionArraySchema.parse(res.data);
+};
+
 export const getAllSections = async (): Promise<Section[]> => {
   const res = await api.get('/sections');
   return sectionArraySchema.parse(res.data);
