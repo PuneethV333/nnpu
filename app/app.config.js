@@ -4,12 +4,13 @@ const googleServicesInfoPlist =
   process.env.GOOGLE_SERVICES_INFO_PLIST || "./GoogleService-Info.plist";
 
 // Sentry DSN is public by design (client key only). It's injected at build
-// time via EAS environment variables (synced from GitHub secrets) so it's
-// never committed to git. Falls back to app.json extra (placeholder) for
-// local dev where Sentry is intentionally a no-op.
+// time via EAS environment variables so it's never committed to git.
+// When unset (e.g. local dev), it's empty.
 const sentryDsn = process.env.SENTRY_DSN || "";
 const sentryEnvironment =
-  process.env.SENTRY_ENVIRONMENT || (process.env.EAS_ENVIRONMENT || "development");
+  process.env.SENTRY_ENVIRONMENT ||
+  process.env.EAS_BUILD_PROFILE ||
+  "development";
 const sentryRelease = process.env.SENTRY_RELEASE || "1.0.0";
 
 export default ({ config }) => ({
