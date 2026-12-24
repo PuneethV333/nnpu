@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useGetAllSections } from '@/hooks/useSections';
+import { useToday } from '@/hooks/useDashboard';
 import {
   useCheckStatus,
   useGetRoster,
@@ -504,9 +505,17 @@ export default function AttendancePage() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
+  // Anchor "Today" to the server's school day, not the device clock. A browser
+  // whose clock is off (or whose timezone is misconfigured) converts `new Date()`
+  // into a different IST day than the backend, so the roster would load a day the
+  // home page doesn't call today. `getSchoolToday()` is only the first-paint
+  // fallback until `/dashboard/today` resolves.
+  const todayQuery = useToday();
+  const todayKey = todayQuery.data?.date ?? getSchoolToday().key;
+
   const date = useMemo(
-    () => shiftDate(parseDayKey(getSchoolToday().key), dayOffset),
-    [dayOffset],
+    () => shiftDate(parseDayKey(todayKey), dayOffset),
+    [dayOffset, todayKey],
   );
   const isoDate = toDayKey(date);
 
