@@ -12,6 +12,7 @@ export type AuthContextValue = AuthState & {
   login: (authId: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
 };
 
 /**

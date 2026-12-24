@@ -7,7 +7,16 @@ import { AppShell } from '@/components/AppShell';
 import { SiteLayout } from '@/components/site/SiteLayout';
 import LoginPage from '@/routes/LoginPage';
 import PortalHomePage from '@/routes/HomePage';
-import ComingSoonPage from '@/routes/ComingSoonPage';
+import AttendancePage from '@/routes/AttendancePage';
+import AnnouncementsPage from '@/routes/AnnouncementsPage';
+import FeesPage from '@/routes/FeesPage';
+import SchoolPage from '@/routes/SchoolPage';
+import NotificationsPage from '@/routes/NotificationsPage';
+import TimetablePage from '@/routes/TimetablePage';
+import CalendarAdminPage from '@/routes/CalendarAdminPage';
+import YearSetupPage from '@/routes/YearSetupPage';
+import ProfilePage from '@/routes/ProfilePage';
+import ChangePasswordPage from '@/routes/ChangePasswordPage';
 import HomePage from '@/routes/site/HomePage';
 import AboutPage from '@/routes/site/AboutPage';
 import ProgrammesPage from '@/routes/site/ProgrammesPage';
@@ -50,52 +59,16 @@ export default function App() {
             <Route element={<RequireAuth />}>
               <Route element={<AppShell />}>
                 <Route path="/home" element={<PortalHomePage />} />
-
-                <Route
-                  path="/attendance"
-                  element={
-                    <ComingSoonPage
-                      title="Attendance"
-                      description="Marking a section's attendance, the way the app does it — one list, one tap per student, and a register that stays in sync with the phone."
-                    />
-                  }
-                />
-                <Route
-                  path="/announcements"
-                  element={
-                    <ComingSoonPage
-                      title="Announcements"
-                      description="Writing and reading announcements, to everyone, to one school, or to a single section."
-                    />
-                  }
-                />
-                <Route
-                  path="/fees"
-                  element={
-                    <ComingSoonPage
-                      title="Fees"
-                      description="Fee structures, invoices, and the counter payments an admin records by hand."
-                    />
-                  }
-                />
-                <Route
-                  path="/school"
-                  element={
-                    <ComingSoonPage
-                      title="School"
-                      description="Sections, staff accounts and the academic calendar."
-                    />
-                  }
-                />
-                <Route
-                  path="/notifications"
-                  element={
-                    <ComingSoonPage
-                      title="Notifications"
-                      description="Everything that has happened on your account, in one list."
-                    />
-                  }
-                />
+                <Route path="/attendance" element={<AttendancePage />} />
+                <Route path="/announcements" element={<AnnouncementsPage />} />
+                <Route path="/fees" element={<FeesPage />} />
+                <Route path="/school" element={<SchoolPage />} />
+                <Route path="/notifications" element={<NotificationsPage />} />
+                <Route path="/timetable" element={<TimetablePage />} />
+                <Route path="/calendar-admin" element={<CalendarAdminPage />} />
+                <Route path="/year-setup" element={<YearSetupPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/change-password" element={<ChangePasswordPage />} />
               </Route>
             </Route>
           </Routes>

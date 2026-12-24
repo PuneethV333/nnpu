@@ -16,3 +16,7 @@ export const getMyNotifications = async (): Promise<Notification[]> => {
   const res = await api.get('/notification');
   return notificationListSchema.parse(res.data);
 };
+
+export const markNotificationRead = async (id: string): Promise<void> => {
+  await api.patch(`/notification/${id}/read`);
+};

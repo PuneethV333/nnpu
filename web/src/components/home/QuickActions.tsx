@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom';
 import {
   Building2,
+  Calendar,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   Megaphone,
+  Sparkles,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -12,12 +15,12 @@ type Action = {
   to: string;
   label: string;
   icon: LucideIcon;
-  /** The app's per-action colour (`components/home/QuickActions.tsx`). */
+  /** The app's per-action colour (`components/home/main/Admin.tsx`). */
   color: string;
 };
 
 /**
- * Same four actions, labels and colours as the app's admin home.
+ * Same seven actions, labels and colours as the app's admin home.
  *
  * "Enter marks" is absent there on purpose — the marks tab is hidden for
  * admins — and it is absent here for the same reason.
@@ -37,6 +40,14 @@ const ACTIONS: Action[] = [
   },
   { to: '/fees', label: 'Manage fees', icon: Wallet, color: '#D97706' },
   { to: '/school', label: 'Manage school', icon: Building2, color: '#16A34A' },
+  { to: '/timetable', label: 'Timetable', icon: Clock, color: '#0891B2' },
+  { to: '/calendar-admin', label: 'Calendar', icon: Calendar, color: '#7C3AED' },
+  {
+    to: '/year-setup',
+    label: 'New year setup',
+    icon: Sparkles,
+    color: '#0D9488',
+  },
 ];
 
 export const QuickActions = () => (

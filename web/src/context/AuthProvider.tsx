@@ -108,9 +108,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [clearSession]);
 
+  /**
+   * Mirrors the app's AuthContext: changing the password bumps tokenVersion
+   * and deletes every refresh token server-side, so the response's fresh
+   * tokens must replace the ones in storage or the next request 401s.
+   */
+  const changePassword = useCallback(
+    async (oldPassword: string, newPassword: string) => {
+      const res = await authApi.changePassword(oldPassword, newPassword);
+      tokenStore.saveTokens(res.accessToken, res.refreshToken);
+      await loadCurrentUser();
+    },
+    [loadCurrentUser],
+  );
+
   const value = useMemo(
-    () => ({ ...state, login, logout, refreshUser: loadCurrentUser }),
-    [state, login, logout, loadCurrentUser],
+    () => ({
+      ...state,
+      login,
+      logout,
+      refreshUser: loadCurrentUser,
+      changePassword,
+    }),
+    [state, login, logout, loadCurrentUser, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
