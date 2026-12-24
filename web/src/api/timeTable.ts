@@ -5,6 +5,7 @@ import {
   periodArraySchema,
   periodViewSchema,
   sectionTimetableEditorSchema,
+  todaysTimetableSchema,
   type CreatePeriodBody,
   type DeletePeriodResponse,
   type PeriodView,
@@ -13,6 +14,12 @@ import {
   type TimetableSlotInput,
   type UpdatePeriodBody,
 } from '@/types/timeTable';
+
+/** The signed-in teacher's periods for the current school day, or null on Sunday. */
+export const getTodaysTimetable = async () => {
+  const res = await api.get('/time-table/todays');
+  return todaysTimetableSchema.parse(res.data);
+};
 
 export const getPeriods = async (stream: Stream): Promise<PeriodView[]> => {
   const res = await api.get('/time-table/periods', {

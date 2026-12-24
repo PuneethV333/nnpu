@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -487,7 +488,13 @@ export default function AttendancePage() {
     isFetching: sectionsFetching,
     refetch: refetchSections,
   } = useGetAllSections();
-  const [sectionId, setSectionId] = useState('');
+  const [searchParams] = useSearchParams();
+  // Deep links from the teacher home / classes screen land on the right
+  // section instead of an empty picker, the same way the app passes
+  // `?sectionId=` from its classes tab.
+  const [sectionId, setSectionId] = useState(
+    searchParams.get('sectionId') ?? '',
+  );
   const [dayOffset, setDayOffset] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);

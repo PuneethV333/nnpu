@@ -1,0 +1,79 @@
+import { z } from 'zod';
+
+/** Mirrors the Prisma `AssessmentCategory` enum. */
+export const assessmentCategorySchema = z.enum([
+  'UnitTest',
+  'MidTerm',
+  'FinalTheory',
+  'FinalPractical',
+  'Internal',
+]);
+export type AssessmentCategory = z.infer<typeof assessmentCategorySchema>;
+
+export const ASSESSMENT_CATEGORIES = assessmentCategorySchema.options;
+
+export const ASSESSMENT_CATEGORY_LABELS: Record<AssessmentCategory, string> = {
+  UnitTest: 'Unit Test',
+  MidTerm: 'Mid Term',
+  FinalTheory: 'Final Theory',
+  FinalPractical: 'Final Practical',
+  Internal: 'Internal',
+};
+
+/** One subject the signed-in teacher is assigned to in a section. */
+export const mySubjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  hasPractical: z.boolean(),
+});
+export type MySubject = z.infer<typeof mySubjectSchema>;
+export const mySubjectsSchema = z.array(mySubjectSchema);
+
+export const assessmentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  category: assessmentCategorySchema,
+  subjectId: z.string(),
+  sectionId: z.string(),
+  maxMarks: z.number(),
+  date: z.coerce.date().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Assessment = z.infer<typeof assessmentSchema>;
+export const assessmentArraySchema = z.array(assessmentSchema);
+
+export const assessmentMarkSchema = z.object({
+  id: z.string(),
+  studentId: z.string(),
+  assessmentId: z.string(),
+  marksObtained: z.number(),
+  remarks: z.string().nullable(),
+  enteredById: z.string().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type AssessmentMark = z.infer<typeof assessmentMarkSchema>;
+export const assessmentMarkArraySchema = z.array(assessmentMarkSchema);
+
+export const markEntryResponseSchema = z.object({
+  message: z.string(),
+});
+
+export type CreateAssessmentBody = {
+  name: string;
+  category: AssessmentCategory;
+  subjectId: string;
+  sectionId: string;
+  maxMarks: number;
+  date?: string;
+};
+
+export type EnterMarksBody = {
+  assessmentId: string;
+  entries: {
+    studentId: string;
+    marksObtained: number;
+    remarks?: string;
+  }[];
+};
