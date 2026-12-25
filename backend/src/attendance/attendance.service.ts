@@ -23,6 +23,7 @@ import {
   assertStudentsInSection,
 } from '@/common/utils/section-students.util';
 import { zonedToday } from '@/common/utils/date.util';
+import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
 import {
   ATTENDANCE_CACHE_PREFIX,
   STUDENT_PERFORMANCE_CACHE_PREFIX,
@@ -92,8 +93,21 @@ export class AttendanceService {
       return;
     }
 
+    // Only seed today's attendance for students actually placed in the
+    // current academic year. Seeding a previous year's stragglers creates
+    // rows for sections no teacher can even select anymore.
+    const currentYearId = await resolveCurrentAcademicYearId(this.prisma);
+    if (!currentYearId) {
+      this.logger.log('[cron-seed-attendance] no current academic year');
+      return;
+    }
+
     const students = await this.prisma.user.findMany({
-      where: { role: 'Student', isActive: true, sectionId: { not: null } },
+      where: {
+        role: 'Student',
+        isActive: true,
+        section: { academicYearId: currentYearId },
+      },
       select: { id: true, sectionId: true },
     });
 

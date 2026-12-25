@@ -25,6 +25,7 @@ import {
   resolveAuthIdentity,
 } from '@/common/utils/auth-identity.util';
 import type { UserRef } from './types/auth-user.type';
+import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
 
 /**
  * A real bcrypt hash of a value nobody knows. Compared against on the
@@ -291,9 +292,19 @@ export class AuthService {
    * client omit those tiles instead of showing a fabricated 50/50.
    */
   private async schoolStats(schoolId: string) {
+    const currentYearId = await resolveCurrentAcademicYearId(this.prisma);
+    const currentYearSection = {
+      academicYearId: currentYearId ?? '__no_current_year__',
+    };
+
     const [noOfStudents, noOfTeacher] = await Promise.all([
       this.prisma.user.count({
-        where: { schoolId, role: 'Student', isActive: true },
+        where: {
+          schoolId,
+          role: 'Student',
+          isActive: true,
+          section: currentYearSection,
+        },
       }),
       this.prisma.user.count({
         where: { schoolId, role: 'Teacher', isActive: true },
@@ -326,6 +337,15 @@ export class AuthService {
       'User not found',
     );
 
+    // A teacher's profile lists what they teach *this year*. Teaching rows are
+    // kept per section and never deleted when a year ends, so without this the
+    // profile accumulates last year's subjects (and a unique `classTeacherOf`
+    // can point at last year's section until it is reassigned).
+    const currentYearId =
+      identity.role === 'Teacher'
+        ? await resolveCurrentAcademicYearId(this.prisma)
+        : null;
+
     const user = await this.prisma.user.findUnique({
       where: { id: identity.userId },
       relationLoadStrategy: 'join',
@@ -338,6 +358,16 @@ export class AuthService {
           },
         },
         teachingAssignments: {
+          where:
+            identity.role === 'Teacher'
+              ? {
+                  sectionSubject: {
+                    section: {
+                      academicYearId: currentYearId ?? '__no_current_year__',
+                    },
+                  },
+                }
+              : undefined,
           select: {
             sectionSubject: {
               select: {
@@ -418,14 +448,17 @@ export class AuthService {
             : null,
         },
       })),
-      classTeacherOf: user.classTeacherOf
-        ? {
-            name: user.classTeacherOf.name,
-            class: user.classTeacherOf.class
-              ? { name: user.classTeacherOf.class.name }
-              : null,
-          }
-        : null,
+      classTeacherOf:
+        user.classTeacherOf &&
+        (identity.role !== 'Teacher' ||
+          user.classTeacherOf.academicYearId === currentYearId)
+          ? {
+              name: user.classTeacherOf.name,
+              class: user.classTeacherOf.class
+                ? { name: user.classTeacherOf.class.name }
+                : null,
+            }
+          : null,
     };
 
     await this.profileRedis.set(cacheKey, profile, 300);

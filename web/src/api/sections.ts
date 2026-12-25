@@ -21,7 +21,7 @@ export const getMySections = async (
 };
 
 export const getAllSections = async (
-  academicYear: SectionYearScope = 'all',
+  academicYear: SectionYearScope = 'current',
 ): Promise<Section[]> => {
   const res = await api.get('/sections', { params: { academicYear } });
   return sectionArraySchema.parse(res.data);

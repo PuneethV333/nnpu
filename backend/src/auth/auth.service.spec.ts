@@ -80,6 +80,9 @@ describe('AuthService', () => {
             section: {
               findFirst: jest.fn(),
             },
+            academicYear: {
+              findFirst: jest.fn().mockResolvedValue({ id: 'ay-current' }),
+            },
             // FIX: was missing entirely — issueTokens()/changePassword() need this
             refreshToken: {
               create: jest.fn(),
@@ -332,7 +335,12 @@ describe('AuthService', () => {
       const { data } = await service.getMe(mockAuth.authId);
 
       expect(prisma.user.count).toHaveBeenCalledWith({
-        where: { schoolId: 'school-1', role: 'Student', isActive: true },
+        where: {
+          schoolId: 'school-1',
+          role: 'Student',
+          isActive: true,
+          section: { academicYearId: 'ay-current' },
+        },
       });
       expect(prisma.user.count).toHaveBeenCalledWith({
         where: { schoolId: 'school-1', role: 'Teacher', isActive: true },

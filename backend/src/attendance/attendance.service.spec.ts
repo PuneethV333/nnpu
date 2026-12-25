@@ -38,6 +38,9 @@ describe('AttendanceService', () => {
             auth: { findUnique: jest.fn() },
             section: { findFirst: jest.fn() },
             academicCalendarDay: { findUnique: jest.fn() },
+            academicYear: {
+              findFirst: jest.fn().mockResolvedValue({ id: 'ay-current' }),
+            },
             user: { findMany: jest.fn() },
             attendance: {
               findMany: jest.fn(),
@@ -948,6 +951,99 @@ describe('AttendanceService', () => {
       );
 
       expect(notifyUsers()).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('AttendanceService.seedDailyAttendance', () => {
+  let service: AttendanceService;
+  let prisma: jest.Mocked<PrismaService>;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AttendanceService,
+        {
+          provide: PrismaService,
+          useValue: {
+            auth: { findUnique: jest.fn() },
+            section: { findFirst: jest.fn() },
+            academicCalendarDay: { findUnique: jest.fn() },
+            academicYear: {
+              findFirst: jest.fn().mockResolvedValue({ id: 'ay-current' }),
+            },
+            user: { findMany: jest.fn() },
+            attendance: {
+              findMany: jest.fn(),
+              createMany: jest.fn(),
+              updateMany: jest.fn(),
+              upsert: jest.fn(),
+            },
+            $transaction: jest.fn(),
+          },
+        },
+        {
+          provide: LoggerService,
+          useValue: {
+            log: jest.fn(),
+            warn: jest.fn(),
+            error: jest.fn(),
+            verbose: jest.fn(),
+          },
+        },
+        {
+          provide: AttendanceRedisService,
+          useValue: {
+            get: jest.fn().mockResolvedValue(null),
+            set: jest.fn(),
+            delPattern: jest.fn(),
+          },
+        },
+        {
+          provide: NotificationService,
+          useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
+        },
+        { provide: AppConstants, useValue: mockAppConstants },
+      ],
+    }).compile();
+
+    service = module.get(AttendanceService);
+    prisma = module.get(PrismaService);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('seeds only active students placed in the current academic year', async () => {
+    (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue(
+      WORKING_DAY,
+    );
+    (prisma.user.findMany as jest.Mock).mockResolvedValue([
+      { id: 's1', sectionId: 'sec-1' },
+    ]);
+    (prisma.attendance.createMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+    await service.seedDailyAttendance();
+
+    const findMany = prisma.user.findMany as unknown as jest.Mock<
+      unknown,
+      [{ where: { role?: string; section?: { academicYearId?: string } } }]
+    >;
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      role: 'Student',
+      isActive: true,
+      section: { academicYearId: 'ay-current' },
+    });
+    expect(prisma.attendance.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          studentId: 's1',
+          sectionId: 'sec-1',
+          date: zonedToday(),
+        },
+      ],
+      skipDuplicates: true,
     });
   });
 });

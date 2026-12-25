@@ -23,7 +23,9 @@ export const useGetMySections = (academicYear: SectionYearScope = 'current') => 
   });
 };
 
-export const useGetAllSections = (academicYear: SectionYearScope = 'all') => {
+export const useGetAllSections = (
+  academicYear: SectionYearScope = 'current',
+) => {
   const { isAuthenticated, role } = useAuth();
 
   return useQuery({

@@ -16,6 +16,7 @@ describe('AttendanceReminderService', () => {
   let service: AttendanceReminderService;
   let prisma: {
     academicCalendarDay: { findUnique: jest.Mock };
+    academicYear: { findFirst: jest.Mock };
     section: { findMany: jest.Mock };
     attendance: { groupBy: jest.Mock };
     notification: { findMany: jest.Mock; createMany: jest.Mock };
@@ -28,6 +29,9 @@ describe('AttendanceReminderService', () => {
     notifications = [];
 
     prisma = {
+      academicYear: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'ay-current' }),
+      },
       academicCalendarDay: {
         findUnique: jest.fn().mockResolvedValue({
           date: zonedToday(),
@@ -100,6 +104,16 @@ describe('AttendanceReminderService', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('only considers sections in the current academic year', async () => {
+    await service.remindPendingAttendance();
+
+    const findMany = prisma.section.findMany as unknown as jest.Mock<
+      unknown,
+      [{ where: { academicYearId?: string } }]
+    >;
+    expect(findMany.mock.calls[0][0].where.academicYearId).toBe('ay-current');
   });
 
   it('is idempotent across two runs: one notification and one push', async () => {

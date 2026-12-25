@@ -3,6 +3,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { FirebaseService } from '@/firebase/firebase.service';
 import { zonedToday } from '@/common/utils/date.util';
+import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
 
 @Injectable()
 export class AttendanceReminderService {
@@ -30,10 +31,18 @@ export class AttendanceReminderService {
       return;
     }
 
+    // Reminders are for today's teaching sections, not for every section that
+    // has ever existed. A finished year's section is still a row, and if it
+    // happens to retain an active student its class teacher would be nagged
+    // about a class nobody takes attendance for anymore.
+    const currentYearId = await resolveCurrentAcademicYearId(this.prisma);
     const sections = await this.prisma.section.findMany({
       where: {
         classTeacherId: { not: null },
         classTeacher: { isActive: true },
+        ...(currentYearId
+          ? { academicYearId: currentYearId }
+          : { id: '__no_current_year__' }),
       },
       select: {
         id: true,

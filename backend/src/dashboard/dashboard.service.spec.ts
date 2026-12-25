@@ -17,6 +17,9 @@ describe('DashboardService', () => {
           provide: PrismaService,
           useValue: {
             academicCalendarDay: { findUnique: jest.fn(), findMany: jest.fn() },
+            academicYear: {
+              findFirst: jest.fn().mockResolvedValue({ id: 'ay-current' }),
+            },
             user: { count: jest.fn() },
             attendance: { count: jest.fn() },
             invoice: { count: jest.fn(), aggregate: jest.fn() },
@@ -180,6 +183,23 @@ describe('DashboardService', () => {
     expect(result.fees).toEqual({ pendingInvoices: 3, amountPending: 8000 });
     expect(result.upcomingEvents).toHaveLength(1);
     expect(result.upcomingEvents[0].type).toBe('Holiday');
+
+    const userCount = prisma.user.count as unknown as jest.Mock<
+      unknown,
+      [{ where: { role?: string; section?: { academicYearId?: string } } }]
+    >;
+    const studentCall = userCount.mock.calls.find(
+      ([args]) => args.where.role === 'Student',
+    );
+    expect(studentCall?.[0].where.section?.academicYearId).toBe('ay-current');
+
+    const attendanceCount = prisma.attendance.count as unknown as jest.Mock<
+      unknown,
+      [{ where: { section?: { academicYearId?: string } } }]
+    >;
+    expect(attendanceCount.mock.calls[0][0].where.section?.academicYearId).toBe(
+      'ay-current',
+    );
   });
 
   it('returns zero attendance percentage when no active students', async () => {

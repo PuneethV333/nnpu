@@ -13,7 +13,9 @@ import type {
 } from '@/types/section';
 import type { SectionYearScope } from '@/api/sections';
 
-export const useGetAllSections = (academicYear: SectionYearScope = 'all') => {
+export const useGetAllSections = (
+  academicYear: SectionYearScope = 'current',
+) => {
   const { isAuthenticated, role } = useAuth();
   return useQuery({
     queryKey: ['sections', 'all', academicYear],

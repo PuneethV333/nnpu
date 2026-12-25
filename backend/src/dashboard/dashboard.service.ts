@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { AdminDashboard } from './types/dashboard.type';
 import { DayType } from '@/generated/prisma';
 import { toDayKey, zonedToday } from '@/common/utils/date.util';
+import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
 
 @Injectable()
 export class DashboardService {
@@ -50,6 +51,11 @@ export class DashboardService {
     // `dashboard.service.spec.ts` asserts this stays true — if you want to
     // reintroduce a cache, it needs a version-stamped key that every writer
     // above bumps, not a TTL.
+    const currentYearId = await resolveCurrentAcademicYearId(this.prisma);
+    const currentYearSection = {
+      academicYearId: currentYearId ?? '__no_current_year__',
+    };
+
     const [
       calendarDay,
       totalStudents,
@@ -62,11 +68,23 @@ export class DashboardService {
       this.prisma.academicCalendarDay.findUnique({
         where: { date: today },
       }),
+      // Both sides of the attendance percentage must describe the same
+      // cohort: students in the current academic year (not previous-year
+      // sections that still hold an active account) and marks recorded for
+      // those sections.
       this.prisma.user.count({
-        where: { role: 'Student', isActive: true, sectionId: { not: null } },
+        where: {
+          role: 'Student',
+          isActive: true,
+          section: currentYearSection,
+        },
       }),
       this.prisma.attendance.count({
-        where: { date: today, status: { not: 'NotMarked' } },
+        where: {
+          date: today,
+          status: { not: 'NotMarked' },
+          section: currentYearSection,
+        },
       }),
       // Counted live rather than read off a stat table, so it cannot drift.
       // Replaces the old `pendingEnrollments` / `openDrives` pair, which both
