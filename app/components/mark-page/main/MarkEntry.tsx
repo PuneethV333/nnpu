@@ -25,6 +25,7 @@ import {
   CreateAssessmentSheet,
   NewAssessmentButton,
 } from "@/components/mark-page/CreateAssessmentSheet";
+import LeaderboardSheet from "@/components/mark-page/LeaderboardSheet";
 import { PillTabs } from "@/components/ui/Primitives";
 import { AttendanceStatusModal } from "@/components/attendance-page/AttendanceStatusModal";
 import { EmptyState, ErrorState } from "@/components/ui/Feedback";
@@ -100,6 +101,7 @@ const MarkEntry = ({ heading }: { heading: string }) => {
    */
   const [mode, setMode] = useState<Mode>("view");
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
   const [modal, setModal] = useState({
     visible: false,
@@ -252,6 +254,7 @@ const MarkEntry = ({ heading }: { heading: string }) => {
       setSubjectId("");
       setAssessmentId("");
       setDraft({});
+      setShowLeaderboard(false);
     });
 
   const selectSubject = (id: string) =>
@@ -259,12 +262,14 @@ const MarkEntry = ({ heading }: { heading: string }) => {
       setSubjectId(id);
       setAssessmentId("");
       setDraft({});
+      setShowLeaderboard(false);
     });
 
   const selectAssessment = (id: string) =>
     withDraftGuard("assessment", () => {
       setAssessmentId(id);
       setDraft({});
+      setShowLeaderboard(false);
     });
 
   // Rows whose typed value isn't a valid mark within [0, maxMarks]. Sending
@@ -537,6 +542,32 @@ const MarkEntry = ({ heading }: { heading: string }) => {
                             );
                           })()}
 
+                          <Pressable
+                            onPress={() => setShowLeaderboard(true)}
+                            accessibilityRole="button"
+                            accessibilityLabel="View leaderboard"
+                            style={({ pressed }) => ({
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 6,
+                              marginHorizontal: 16,
+                              marginTop: 10,
+                              paddingVertical: 9,
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              backgroundColor: pressed
+                                ? "#F3F4F6"
+                                : "#FFFFFF",
+                              borderColor: pressed ? "#D1D5DB" : "#E5E7EB",
+                            })}
+                          >
+                            <Feather name="award" size={14} color="#2563EB" />
+                            <Text className="text-[13px] font-semibold text-blue-600">
+                              View leaderboard
+                            </Text>
+                          </Pressable>
+
                           <View className="flex-row items-center justify-between px-4 mt-5">
                             <Text className="text-xs font-semibold text-gray-400 tracking-wide">
                               OUT OF {assessment.maxMarks}
@@ -647,6 +678,15 @@ const MarkEntry = ({ heading }: { heading: string }) => {
             setAssessmentId(id);
             setDraft({});
           }}
+        />
+      ) : null}
+
+      {showLeaderboard && assessment ? (
+        <LeaderboardSheet
+          assessmentId={assessment.id}
+          assessmentName={assessment.name}
+          subjectName={subjects?.find((s) => s.id === subjectId)?.name}
+          onClose={() => setShowLeaderboard(false)}
         />
       ) : null}
 

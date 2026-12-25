@@ -262,6 +262,104 @@ export class MarksService {
     });
   }
 
+  /**
+   * Ranked leaderboard for one assessment (exam).
+   *
+   * Only students with a recorded mark appear; a student who has not sat the
+   * exam has no result to rank. Ties share the same rank and the next rank
+   * skips past them (1, 1, 3), which is how exam ranks are normally read.
+   *
+   * Authorization: Admin and the assigned subject teacher can see any
+   * assessment they already have access to; a Student may only see the
+   * leaderboard for an assessment in their own section, so it cannot be used
+   * to enumerate another section's results.
+   */
+  async getAssessmentLeaderboard(assessmentId: string, userRef: UserRef) {
+    this.logger.log('[assessment-leaderboard]');
+    const {
+      userId,
+      role,
+      sectionId: callerSectionId,
+    } = await resolveAuthIdentity(this.prisma, userRef, 'user not found');
+
+    const assessment = await this.prisma.assessment.findUnique({
+      where: { id: assessmentId },
+      select: {
+        id: true,
+        name: true,
+        sectionId: true,
+        subjectId: true,
+        maxMarks: true,
+        subject: { select: { name: true } },
+      },
+    });
+
+    if (!assessment) {
+      throw new NotFoundException(`Assessment ${assessmentId} not found`);
+    }
+
+    if (role === 'Student') {
+      if (!callerSectionId || callerSectionId !== assessment.sectionId) {
+        throw new ForbiddenException(
+          'You are not allowed to view this leaderboard',
+        );
+      }
+    } else {
+      await this.assertAssignedTeacher(
+        assessment.sectionId,
+        assessment.subjectId,
+        userId,
+        role,
+      );
+    }
+
+    const marks = await this.prisma.mark.findMany({
+      where: { assessmentId },
+      relationLoadStrategy: 'join',
+      include: {
+        student: {
+          select: { id: true, details: { select: { name: true } } },
+        },
+      },
+      // Stable tie-break on the earlier entry so equal marks keep a predictable
+      // order rather than database row order.
+      orderBy: [{ marksObtained: 'desc' }, { createdAt: 'asc' }],
+    });
+
+    let previousMarks: number | null = null;
+    let currentRank = 0;
+    const entries = marks.map((mark, index) => {
+      if (previousMarks === null || mark.marksObtained !== previousMarks) {
+        currentRank = index + 1;
+        previousMarks = mark.marksObtained;
+      }
+
+      const percentage =
+        assessment.maxMarks > 0
+          ? Number(
+              ((mark.marksObtained / assessment.maxMarks) * 100).toFixed(2),
+            )
+          : 0;
+
+      return {
+        rank: currentRank,
+        studentId: mark.studentId,
+        name: mark.student.details?.name ?? 'Student',
+        marksObtained: mark.marksObtained,
+        maxMarks: assessment.maxMarks,
+        percentage,
+      };
+    });
+
+    return {
+      assessmentId: assessment.id,
+      assessmentName: assessment.name,
+      subjectName: assessment.subject.name,
+      maxMarks: assessment.maxMarks,
+      entries,
+    };
+  }
+
   async getMyMarks(userRef: UserRef, subjectId?: string) {
     this.logger.log('[my-marks]');
     const { userId: studentId } = await resolveAuthIdentity(

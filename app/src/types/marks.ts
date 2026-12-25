@@ -140,6 +140,27 @@ export const pendingAssessmentSchema = z.object({
 
 export const pendingAssessmentArraySchema = z.array(pendingAssessmentSchema);
 
+/** One ranked row in an assessment's leaderboard. */
+export const leaderboardEntrySchema = z.object({
+  rank: z.number(),
+  studentId: z.string(),
+  name: z.string(),
+  marksObtained: z.number(),
+  maxMarks: z.number(),
+  percentage: z.number(),
+});
+
+export const assessmentLeaderboardSchema = z.object({
+  assessmentId: z.string(),
+  assessmentName: z.string(),
+  subjectName: z.string(),
+  maxMarks: z.number(),
+  entries: z.array(leaderboardEntrySchema),
+});
+
+export type LeaderboardEntry = z.infer<typeof leaderboardEntrySchema>;
+export type AssessmentLeaderboard = z.infer<typeof assessmentLeaderboardSchema>;
+
 export type Mark = z.infer<typeof markSchema>;
 export type MarkArray = z.infer<typeof markArraySchema>;
 export type AssessmentCategory = z.infer<typeof assessmentCategoryEnum>;

@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { Mark } from '@/src/types/marks';
 
 const getBadgeColor = (percentage: number) => {
@@ -8,7 +9,13 @@ const getBadgeColor = (percentage: number) => {
   return { bg: '#FEE2E2', text: '#DC2626', border: '#FECACA' };
 };
 
-const MarkRow = ({ mark }: { mark: Mark }) => {
+const MarkRow = ({
+  mark,
+  onViewLeaderboard,
+}: {
+  mark: Mark;
+  onViewLeaderboard: () => void;
+}) => {
   const percentage = Math.round((mark.marksObtained / mark.assessment.maxMarks) * 100);
   const colors = getBadgeColor(percentage);
 
@@ -36,6 +43,20 @@ const MarkRow = ({ mark }: { mark: Mark }) => {
             {percentage}%
           </Text>
         </View>
+      </View>
+
+      <View className="flex-row justify-end mt-2">
+        <Pressable
+          onPress={onViewLeaderboard}
+          accessibilityRole="button"
+          accessibilityLabel="View leaderboard"
+          className="flex-row items-center gap-1.5 bg-gray-100 rounded-full px-3 py-1.5 active:bg-gray-200"
+        >
+          <Feather name="award" size={13} color="#2563EB" />
+          <Text className="text-xs font-semibold text-gray-700">
+            Leaderboard
+          </Text>
+        </Pressable>
       </View>
     </View>
   );

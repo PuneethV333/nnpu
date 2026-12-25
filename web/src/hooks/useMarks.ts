@@ -3,6 +3,7 @@ import { useAuth } from './useAuth';
 import {
   createAssessment,
   enterMarks,
+  getAssessmentLeaderboard,
   getAssessmentMarks,
   getAssessments,
   getMyMarks,
@@ -75,6 +76,10 @@ export const useEnterMarks = () => {
           queryKey: ['marks', 'assessment-marks'],
         }),
         queryClient.invalidateQueries({ queryKey: ['marks', 'assessments'] }),
+        // Saved marks change the ranking, so a cached leaderboard is stale.
+        queryClient.invalidateQueries({
+          queryKey: ['marks', 'leaderboard'],
+        }),
       ]);
     },
   });
@@ -95,5 +100,15 @@ export const useGetPendingAssessments = () => {
     queryKey: ['pending-assessments'],
     queryFn: getPendingAssessments,
     enabled: isAuthenticated && role === 'Student',
+  });
+};
+
+export const useGetAssessmentLeaderboard = (assessmentId: string) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['marks', 'leaderboard', assessmentId],
+    queryFn: () => getAssessmentLeaderboard(assessmentId),
+    enabled: isAuthenticated && !!assessmentId,
+    staleTime: 30_000,
   });
 };

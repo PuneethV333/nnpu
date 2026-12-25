@@ -17,9 +17,10 @@ interface AssessmentGroupProps {
   category: AssessmentCategory;
   marks: Mark[];
   pendingSubjects: string[]; // subjects with an assessment created but no mark entered yet
+  onViewLeaderboard: (mark: Mark) => void;
 }
 
-const AssessmentGroup = ({ category, marks, pendingSubjects }: AssessmentGroupProps) => {
+const AssessmentGroup = ({ category, marks, pendingSubjects, onViewLeaderboard }: AssessmentGroupProps) => {
   const hasNothing = marks.length === 0 && pendingSubjects.length === 0;
 
   return (
@@ -46,7 +47,13 @@ const AssessmentGroup = ({ category, marks, pendingSubjects }: AssessmentGroupPr
         </Text>
       ) : (
         <>
-          {marks.map((m) => <MarkRow key={m.id} mark={m} />)}
+          {marks.map((m) => (
+            <MarkRow
+              key={m.id}
+              mark={m}
+              onViewLeaderboard={() => onViewLeaderboard(m)}
+            />
+          ))}
           {pendingSubjects.map((s) => <PendingRow key={s} subjectName={s} />)}
         </>
       )}

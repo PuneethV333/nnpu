@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Trophy,
   Users,
 } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -32,6 +33,7 @@ import { EmptyState } from '@/components/ui/Feedback';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/Skeleton';
 import { CreateAssessmentModal } from '@/components/marks/CreateAssessmentModal';
+import { AssessmentLeaderboard } from '@/components/marks/AssessmentLeaderboard';
 import { MarkRow } from '@/components/marks/MarkRow';
 import { errorMessage } from '@/lib/errorMessage';
 import { formatEventDate } from '@/lib/date';
@@ -115,6 +117,7 @@ export default function MarksPage() {
   const [mode, setMode] = useState<Mode>('view');
   const [draft, setDraft] = useState<Draft>({});
   const [creating, setCreating] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const [feedback, setFeedback] = useState<SaveFeedback>(CLOSED_FEEDBACK);
 
@@ -233,6 +236,7 @@ export default function MarksPage() {
       setAssessmentId('');
       setDraft({});
       setMode('view');
+      setLeaderboardOpen(false);
     });
   };
 
@@ -243,6 +247,7 @@ export default function MarksPage() {
       setAssessmentId('');
       setDraft({});
       setMode('view');
+      setLeaderboardOpen(false);
     });
   };
 
@@ -252,6 +257,7 @@ export default function MarksPage() {
       setAssessmentId(nextAssessmentId);
       setDraft({});
       setMode('view');
+      setLeaderboardOpen(false);
     });
   };
 
@@ -576,7 +582,21 @@ export default function MarksPage() {
                   : ''}
               </p>
             </div>
-            <PillTabs options={ModeTabs} value={mode} onChange={changeMode} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={Trophy}
+                onClick={() => setLeaderboardOpen(true)}
+              >
+                Leaderboard
+              </Button>
+              <PillTabs
+                options={ModeTabs}
+                value={mode}
+                onChange={changeMode}
+              />
+            </div>
           </div>
 
           {studentsQuery.isError ? (
@@ -725,6 +745,17 @@ export default function MarksPage() {
             setMode('view');
           }}
         />
+      ) : null}
+
+      {assessment && leaderboardOpen ? (
+        <Modal
+          open
+          onClose={() => setLeaderboardOpen(false)}
+          title="Leaderboard"
+          subtitle={`${assessment.name} · out of ${assessment.maxMarks}`}
+        >
+          <AssessmentLeaderboard assessmentId={assessment.id} />
+        </Modal>
       ) : null}
 
       <Modal

@@ -1,9 +1,12 @@
-import { useMemo } from 'react';
-import { Award, BarChart3, Clock, TrendingUp } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Award, BarChart3, Clock, TrendingUp, Trophy } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { useAuth } from '@/hooks/useAuth';
 import { useGetMyMarks, useGetPendingAssessments } from '@/hooks/useMarks';
 import { Card, PageHeader } from '@/components/ui/Primitives';
 import { EmptyState, ErrorState } from '@/components/ui/Feedback';
+import { Modal } from '@/components/ui/Modal';
+import { AssessmentLeaderboard } from '@/components/marks/AssessmentLeaderboard';
 import { Skeleton } from '@/components/Skeleton';
 import type {
   AssessmentCategory,
@@ -41,7 +44,13 @@ const badgeColors = (percentage: number) => {
   return { bg: '#FEE2E2', text: '#DC2626', border: '#FECACA' };
 };
 
-const MarkRow = ({ mark }: { mark: Mark }) => {
+const MarkRow = ({
+  mark,
+  onViewLeaderboard,
+}: {
+  mark: Mark;
+  onViewLeaderboard: () => void;
+}) => {
   const percentage = percentageFor(
     mark.marksObtained,
     mark.assessment.maxMarks,
@@ -78,6 +87,17 @@ const MarkRow = ({ mark }: { mark: Mark }) => {
           {percentage}%
         </span>
       </div>
+
+      <div className="mt-2 flex justify-end">
+        <button
+          type="button"
+          onClick={onViewLeaderboard}
+          className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-label hover:bg-border"
+        >
+          <Trophy className="size-3.5 text-accent" aria-hidden="true" />
+          Leaderboard
+        </button>
+      </div>
     </div>
   );
 };
@@ -98,10 +118,12 @@ const AssessmentGroup = ({
   category,
   marks,
   pending,
+  onViewLeaderboard,
 }: {
   category: AssessmentCategory;
   marks: Mark[];
   pending: PendingAssessment[];
+  onViewLeaderboard: (mark: Mark) => void;
 }) => {
   const hasNothing = marks.length === 0 && pending.length === 0;
 
@@ -128,7 +150,11 @@ const AssessmentGroup = ({
       ) : (
         <>
           {marks.map((mark) => (
-            <MarkRow key={mark.id} mark={mark} />
+            <MarkRow
+              key={mark.id}
+              mark={mark}
+              onViewLeaderboard={() => onViewLeaderboard(mark)}
+            />
           ))}
           {pending.map((item) => (
             <PendingRow key={item.id} subjectName={item.subjectName} />
@@ -254,8 +280,14 @@ const MarksSkeleton = () => (
 export default function StudentMarksPage() {
   usePageTitle('Marks');
 
+  const { user } = useAuth();
   const marksQuery = useGetMyMarks();
   const pendingQuery = useGetPendingAssessments();
+  const [leaderboardAssessment, setLeaderboardAssessment] = useState<{
+    id: string;
+    name: string;
+    maxMarks: number;
+  } | null>(null);
 
   const marks = useMemo(() => marksQuery.data ?? [], [marksQuery.data]);
   const pending = useMemo(() => pendingQuery.data ?? [], [pendingQuery.data]);
@@ -328,11 +360,36 @@ export default function StudentMarksPage() {
                 category={category}
                 marks={marks.filter((m) => m.assessment.category === category)}
                 pending={pending.filter((p) => p.category === category)}
+                onViewLeaderboard={(mark) =>
+                  setLeaderboardAssessment({
+                    id: mark.assessment.id,
+                    name: mark.assessment.name,
+                    maxMarks: mark.assessment.maxMarks,
+                  })
+                }
               />
             ))}
           </div>
         </div>
       )}
+
+      <Modal
+        open={leaderboardAssessment !== null}
+        onClose={() => setLeaderboardAssessment(null)}
+        title="Leaderboard"
+        subtitle={
+          leaderboardAssessment
+            ? `${leaderboardAssessment.name} · out of ${leaderboardAssessment.maxMarks}`
+            : undefined
+        }
+      >
+        {leaderboardAssessment ? (
+          <AssessmentLeaderboard
+            assessmentId={leaderboardAssessment.id}
+            currentStudentId={user?.id}
+          />
+        ) : null}
+      </Modal>
     </div>
   );
 }

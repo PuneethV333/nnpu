@@ -1,12 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useGetMyMarks, useGetPendingAssessments } from '@/src/hooks/useMarks';
-import { AssessmentCategory } from '@/src/types/marks';
+import { useAuth } from '@/src/hooks/useAuth';
+import { AssessmentCategory, Mark } from '@/src/types/marks';
 import PerformanceChart from '@/components/mark-page/PerformanceChart';
 import AssessmentGroup from '@/components/mark-page/AssessmentGroup';
+import LeaderboardSheet from '@/components/mark-page/LeaderboardSheet';
 import { EmptyState, ErrorState } from '@/components/ui/Feedback';
 import {
   SkeletonCard,
@@ -25,8 +27,10 @@ const VISIBLE_CATEGORIES: AssessmentCategory[] = [
 const MarksPage = () => {
   const tabBarClearance = useTabBarClearance();
   const router = useRouter();
+  const { user } = useAuth();
   const { data: marks, isLoading, isError, refetch, isRefetching } = useGetMyMarks();
   const { data: pending } = useGetPendingAssessments();
+  const [leaderboardMark, setLeaderboardMark] = useState<Mark | null>(null);
 
   const { overall, gradedCount } = useMemo(() => {
     const list = marks ?? [];
@@ -115,10 +119,21 @@ const MarksPage = () => {
               pendingSubjects={(pending ?? [])
                 .filter((p) => p.category === category)
                 .map((p) => p.subjectName)}
+              onViewLeaderboard={setLeaderboardMark}
             />
           ))}
         </ScrollView>
       )}
+
+      {leaderboardMark ? (
+        <LeaderboardSheet
+          assessmentId={leaderboardMark.assessment.id}
+          assessmentName={leaderboardMark.assessment.name}
+          subjectName={leaderboardMark.assessment.subject?.name}
+          currentStudentId={user?.id}
+          onClose={() => setLeaderboardMark(null)}
+        />
+      ) : null}
 
     </SafeAreaView>
   );

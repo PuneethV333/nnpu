@@ -1,6 +1,7 @@
 import { api } from '@/lib/apiClient';
 import {
   assessmentArraySchema,
+  assessmentLeaderboardSchema,
   assessmentMarkArraySchema,
   assessmentSchema,
   markArraySchema,
@@ -8,6 +9,7 @@ import {
   mySubjectsSchema,
   pendingAssessmentArraySchema,
   type Assessment,
+  type AssessmentLeaderboard,
   type AssessmentMark,
   type CreateAssessmentBody,
   type EnterMarksBody,
@@ -66,3 +68,10 @@ export const getPendingAssessments =
     const res = await api.get('/marks/pending');
     return pendingAssessmentArraySchema.parse(res.data);
   };
+
+export const getAssessmentLeaderboard = async (
+  assessmentId: string,
+): Promise<AssessmentLeaderboard> => {
+  const res = await api.get(`/marks/assessment/${assessmentId}/leaderboard`);
+  return assessmentLeaderboardSchema.parse(res.data);
+};

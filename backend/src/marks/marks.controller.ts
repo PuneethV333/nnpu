@@ -92,6 +92,23 @@ export class MarksController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('assessment/:assessmentId/leaderboard')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Ranked leaderboard for one assessment (Admin, assigned teacher, or a student in the section)',
+  })
+  getAssessmentLeaderboard(
+    @Param() params: AssessmentMarksParamsDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.marksService.getAssessmentLeaderboard(
+      params.assessmentId,
+      user,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('report/:studentId/:subjectId')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @ApiOperation({

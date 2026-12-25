@@ -322,4 +322,166 @@ describe('MarksService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
+
+  describe('getAssessmentLeaderboard', () => {
+    const leaderboardAssessment = {
+      ...ASSESSMENT,
+      subject: { name: 'Physics' },
+    };
+
+    const withLeaderboardAssessment = () =>
+      (prisma.assessment.findUnique as jest.Mock).mockResolvedValue(
+        leaderboardAssessment,
+      );
+
+    it('throws Unauthorized when the auth record does not exist', async () => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await expect(
+        service.getAssessmentLeaderboard('assessment-1', 'ghost'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('throws NotFound for an unknown assessment', async () => {
+      asAdmin();
+      (prisma.assessment.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await expect(
+        service.getAssessmentLeaderboard('ghost', 'admin-auth'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects a teacher not assigned to the subject without reading marks', async () => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
+        userId: 'teacher-1',
+        user: { role: 'Teacher' },
+      });
+      withLeaderboardAssessment();
+      (prisma.sectionSubjectTeacher.findFirst as jest.Mock).mockResolvedValue(
+        null,
+      );
+
+      await expect(
+        service.getAssessmentLeaderboard('assessment-1', 'teacher-auth'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(prisma.mark.findMany).not.toHaveBeenCalled();
+    });
+
+    it('ranks entries by score, with tied marks sharing a rank', async () => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
+        userId: 'teacher-1',
+        user: { role: 'Teacher' },
+      });
+      withLeaderboardAssessment();
+      (prisma.sectionSubjectTeacher.findFirst as jest.Mock).mockResolvedValue({
+        id: 'ss-1',
+      });
+      (prisma.mark.findMany as jest.Mock).mockResolvedValue([
+        {
+          studentId: 's1',
+          marksObtained: 20,
+          createdAt: new Date('2026-01-01'),
+          student: { id: 's1', details: { name: 'Asha' } },
+        },
+        {
+          studentId: 's2',
+          marksObtained: 20,
+          createdAt: new Date('2026-01-02'),
+          student: { id: 's2', details: { name: 'Arjun' } },
+        },
+        {
+          studentId: 's3',
+          marksObtained: 15,
+          createdAt: new Date('2026-01-03'),
+          student: { id: 's3', details: { name: 'Meera' } },
+        },
+      ]);
+
+      await expect(
+        service.getAssessmentLeaderboard('assessment-1', 'teacher-auth'),
+      ).resolves.toEqual({
+        assessmentId: 'assessment-1',
+        assessmentName: 'Unit Test 1',
+        subjectName: 'Physics',
+        maxMarks: 25,
+        entries: [
+          {
+            rank: 1,
+            studentId: 's1',
+            name: 'Asha',
+            marksObtained: 20,
+            maxMarks: 25,
+            percentage: 80,
+          },
+          {
+            rank: 1,
+            studentId: 's2',
+            name: 'Arjun',
+            marksObtained: 20,
+            maxMarks: 25,
+            percentage: 80,
+          },
+          {
+            rank: 3,
+            studentId: 's3',
+            name: 'Meera',
+            marksObtained: 15,
+            maxMarks: 25,
+            percentage: 60,
+          },
+        ],
+      });
+
+      expect(prisma.mark.findMany).toHaveBeenCalledWith({
+        where: { assessmentId: 'assessment-1' },
+        relationLoadStrategy: 'join',
+        include: {
+          student: {
+            select: { id: true, details: { select: { name: true } } },
+          },
+        },
+        orderBy: [{ marksObtained: 'desc' }, { createdAt: 'asc' }],
+      });
+    });
+
+    it('lets an Admin view without an assignment lookup', async () => {
+      asAdmin();
+      withLeaderboardAssessment();
+      (prisma.mark.findMany as jest.Mock).mockResolvedValue([]);
+
+      await expect(
+        service.getAssessmentLeaderboard('assessment-1', 'admin-auth'),
+      ).resolves.toMatchObject({ entries: [] });
+
+      expect(prisma.sectionSubjectTeacher.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('lets a student in the assessment section view the leaderboard', async () => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
+        userId: 'student-1',
+        user: { role: 'Student', sectionId: 'section-1' },
+      });
+      withLeaderboardAssessment();
+      (prisma.mark.findMany as jest.Mock).mockResolvedValue([]);
+
+      await expect(
+        service.getAssessmentLeaderboard('assessment-1', 'student-auth'),
+      ).resolves.toMatchObject({ assessmentId: 'assessment-1', entries: [] });
+    });
+
+    it('rejects a student from another section without reading marks', async () => {
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
+        userId: 'student-2',
+        user: { role: 'Student', sectionId: 'section-2' },
+      });
+      withLeaderboardAssessment();
+
+      await expect(
+        service.getAssessmentLeaderboard('assessment-1', 'student-auth'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(prisma.mark.findMany).not.toHaveBeenCalled();
+    });
+  });
 });

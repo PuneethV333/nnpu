@@ -9,6 +9,7 @@ import {
   getMySubjects,
   getAssessmentMarks,
   getPendingAssessments,
+  getAssessmentLeaderboard,
 } from '../api/marks';
 
 export const useGetMyMarks = (subjectId?: string) => {
@@ -79,6 +80,11 @@ export const useEnterMarks = () => {
       queryClient.invalidateQueries({ queryKey: ['pending-assessments'] });
       queryClient.invalidateQueries({ queryKey: ['final-report'] });
       queryClient.invalidateQueries({ queryKey: ['my-marks'] });
+      // Entering/updating marks changes the ranking, so don't serve a stale
+      // leaderboard for the assessment that was just saved.
+      queryClient.invalidateQueries({
+        queryKey: ['assessment-leaderboard'],
+      });
     },
   });
 };
@@ -110,5 +116,16 @@ export const useGetPendingAssessments = () => {
     queryKey: ['pending-assessments'],
     queryFn: getPendingAssessments,
     enabled: isAuthenticated && role === 'Student',
+  });
+};
+
+export const useGetAssessmentLeaderboard = (assessmentId: string) => {
+  const { isAuthenticated } = useAuth();
+
+  return useQuery({
+    queryKey: ['assessment-leaderboard', assessmentId],
+    queryFn: () => getAssessmentLeaderboard(assessmentId),
+    enabled: isAuthenticated && !!assessmentId,
+    staleTime: 30_000,
   });
 };

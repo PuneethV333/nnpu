@@ -1,4 +1,4 @@
-import { markArraySchema, MarkArray, createAssessmentType, assessmentType, assessmentSchema, enterMarksType, SubjectResultType, SubjectResultSchema, mySubjectsType, mySubjectsSchema, pendingAssessmentArraySchema, PendingAssessmentArray } from '@/src/types/marks';
+import { markArraySchema, MarkArray, createAssessmentType, assessmentType, assessmentSchema, enterMarksType, SubjectResultType, SubjectResultSchema, mySubjectsType, mySubjectsSchema, pendingAssessmentArraySchema, PendingAssessmentArray, assessmentLeaderboardSchema, AssessmentLeaderboard } from '@/src/types/marks';
 import { api } from './client';
 import {
   assessmentMarkArraySchema,
@@ -48,4 +48,12 @@ export const getMySubjects = async (sectionId: string): Promise<mySubjectsType> 
 
 export const getPendingAssessments = async (): Promise<PendingAssessmentArray> => {
   return pendingAssessmentArraySchema.parse((await api.get('/marks/pending')).data);
+};
+
+export const getAssessmentLeaderboard = async (
+  assessmentId: string,
+): Promise<AssessmentLeaderboard> => {
+  return assessmentLeaderboardSchema.parse(
+    (await api.get(`/marks/assessment/${assessmentId}/leaderboard`)).data,
+  );
 };
