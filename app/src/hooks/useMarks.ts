@@ -11,6 +11,7 @@ import {
   getPendingAssessments,
   getAssessmentLeaderboard,
 } from '../api/marks';
+import type { LeaderboardScope } from '../types/marks';
 
 export const useGetMyMarks = (subjectId?: string) => {
   const { isAuthenticated } = useAuth();
@@ -119,12 +120,15 @@ export const useGetPendingAssessments = () => {
   });
 };
 
-export const useGetAssessmentLeaderboard = (assessmentId: string) => {
+export const useGetAssessmentLeaderboard = (
+  assessmentId: string,
+  scope: LeaderboardScope = 'section',
+) => {
   const { isAuthenticated } = useAuth();
 
   return useQuery({
-    queryKey: ['assessment-leaderboard', assessmentId],
-    queryFn: () => getAssessmentLeaderboard(assessmentId),
+    queryKey: ['assessment-leaderboard', assessmentId, scope],
+    queryFn: () => getAssessmentLeaderboard(assessmentId, scope),
     enabled: isAuthenticated && !!assessmentId,
     staleTime: 30_000,
   });

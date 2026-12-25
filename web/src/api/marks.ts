@@ -13,6 +13,7 @@ import {
   type AssessmentMark,
   type CreateAssessmentBody,
   type EnterMarksBody,
+  type LeaderboardScope,
   type MarkArray,
   type MySubject,
   type PendingAssessmentArray,
@@ -71,7 +72,10 @@ export const getPendingAssessments =
 
 export const getAssessmentLeaderboard = async (
   assessmentId: string,
+  scope: LeaderboardScope = 'section',
 ): Promise<AssessmentLeaderboard> => {
-  const res = await api.get(`/marks/assessment/${assessmentId}/leaderboard`);
+  const res = await api.get(`/marks/assessment/${assessmentId}/leaderboard`, {
+    params: { scope },
+  });
   return assessmentLeaderboardSchema.parse(res.data);
 };

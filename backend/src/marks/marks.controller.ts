@@ -20,6 +20,7 @@ import { ListAssessmentsQueryDto } from './dto/list-assessments-query.dto';
 import { MySubjectsQueryDto } from './dto/my-subjects-query.dto';
 import { ReportParamsDto } from './dto/report-params.dto';
 import { AssessmentMarksParamsDto } from './dto/assessment-marks-params.dto';
+import { LeaderboardQueryDto } from './dto/leaderboard-query.dto';
 import { MyMarksQueryDto } from './dto/my-marks-query.dto';
 import { Throttle } from '@nestjs/throttler';
 
@@ -96,15 +97,17 @@ export class MarksController {
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   @ApiOperation({
     summary:
-      'Ranked leaderboard for one assessment (Admin, assigned teacher, or a student in the section)',
+      'Ranked leaderboard for one assessment, filtered by section (default) or whole class',
   })
   getAssessmentLeaderboard(
     @Param() params: AssessmentMarksParamsDto,
+    @Query() query: LeaderboardQueryDto,
     @CurrentUser() user: JwtPayload,
   ) {
     return this.marksService.getAssessmentLeaderboard(
       params.assessmentId,
       user,
+      query.scope ?? 'section',
     );
   }
 

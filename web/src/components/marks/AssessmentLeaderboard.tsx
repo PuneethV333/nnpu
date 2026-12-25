@@ -1,11 +1,17 @@
+import { useState } from 'react';
 import { RefreshCw, Trophy } from 'lucide-react';
 import { useGetAssessmentLeaderboard } from '@/hooks/useMarks';
-import { Banner, Button } from '@/components/ui/Primitives';
+import { Banner, Button, PillTabs } from '@/components/ui/Primitives';
 import { EmptyState } from '@/components/ui/Feedback';
 import { Skeleton } from '@/components/Skeleton';
 import { errorMessage } from '@/lib/errorMessage';
 import { cn } from '@/lib/cn';
-import type { LeaderboardEntry } from '@/types/marks';
+import type { LeaderboardEntry, LeaderboardScope } from '@/types/marks';
+
+const SCOPE_OPTIONS: { value: LeaderboardScope; label: string }[] = [
+  { value: 'section', label: 'This section' },
+  { value: 'class', label: 'Whole class' },
+];
 
 const rankBadgeClass = (rank: number) => {
   if (rank === 1) {
@@ -23,9 +29,11 @@ const rankBadgeClass = (rank: number) => {
 const LeaderboardRow = ({
   entry,
   isCurrentStudent,
+  showSection,
 }: {
   entry: LeaderboardEntry;
   isCurrentStudent: boolean;
+  showSection: boolean;
 }) => (
   <div
     className={cn(
@@ -53,6 +61,14 @@ const LeaderboardRow = ({
       </p>
       <p className="text-xs text-muted-foreground tabular-nums">
         {entry.percentage}%
+        {showSection ? (
+          <>
+            {' · '}
+            <span className="font-medium text-subtle">
+              {entry.sectionName}
+            </span>
+          </>
+        ) : null}
       </p>
     </div>
     <p className="shrink-0 text-sm font-bold text-primary tabular-nums">
@@ -73,78 +89,78 @@ export const AssessmentLeaderboard = ({
   assessmentId: string;
   currentStudentId?: string;
 }) => {
-  const query = useGetAssessmentLeaderboard(assessmentId);
-
-  if (query.isLoading) {
-    return (
-      <div className="overflow-hidden rounded-2xl border border-muted bg-card">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div
-            key={i}
-            className="flex items-center gap-3 border-b border-muted px-4 py-3 last:border-b-0"
-          >
-            <Skeleton className="size-8 rounded-full" />
-            <div className="flex-1 space-y-1.5">
-              <Skeleton className="h-3.5 w-36" />
-              <Skeleton className="h-3 w-12" />
-            </div>
-            <Skeleton className="h-4 w-14" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (query.isError) {
-    return (
-      <Banner
-        tone="danger"
-        action={
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={RefreshCw}
-            loading={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            Try again
-          </Button>
-        }
-      >
-        {errorMessage(
-          query.error,
-          "Couldn't load this leaderboard. Check your connection.",
-        )}
-      </Banner>
-    );
-  }
-
+  const [scope, setScope] = useState<LeaderboardScope>('section');
+  const query = useGetAssessmentLeaderboard(assessmentId, scope);
   const leaderboard = query.data;
-  if (!leaderboard || leaderboard.entries.length === 0) {
-    return (
-      <EmptyState
-        icon={Trophy}
-        title="No results yet"
-        subtitle="Marks need to be entered before a leaderboard can be shown."
-      />
-    );
-  }
 
   return (
-    <div>
-      <p className="mb-3 text-xs text-muted-foreground">
-        {leaderboard.subjectName} · {leaderboard.entries.length}{' '}
-        {leaderboard.entries.length === 1 ? 'student' : 'students'} ranked
-      </p>
-      <div className="overflow-hidden rounded-2xl border border-muted bg-card">
-        {leaderboard.entries.map((entry) => (
-          <LeaderboardRow
-            key={entry.studentId}
-            entry={entry}
-            isCurrentStudent={entry.studentId === currentStudentId}
-          />
-        ))}
-      </div>
+    <div className="space-y-4">
+      <PillTabs options={SCOPE_OPTIONS} value={scope} onChange={setScope} />
+
+      {query.isLoading ? (
+        <div className="overflow-hidden rounded-2xl border border-muted bg-card">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="flex items-center gap-3 border-b border-muted px-4 py-3 last:border-b-0"
+            >
+              <Skeleton className="size-8 rounded-full" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-36" />
+                <Skeleton className="h-3 w-12" />
+              </div>
+              <Skeleton className="h-4 w-14" />
+            </div>
+          ))}
+        </div>
+      ) : query.isError ? (
+        <Banner
+          tone="danger"
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={RefreshCw}
+              loading={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {errorMessage(
+            query.error,
+            "Couldn't load this leaderboard. Check your connection.",
+          )}
+        </Banner>
+      ) : !leaderboard || leaderboard.entries.length === 0 ? (
+        <EmptyState
+          icon={Trophy}
+          title="No results yet"
+          subtitle="Marks need to be entered before a leaderboard can be shown."
+        />
+      ) : (
+        <div>
+          <p className="mb-3 text-xs text-muted-foreground">
+            {leaderboard.subjectName} ·{' '}
+            {leaderboard.scope === 'class'
+              ? `${leaderboard.className} (all sections)`
+              : leaderboard.sectionName}{' '}
+            · {leaderboard.entries.length}{' '}
+            {leaderboard.entries.length === 1 ? 'student' : 'students'} ranked
+          </p>
+          <div className="overflow-hidden rounded-2xl border border-muted bg-card">
+            {leaderboard.entries.map((entry) => (
+              <LeaderboardRow
+                key={`${entry.studentId}-${entry.sectionId}`}
+                entry={entry}
+                isCurrentStudent={entry.studentId === currentStudentId}
+                showSection={leaderboard.scope === 'class'}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

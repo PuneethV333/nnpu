@@ -17,6 +17,7 @@ import { NotificationService } from '@/notification/notification.service';
 import { NotificationType } from '@/generated/prisma';
 import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
 import type { UserRef } from '@/auth/types/auth-user.type';
+import type { LeaderboardScope } from './dto/leaderboard-query.dto';
 
 @Injectable()
 export class MarksService {
@@ -269,12 +270,22 @@ export class MarksService {
    * exam has no result to rank. Ties share the same rank and the next rank
    * skips past them (1, 1, 3), which is how exam ranks are normally read.
    *
+   * `scope = 'section'` ranks the assessment's own section. `scope = 'class'`
+   * ranks all sections in the same class + academic year that have the same
+   * exam (matching subject, category, name and max marks), so comparable
+   * sections combine into one class-wide ranking.
+   *
    * Authorization: Admin and the assigned subject teacher can see any
    * assessment they already have access to; a Student may only see the
-   * leaderboard for an assessment in their own section, so it cannot be used
-   * to enumerate another section's results.
+   * leaderboard for an assessment in their own section (or their own class
+   * cohort when scope is `class`), so it cannot be used to enumerate another
+   * section's results.
    */
-  async getAssessmentLeaderboard(assessmentId: string, userRef: UserRef) {
+  async getAssessmentLeaderboard(
+    assessmentId: string,
+    userRef: UserRef,
+    scope: LeaderboardScope = 'section',
+  ) {
     this.logger.log('[assessment-leaderboard]');
     const {
       userId,
@@ -287,10 +298,20 @@ export class MarksService {
       select: {
         id: true,
         name: true,
+        category: true,
         sectionId: true,
         subjectId: true,
         maxMarks: true,
         subject: { select: { name: true } },
+        section: {
+          select: {
+            id: true,
+            name: true,
+            classId: true,
+            academicYearId: true,
+            class: { select: { name: true } },
+          },
+        },
       },
     });
 
@@ -299,7 +320,24 @@ export class MarksService {
     }
 
     if (role === 'Student') {
-      if (!callerSectionId || callerSectionId !== assessment.sectionId) {
+      if (scope === 'class') {
+        const callerSection = callerSectionId
+          ? await this.prisma.section.findUnique({
+              where: { id: callerSectionId },
+              select: { classId: true, academicYearId: true },
+            })
+          : null;
+
+        if (
+          !callerSection ||
+          callerSection.classId !== assessment.section.classId ||
+          callerSection.academicYearId !== assessment.section.academicYearId
+        ) {
+          throw new ForbiddenException(
+            'You are not allowed to view this leaderboard',
+          );
+        }
+      } else if (!callerSectionId || callerSectionId !== assessment.sectionId) {
         throw new ForbiddenException(
           'You are not allowed to view this leaderboard',
         );
@@ -313,8 +351,68 @@ export class MarksService {
       );
     }
 
+    // Base assessment is always the section's own result; class scope adds one
+    // matching exam per sibling section (the latest created if a section has
+    // duplicate assessments with the same name/category/max).
+    const selected = new Map<
+      string,
+      { assessmentId: string; sectionId: string; sectionName: string }
+    >();
+    selected.set(assessment.sectionId, {
+      assessmentId: assessment.id,
+      sectionId: assessment.sectionId,
+      sectionName: assessment.section.name,
+    });
+
+    if (scope === 'class') {
+      const siblings = await this.prisma.assessment.findMany({
+        where: {
+          subjectId: assessment.subjectId,
+          category: assessment.category,
+          name: assessment.name,
+          maxMarks: assessment.maxMarks,
+          section: {
+            classId: assessment.section.classId,
+            academicYearId: assessment.section.academicYearId,
+            ...(role === 'Teacher'
+              ? {
+                  subjects: {
+                    some: {
+                      subjectId: assessment.subjectId,
+                      teachers: { some: { teacherId: userId } },
+                    },
+                  },
+                }
+              : {}),
+          },
+        },
+        select: {
+          id: true,
+          sectionId: true,
+          section: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      for (const sibling of siblings) {
+        if (!selected.has(sibling.sectionId)) {
+          selected.set(sibling.sectionId, {
+            assessmentId: sibling.id,
+            sectionId: sibling.sectionId,
+            sectionName: sibling.section.name,
+          });
+        }
+      }
+    }
+
+    const selectedList = [...selected.values()];
+    const assessmentMeta = new Map(
+      selectedList.map((item) => [item.assessmentId, item]),
+    );
+    const assessmentIds = selectedList.map((item) => item.assessmentId);
+
     const marks = await this.prisma.mark.findMany({
-      where: { assessmentId },
+      where: { assessmentId: { in: assessmentIds } },
       relationLoadStrategy: 'join',
       include: {
         student: {
@@ -340,6 +438,7 @@ export class MarksService {
               ((mark.marksObtained / assessment.maxMarks) * 100).toFixed(2),
             )
           : 0;
+      const meta = assessmentMeta.get(mark.assessmentId);
 
       return {
         rank: currentRank,
@@ -348,6 +447,8 @@ export class MarksService {
         marksObtained: mark.marksObtained,
         maxMarks: assessment.maxMarks,
         percentage,
+        sectionId: meta?.sectionId ?? assessment.sectionId,
+        sectionName: meta?.sectionName ?? assessment.section.name,
       };
     });
 
@@ -356,6 +457,10 @@ export class MarksService {
       assessmentName: assessment.name,
       subjectName: assessment.subject.name,
       maxMarks: assessment.maxMarks,
+      scope,
+      className: assessment.section.class.name,
+      sectionId: assessment.sectionId,
+      sectionName: assessment.section.name,
       entries,
     };
   }

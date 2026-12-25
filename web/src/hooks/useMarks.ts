@@ -14,6 +14,7 @@ import type {
   Assessment,
   CreateAssessmentBody,
   EnterMarksBody,
+  LeaderboardScope,
 } from '@/types/marks';
 
 export const useGetMySubjects = (sectionId: string) => {
@@ -103,11 +104,14 @@ export const useGetPendingAssessments = () => {
   });
 };
 
-export const useGetAssessmentLeaderboard = (assessmentId: string) => {
+export const useGetAssessmentLeaderboard = (
+  assessmentId: string,
+  scope: LeaderboardScope = 'section',
+) => {
   const { isAuthenticated } = useAuth();
   return useQuery({
-    queryKey: ['marks', 'leaderboard', assessmentId],
-    queryFn: () => getAssessmentLeaderboard(assessmentId),
+    queryKey: ['marks', 'leaderboard', assessmentId, scope],
+    queryFn: () => getAssessmentLeaderboard(assessmentId, scope),
     enabled: isAuthenticated && !!assessmentId,
     staleTime: 30_000,
   });
