@@ -17,6 +17,18 @@ export class StudentPerformanceController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('Admin')
+  @Get('students')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Active students and sections for the admin student-performance picker',
+  })
+  getStudentPerformanceRoster() {
+    return this.studentPerformanceService.getStudentPerformanceRoster();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin')
   @Get(':authId')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   @ApiOperation({

@@ -535,3 +535,82 @@ describe('StudentPerformanceService', () => {
     ]);
   });
 });
+
+describe('StudentPerformanceService roster', () => {
+  it('lists active students with auth IDs and unique sections', async () => {
+    const prisma = {
+      user: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 's1',
+            details: { name: 'Ananya Rao' },
+            auth: { authId: 'nnpu1SB26KA018' },
+            section: {
+              id: 'sec-1',
+              name: '1-SCI-A',
+              class: { name: '1 PUC' },
+              academicYear: { label: '2026-27' },
+            },
+          },
+          {
+            id: 's2',
+            details: null,
+            auth: { authId: 'nnpu1SB26KA019' },
+            section: {
+              id: 'sec-1',
+              name: '1-SCI-A',
+              class: { name: '1 PUC' },
+              academicYear: { label: '2026-27' },
+            },
+          },
+          {
+            id: 's3',
+            details: { name: 'No Auth' },
+            auth: null,
+            section: null,
+          },
+        ]),
+      },
+    };
+    const service = new StudentPerformanceService(
+      prisma as unknown as PrismaService,
+      { get: jest.fn(), set: jest.fn() } as unknown as AttendanceRedisService,
+      {
+        log: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      } as unknown as LoggerService,
+    );
+
+    const result = await service.getStudentPerformanceRoster();
+
+    expect(result.sections).toEqual([
+      {
+        id: 'sec-1',
+        name: '1-SCI-A',
+        className: '1 PUC',
+        academicYearLabel: '2026-27',
+      },
+    ]);
+    expect(result.students).toEqual([
+      {
+        id: 's1',
+        authId: 'nnpu1SB26KA018',
+        name: 'Ananya Rao',
+        sectionId: 'sec-1',
+        sectionName: '1-SCI-A',
+        className: '1 PUC',
+        academicYearLabel: '2026-27',
+      },
+      {
+        id: 's2',
+        authId: 'nnpu1SB26KA019',
+        name: 'Student',
+        sectionId: 'sec-1',
+        sectionName: '1-SCI-A',
+        className: '1 PUC',
+        academicYearLabel: '2026-27',
+      },
+    ]);
+  });
+});

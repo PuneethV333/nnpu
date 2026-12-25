@@ -32,6 +32,9 @@ const NotificationsPage = lazy(() => import('@/routes/NotificationsPage'));
 const TimetablePage = lazy(() => import('@/routes/TimetablePage'));
 const CalendarAdminPage = lazy(() => import('@/routes/CalendarAdminPage'));
 const YearSetupPage = lazy(() => import('@/routes/YearSetupPage'));
+const StudentPerformancePage = lazy(
+  () => import('@/routes/StudentPerformancePage'),
+);
 const ProfilePage = lazy(() => import('@/routes/ProfilePage'));
 const ChangePasswordPage = lazy(() => import('@/routes/ChangePasswordPage'));
 
@@ -152,6 +155,10 @@ export default function App() {
                       element={<CalendarAdminPage />}
                     />
                     <Route path="/year-setup" element={<YearSetupPage />} />
+                    <Route
+                      path="/student-performance"
+                      element={<StudentPerformancePage />}
+                    />
                   </Route>
                 </Route>
               </Route>

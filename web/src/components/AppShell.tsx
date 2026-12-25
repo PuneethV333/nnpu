@@ -33,6 +33,7 @@ const ADMIN_NAV = [
   { to: '/timetable', label: 'Timetable' },
   { to: '/calendar-admin', label: 'Calendar' },
   { to: '/year-setup', label: 'Year setup' },
+  { to: '/student-performance', label: 'Performance' },
 ];
 
 const TEACHER_NAV = [

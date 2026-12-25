@@ -10,6 +10,7 @@ import {
   StudentPerformanceLastTest,
   StudentPerformanceMonthlyAttendance,
   StudentPerformanceResponse,
+  StudentPerformanceRosterResponse,
   StudentPerformanceStatus,
   StudentPerformanceStatusLabel,
   StudentPerformanceSubjectComparison,
@@ -65,6 +66,68 @@ export class StudentPerformanceService {
     private readonly redis: AttendanceRedisService,
     private readonly logger: LoggerService,
   ) {}
+
+  async getStudentPerformanceRoster(): Promise<StudentPerformanceRosterResponse> {
+    this.logger.log('[student-performance-roster]');
+
+    const users = await this.prisma.user.findMany({
+      where: { role: 'Student', isActive: true },
+      relationLoadStrategy: 'join',
+      orderBy: { details: { name: 'asc' } },
+      select: {
+        id: true,
+        details: { select: { name: true } },
+        auth: { select: { authId: true } },
+        section: {
+          select: {
+            id: true,
+            name: true,
+            class: { select: { name: true } },
+            academicYear: { select: { label: true } },
+          },
+        },
+      },
+    });
+
+    const sections = new Map<
+      string,
+      StudentPerformanceRosterResponse['sections'][number]
+    >();
+    const students: StudentPerformanceRosterResponse['students'] = [];
+
+    for (const user of users) {
+      if (!user.auth) continue;
+
+      const section = user.section;
+      if (section && !sections.has(section.id)) {
+        sections.set(section.id, {
+          id: section.id,
+          name: section.name,
+          className: section.class.name,
+          academicYearLabel: section.academicYear.label,
+        });
+      }
+
+      students.push({
+        id: user.id,
+        authId: user.auth.authId,
+        name: user.details?.name ?? 'Student',
+        sectionId: section?.id ?? null,
+        sectionName: section?.name ?? null,
+        className: section?.class.name ?? null,
+        academicYearLabel: section?.academicYear.label ?? null,
+      });
+    }
+
+    return {
+      sections: [...sections.values()].sort(
+        (a, b) =>
+          a.academicYearLabel.localeCompare(b.academicYearLabel) ||
+          a.name.localeCompare(b.name),
+      ),
+      students,
+    };
+  }
 
   async getStudentPerformance(
     authId: string,

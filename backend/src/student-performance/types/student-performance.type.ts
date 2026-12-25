@@ -121,3 +121,25 @@ export interface StudentPerformanceResponse {
   source: 'redis' | 'db';
   data: StudentPerformance;
 }
+
+export interface StudentPerformanceRosterStudent {
+  id: string;
+  authId: string;
+  name: string;
+  sectionId: string | null;
+  sectionName: string | null;
+  className: string | null;
+  academicYearLabel: string | null;
+}
+
+export interface StudentPerformanceRosterSection {
+  id: string;
+  name: string;
+  className: string;
+  academicYearLabel: string;
+}
+
+export interface StudentPerformanceRosterResponse {
+  sections: StudentPerformanceRosterSection[];
+  students: StudentPerformanceRosterStudent[];
+}
