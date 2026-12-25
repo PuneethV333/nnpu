@@ -2,6 +2,7 @@ import { api } from '@/lib/apiClient';
 import {
   createdTeacherSchema,
   createdUserSchema,
+  type CreateAdminBody,
   type CreateStudentBody,
   type CreateTeacherBody,
   type CreatedTeacher,
@@ -23,4 +24,13 @@ export const createTeacher = async (
     timeout: MAIL_REQUEST_TIMEOUT_MS,
   });
   return createdTeacherSchema.parse(res.data);
+};
+
+export const createAdmin = async (
+  body: CreateAdminBody,
+): Promise<CreatedUser> => {
+  const res = await api.post('/onboarding/create-admin', body, {
+    timeout: MAIL_REQUEST_TIMEOUT_MS,
+  });
+  return createdUserSchema.parse(res.data);
 };

@@ -22,6 +22,13 @@ export const createTeacherSchema = z.object({
 });
 export type CreateTeacherBody = z.infer<typeof createTeacherSchema>;
 
+export const createAdminSchema = z.object({
+  name: z.string().min(1),
+  profilePic: z.string().optional(),
+  schoolId: z.string(),
+});
+export type CreateAdminBody = z.infer<typeof createAdminSchema>;
+
 export const createdUserSchema = z.object({
   userId: z.string(),
   authId: z.string(),

@@ -25,6 +25,7 @@ import {
 import { SectionChips } from './SectionChips';
 import { TeacherPickerModal } from './TeacherPickerModal';
 import { CreateTeacherCard } from './CreateTeacherCard';
+import { CreateAdminCard } from './CreateAdminCard';
 
 type PickerTarget =
   | { kind: 'class' }
@@ -405,6 +406,11 @@ export const StaffingTab = () => {
       <section className="space-y-3">
         <SectionTitle title="Create teacher" />
         <CreateTeacherCard />
+      </section>
+
+      <section className="space-y-3">
+        <SectionTitle title="Create admin" />
+        <CreateAdminCard />
       </section>
     </div>
   );

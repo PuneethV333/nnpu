@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createStudent, createTeacher } from '@/api/onboarding';
+import { createAdmin, createStudent, createTeacher } from '@/api/onboarding';
 import type {
+  CreateAdminBody,
   CreateStudentBody,
   CreateTeacherBody,
 } from '@/types/onboarding';
@@ -22,6 +23,17 @@ export const useCreateTeacher = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateTeacherBody) => createTeacher(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['teachers'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+};
+
+export const useCreateAdmin = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAdminBody) => createAdmin(body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['teachers'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
