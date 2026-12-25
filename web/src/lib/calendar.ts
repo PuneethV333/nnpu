@@ -1,19 +1,26 @@
 import { calendarEntries, type CalendarEntry } from '@/data/college';
+import { SCHOOL_TIME_ZONE, getSchoolToday } from './date';
 
-/** Parsed as a local date so a `YYYY-MM-DD` string never shifts by a day. */
+/** Parsed as a UTC-midnight instant so a `YYYY-MM-DD` string names the same
+ *  calendar day no matter what timezone the browser is in. Formatting it in
+ *  the school zone (`Asia/Kolkata`) then prints the right weekday/date. */
 export const parseCalendarDate = (iso: string): Date => {
   const [year, month, day] = iso.split('-').map(Number);
-  return new Date(year, month - 1, day);
+  return new Date(Date.UTC(year, month - 1, day));
 };
 
 export const dayOfMonth = (iso: string): string =>
-  String(parseCalendarDate(iso).getDate()).padStart(2, '0');
+  String(parseCalendarDate(iso).getUTCDate()).padStart(2, '0');
 
 export const shortWeekday = (iso: string): string =>
-  new Intl.DateTimeFormat('en-IN', { weekday: 'short' }).format(parseCalendarDate(iso));
+  new Intl.DateTimeFormat('en-IN', {
+    timeZone: SCHOOL_TIME_ZONE,
+    weekday: 'short',
+  }).format(parseCalendarDate(iso));
 
 export const longDate = (iso: string): string =>
   new Intl.DateTimeFormat('en-IN', {
+    timeZone: SCHOOL_TIME_ZONE,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -22,15 +29,18 @@ export const longDate = (iso: string): string =>
 
 export const shortDate = (iso: string): string =>
   new Intl.DateTimeFormat('en-IN', {
+    timeZone: SCHOOL_TIME_ZONE,
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   }).format(parseCalendarDate(iso));
 
 export const monthLabel = (iso: string): string =>
-  new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(
-    parseCalendarDate(iso),
-  );
+  new Intl.DateTimeFormat('en-IN', {
+    timeZone: SCHOOL_TIME_ZONE,
+    month: 'long',
+    year: 'numeric',
+  }).format(parseCalendarDate(iso));
 
 export type CalendarMonthGroup = {
   key: string;
@@ -53,9 +63,18 @@ export const groupByMonth = (entries: CalendarEntry[]): CalendarMonthGroup[] => 
 };
 
 /** The next entries on the calendar; falls back to the full year once it ends. */
-export const upcomingCalendar = (limit = 4, from: Date = new Date()): CalendarEntry[] => {
-  const today = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  const future = calendarEntries.filter((entry) => parseCalendarDate(entry.date) >= today);
+export const upcomingCalendar = (
+  limit = 4,
+  from: Date = new Date(),
+): CalendarEntry[] => {
+  // Anchor "today" to the school's timezone, not the browser clock. A browser
+  // in a zone behind Kolkata can be on the previous calendar day, which would
+  // wrongly hide today's entries or surface yesterday's as upcoming.
+  const { year, month, day } = getSchoolToday(from);
+  const today = new Date(Date.UTC(year, month - 1, day));
+  const future = calendarEntries.filter(
+    (entry) => parseCalendarDate(entry.date) >= today,
+  );
   const source = future.length > 0 ? future : calendarEntries;
   return source.slice(0, limit);
 };
