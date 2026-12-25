@@ -104,7 +104,7 @@ export class PrismaService
   private readonly slowQueryMs: number;
 
   constructor(config: ConfigService, logger: LoggerService) {
-    const configuredPoolMax = Number(config.get('DB_POOL_MAX') ?? 5);
+    const configuredPoolMax = Number(config.get('DB_POOL_MAX') ?? 15);
     const poolMax =
       Number.isInteger(configuredPoolMax) && configuredPoolMax > 0
         ? configuredPoolMax

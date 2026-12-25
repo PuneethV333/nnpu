@@ -93,7 +93,7 @@ describe('PrismaService', () => {
 
     expect(MockedPool).toHaveBeenCalledWith({
       connectionString: 'postgresql://user:pass@pooled.example.com:5432/nnpu',
-      max: 5,
+      max: 15,
     });
     expect(MockedPrismaPg).toHaveBeenCalledWith(mockPool, {
       disposeExternalPool: true,

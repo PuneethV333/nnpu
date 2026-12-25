@@ -42,7 +42,7 @@ import { ObservabilityModule } from './observability/observability.module';
       validationSchema: Joi.object({
         DATABASE_URL: Joi.string().required(),
         DIRECT_URL: Joi.string().optional(),
-        DB_POOL_MAX: Joi.number().integer().min(1).default(5),
+        DB_POOL_MAX: Joi.number().integer().min(1).default(15),
         // A short or absent signing key silently weakens every JWT. The local
         // secret is 86 chars, so a floor of 32 costs nothing and catches a
         // truncated or placeholder value at boot rather than in production.

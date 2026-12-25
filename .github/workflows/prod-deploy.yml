@@ -65,7 +65,7 @@
 #   GCP_REGION: asia-south1
 #   SERVICE_NAME: nnpu-backend
 #   MAX_INSTANCES: 3
-#   DB_POOL_MAX: 5
+#   DB_POOL_MAX: 15
 #   JWT_ACCESS_EXPIRES_IN: 15m
 #   SMTP_HOST: smtp.gmail.com
 #   SMTP_PORT: '587'
@@ -284,7 +284,7 @@ env:
   GCP_REGION: asia-south1
   SERVICE_NAME: nnpu-backend
   MAX_INSTANCES: 3
-  DB_POOL_MAX: 5
+  DB_POOL_MAX: 15
   JWT_ACCESS_EXPIRES_IN: 15m
   SMTP_HOST: smtp.gmail.com
   SMTP_PORT: '587'
