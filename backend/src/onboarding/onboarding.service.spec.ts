@@ -16,6 +16,8 @@ import { MailService } from '@/mail/mail.service';
 import * as bcrypt from 'bcrypt';
 import { CreateStudentDto } from './dto/create-student.dto';
 import { CreateTeacherDto } from './dto/create-teacher.dto';
+import { AttendanceRedisService } from '@/redis/redis.service';
+import { STUDENT_PERFORMANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { AppConstants } from '@/common/constants/app.constants';
 
 jest.mock('bcrypt');
@@ -55,6 +57,7 @@ describe('OnboardingService', () => {
   };
 
   const mockMail = { send: jest.fn(), sendBulk: jest.fn() };
+  const redis = { delPattern: jest.fn().mockResolvedValue(0) };
 
   beforeEach(async () => {
     tx = {
@@ -83,6 +86,10 @@ describe('OnboardingService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: mockMail },
         { provide: AppConstants, useValue: mockAppConstants },
+        {
+          provide: AttendanceRedisService,
+          useValue: redis,
+        },
       ],
     }).compile();
 
@@ -463,6 +470,9 @@ describe('OnboardingService', () => {
         userId: 'user-1',
         authId: 'nnpu1SB25KA001',
       });
+      expect(redis.delPattern).toHaveBeenCalledWith(
+        STUDENT_PERFORMANCE_CACHE_PREFIX,
+      );
     });
 
     it('pads serial correctly for higher sequence values', async () => {

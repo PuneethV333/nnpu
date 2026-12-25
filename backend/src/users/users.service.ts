@@ -21,6 +21,7 @@ import type { PassOutStudentsDto, TransferStudentDto } from './dto';
 import {
   ATTENDANCE_CACHE_PREFIX,
   profileCacheKey,
+  STUDENT_PERFORMANCE_CACHE_PREFIX,
   TEACHER_SECTIONS_CACHE_PREFIX,
 } from '@/common/utils/cache-keys';
 import {
@@ -152,6 +153,7 @@ export class UsersService {
 
     if (role === 'Student') {
       await this.attendanceRedis.delPattern(ATTENDANCE_CACHE_PREFIX);
+      await this.attendanceRedis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
     }
 
     return { userId, profilePic: url };
@@ -227,6 +229,7 @@ export class UsersService {
 
     if (user.role === 'Student') {
       await this.attendanceRedis.delPattern(ATTENDANCE_CACHE_PREFIX);
+      await this.attendanceRedis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
     }
 
     return { userId, isActive: active, unchanged: false };
@@ -403,6 +406,7 @@ export class UsersService {
     // and still mark all of them — the cache would hand back students who no
     // longer have an account.
     await this.attendanceRedis.delPattern(ATTENDANCE_CACHE_PREFIX);
+    await this.attendanceRedis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
 
     this.logger.log(
       `[users-pass-out] deactivated ${deactivated} student(s)${dto.reason ? ` (reason: ${dto.reason})` : ''}`,
@@ -656,6 +660,7 @@ export class UsersService {
       await this.profileRedis.del(profileCacheKey(student.auth.authId));
     }
     await this.attendanceRedis.delPattern('attendance:roster:*');
+    await this.attendanceRedis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
     await this.sectionsRedis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX);
 
     return {

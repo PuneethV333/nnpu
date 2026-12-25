@@ -33,6 +33,7 @@ import { CombinationsModule } from './combinations/combinations.module';
 import { SubjectsModule } from './subjects/subjects.module';
 import { SentryModule } from './sentry/sentry.module';
 import { ObservabilityModule } from './observability/observability.module';
+import { StudentPerformanceModule } from './student-performance/student-performance.module';
 
 @Module({
   imports: [
@@ -242,6 +243,7 @@ import { ObservabilityModule } from './observability/observability.module';
     SubjectsModule,
     SentryModule,
     ObservabilityModule,
+    StudentPerformanceModule,
   ],
   controllers: [AppController],
   providers: [

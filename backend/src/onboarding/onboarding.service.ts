@@ -1,6 +1,8 @@
 import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { MailService } from '@/mail/mail.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
+import { STUDENT_PERFORMANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 
 import {
   BadRequestException,
@@ -52,6 +54,7 @@ export class OnboardingService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly constants: AppConstants,
+    private readonly redis: AttendanceRedisService,
   ) {}
 
   async createSchool(name: string) {
@@ -116,7 +119,7 @@ export class OnboardingService {
 
   async createStudent(dto: CreateStudentDto) {
     this.logger.log('[creating-student]');
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const section = await this.resolveSection(tx, dto);
 
       const combination = await tx.combination.findFirst({
@@ -227,6 +230,12 @@ export class OnboardingService {
 
       return { userId: user.id, authId };
     });
+
+    // A new student changes the section roster count used for rank totals and
+    // any cached performance view for that section.
+    await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
+
+    return created;
   }
 
   /**

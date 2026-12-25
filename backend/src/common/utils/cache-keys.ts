@@ -81,6 +81,18 @@ export const profileCacheKey = (authId: string): string => `me:${authId}`;
 export const blacklistCacheKey = (jti: string): string => `blacklist:${jti}`;
 
 /**
+ * Aggregated admin "Student performance" views, keyed by lower-cased authId.
+ *
+ * The payload draws from student/section records, attendance, assessment marks
+ * and fee invoices, so every writer of any of those invalidates the whole
+ * namespace. It lives on the attendance Redis client.
+ */
+export const STUDENT_PERFORMANCE_CACHE_PREFIX = 'student-performance:*';
+
+export const studentPerformanceCacheKey = (authId: string): string =>
+  `student-performance:${authId.trim().toLowerCase()}`;
+
+/**
  * Weekly timetables, keyed per teacher or per student audience
  * (section + combination + language). Invalidated by every writer of periods,
  * timetable slots and section subject/teacher assignments.

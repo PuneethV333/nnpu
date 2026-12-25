@@ -8,7 +8,10 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { AttendanceRedisService } from '@/redis/redis.service';
 import { sectionName } from '@/common/utils/section-session.util';
-import { ATTENDANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
+import {
+  ATTENDANCE_CACHE_PREFIX,
+  STUDENT_PERFORMANCE_CACHE_PREFIX,
+} from '@/common/utils/cache-keys';
 import type { PromoteTo2ndPucDto } from './dto/promote-to-2nd-puc.dto';
 
 export interface PromotionSectionResult {
@@ -224,6 +227,7 @@ export class PromotionService {
     // those sections still lists them. Without this a teacher could mark
     // attendance for a cohort that is now in 2nd PUC.
     await this.redis.delPattern(ATTENDANCE_CACHE_PREFIX);
+    await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
 
     this.logger.log(
       `[promote-2nd-puc] moved ${movableIds.length} student(s) into ${targetYear.label}`,

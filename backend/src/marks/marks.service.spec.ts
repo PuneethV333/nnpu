@@ -10,6 +10,8 @@ import { MarksService } from './marks.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
+import { STUDENT_PERFORMANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 
 const ASSESSMENT = {
   id: 'assessment-1',
@@ -23,6 +25,7 @@ const ASSESSMENT = {
 describe('MarksService', () => {
   let service: MarksService;
   let prisma: jest.Mocked<PrismaService>;
+  const redis = { delPattern: jest.fn().mockResolvedValue(0) };
 
   const buildModule = async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -62,6 +65,10 @@ describe('MarksService', () => {
         {
           provide: NotificationService,
           useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },
+        },
+        {
+          provide: AttendanceRedisService,
+          useValue: redis,
         },
       ],
     }).compile();
@@ -207,6 +214,9 @@ describe('MarksService', () => {
 
       // Unlike attendance, marks need not cover the whole section.
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(redis.delPattern).toHaveBeenCalledWith(
+        STUDENT_PERFORMANCE_CACHE_PREFIX,
+      );
     });
   });
   describe('listAssessments authorization', () => {

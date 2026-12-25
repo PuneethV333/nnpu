@@ -14,6 +14,8 @@ import { RazorpayService } from './razorpay.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
+import { STUDENT_PERFORMANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { AppConstants } from '@/common/constants/app.constants';
 
 const INVOICE = {
@@ -72,6 +74,7 @@ describe('FeesService', () => {
   };
   let config: { get: jest.Mock };
   let notifications: { notifyUsers: jest.Mock };
+  let redis: { delPattern: jest.Mock };
 
   const asUser = (
     userId = 'student-1',
@@ -157,6 +160,7 @@ describe('FeesService', () => {
     };
 
     notifications = { notifyUsers: jest.fn().mockResolvedValue(undefined) };
+    redis = { delPattern: jest.fn().mockResolvedValue(0) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -165,6 +169,10 @@ describe('FeesService', () => {
         { provide: RazorpayService, useValue: razorpay },
         { provide: PrismaService, useValue: prisma },
         { provide: NotificationService, useValue: notifications },
+        {
+          provide: AttendanceRedisService,
+          useValue: redis,
+        },
         {
           provide: LoggerService,
           useValue: {
@@ -247,6 +255,9 @@ describe('FeesService', () => {
       expect(result.method).toBe('CASH');
       expect(result.amount).toBe(6000);
       expect(result.balanceAmount).toBe(0);
+      expect(redis.delPattern).toHaveBeenCalledWith(
+        STUDENT_PERFORMANCE_CACHE_PREFIX,
+      );
     });
 
     it('rejects an amount greater than the balance', async () => {

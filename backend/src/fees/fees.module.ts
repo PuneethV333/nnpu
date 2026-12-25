@@ -7,6 +7,7 @@ import { RazorpayService } from './razorpay.service';
 import { AuthModule } from '@/auth/auth.module';
 import { NotificationModule } from '@/notification/notification.module';
 import { ConstantsModule } from '@/common/constants/constants.module';
+import { RedisModule } from '@/redis/redis.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { ConstantsModule } from '@/common/constants/constants.module';
     AuthModule,
     NotificationModule,
     ConstantsModule,
+    RedisModule,
   ],
   controllers: [FeesController],
   providers: [FeesService, RazorpayService],

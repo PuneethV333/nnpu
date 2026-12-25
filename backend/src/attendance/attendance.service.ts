@@ -23,7 +23,10 @@ import {
   assertStudentsInSection,
 } from '@/common/utils/section-students.util';
 import { zonedToday } from '@/common/utils/date.util';
-import { ATTENDANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
+import {
+  ATTENDANCE_CACHE_PREFIX,
+  STUDENT_PERFORMANCE_CACHE_PREFIX,
+} from '@/common/utils/cache-keys';
 import { AppConstants } from '@/common/constants/app.constants';
 import {
   authIdFromRef,
@@ -539,6 +542,7 @@ export class AttendanceService {
     }
 
     await this.redis.delPattern(ATTENDANCE_CACHE_PREFIX);
+    await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
 
     // Only notify students whose attendance actually changed. A Save submits
     // the whole roster, so a correction to one student (or pressing Save again

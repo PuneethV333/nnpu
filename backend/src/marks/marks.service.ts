@@ -14,6 +14,8 @@ import {
 } from '@/common/utils/section-students.util';
 import { SubjectResultDto, SubjectResultSchema } from './types/reportCard.type';
 import { NotificationService } from '@/notification/notification.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
+import { STUDENT_PERFORMANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { NotificationType } from '@/generated/prisma';
 import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
 import type { UserRef } from '@/auth/types/auth-user.type';
@@ -25,6 +27,7 @@ export class MarksService {
     private readonly logger: LoggerService,
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly redis: AttendanceRedisService,
   ) {}
 
   private async assertAssignedTeacher(
@@ -208,6 +211,8 @@ export class MarksService {
         }),
       ),
     );
+
+    await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
 
     void this.notifications.notifyUsers(
       dto.entries.map((e) => e.studentId),

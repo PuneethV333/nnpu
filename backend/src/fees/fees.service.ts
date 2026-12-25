@@ -28,6 +28,8 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { StudentInvoice, StudentInvoices } from './type/studentInvoice.type';
 import { RazorpayWebhookEvent } from './type/razorpay-webhook.type';
 import { assertSectionAccess } from '@/common/utils/section-students.util';
+import { AttendanceRedisService } from '@/redis/redis.service';
+import { STUDENT_PERFORMANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { AppConstants } from '@/common/constants/app.constants';
 import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
 import type { UserRef } from '@/auth/types/auth-user.type';
@@ -49,6 +51,7 @@ export class FeesService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
     private readonly constants: AppConstants,
+    private readonly redis: AttendanceRedisService,
   ) {}
 
   private formatAmount(paise: number): string {
@@ -227,6 +230,8 @@ export class FeesService {
       }
       throw err;
     }
+
+    await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
 
     const formattedAmount = this.formatAmount(totalAmount);
 
@@ -676,6 +681,8 @@ export class FeesService {
         };
       },
     );
+
+    await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
 
     this.notifyPaymentSuccess(studentId, response.amount);
     return response;
@@ -1173,6 +1180,10 @@ export class FeesService {
         amountApplied: amountToApply,
       };
     });
+
+    if (!result.alreadyProcessed && result.amountApplied > 0) {
+      await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
+    }
 
     if (
       !result.alreadyProcessed &&

@@ -19,7 +19,10 @@ import {
   SECTION_STREAM_PREFIX,
   authIdSessionSegment,
 } from '@/common/utils/section-session.util';
-import { ATTENDANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
+import {
+  ATTENDANCE_CACHE_PREFIX,
+  STUDENT_PERFORMANCE_CACHE_PREFIX,
+} from '@/common/utils/cache-keys';
 import { ImportStudentsDto } from './dto/import-students.dto';
 import {
   parseStudentCsv,
@@ -180,6 +183,7 @@ export class EnrollmentService {
     // marked attendance before the import would not see the new students until
     // the TTL expired.
     await this.redis.delPattern(ATTENDANCE_CACHE_PREFIX);
+    await this.redis.delPattern(STUDENT_PERFORMANCE_CACHE_PREFIX);
 
     // Accounts exist from here on. Dispatch credential emails in the background
     // so a slow SMTP batch (up to a 5-minute budget) never trips the HTTP
