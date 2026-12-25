@@ -1,6 +1,10 @@
 import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  AttendanceRedisService,
+  ProfileRedisService,
+  SectionsRedisService,
+} from '@/redis/redis.service';
 import { MailService } from '@/mail/mail.service';
 import {
   BadRequestException,
@@ -8,7 +12,6 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { hash } from 'bcrypt';
@@ -18,7 +21,13 @@ import type { PassOutStudentsDto, TransferStudentDto } from './dto';
 import {
   ATTENDANCE_CACHE_PREFIX,
   profileCacheKey,
+  TEACHER_SECTIONS_CACHE_PREFIX,
 } from '@/common/utils/cache-keys';
+import {
+  authIdFromRef,
+  resolveAuthIdentity,
+} from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
 import { sectionStream } from '@/common/utils/section-session.util';
 import { AppConstants } from '@/common/constants/app.constants';
 
@@ -37,7 +46,9 @@ export class UsersService {
   constructor(
     private readonly logger: LoggerService,
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
+    private readonly profileRedis: ProfileRedisService,
+    private readonly attendanceRedis: AttendanceRedisService,
+    private readonly sectionsRedis: SectionsRedisService,
     private readonly mail: MailService,
     private readonly constants: AppConstants,
   ) {}
@@ -60,25 +71,6 @@ export class UsersService {
     }
 
     return user;
-  }
-
-  /**
-   * The caller themselves, from the authId on the JWT.
-   *
-   * Every other method here is admin-acting-on-someone-else and takes a
-   * `userId` straight off the route. `me/*` routes have no such parameter —
-   * the subject IS the caller — so they resolve it here rather than each
-   * re-deriving it inline.
-   */
-  private async resolveUser(authId: string) {
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true, user: { select: { role: true } } },
-    });
-
-    if (!auth) throw new UnauthorizedException('user not found');
-
-    return { userId: auth.userId, role: auth.user.role };
   }
 
   /**
@@ -117,24 +109,6 @@ export class UsersService {
   }
 
   /**
-   * Best-effort cache invalidation.
-   *
-   * A stale cache here is a display problem that self-heals on the next write,
-   * so it must never fail the operation that triggered it. `me:{authId}` caches
-   * the profile *including the section name*, so a transfer has to clear it or
-   * the student keeps seeing their old class.
-   */
-  private async invalidate(...patterns: string[]): Promise<void> {
-    try {
-      for (const pattern of patterns) {
-        await this.redis.delPattern(pattern);
-      }
-    } catch (err) {
-      this.logger.warn(`[users] cache invalidation failed: ${String(err)}`);
-    }
-  }
-
-  /**
    * Writes the caller's own profile picture.
    *
    * The image itself never passes through this server: the app uploads it to
@@ -154,10 +128,14 @@ export class UsersService {
    * rosters carry each student's `profilePic`. The roster clear is scoped to
    * students because no roster draws a teacher's or an admin's picture.
    */
-  async updateMyProfilePic(authId: string, url: string) {
+  async updateMyProfilePic(userRef: UserRef, url: string) {
     this.logger.log('[users-update-profile-pic]');
 
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const { count } = await this.prisma.personalDetails.updateMany({
       where: { userId },
@@ -170,16 +148,16 @@ export class UsersService {
       );
     }
 
-    await this.invalidate(profileCacheKey(authId));
+    await this.profileRedis.del(profileCacheKey(authIdFromRef(userRef)));
 
     if (role === 'Student') {
-      await this.invalidate(ATTENDANCE_CACHE_PREFIX);
+      await this.attendanceRedis.delPattern(ATTENDANCE_CACHE_PREFIX);
     }
 
     return { userId, profilePic: url };
   }
 
-  async setActive(userId: string, active: boolean, actingAuthId: string) {
+  async setActive(userId: string, active: boolean, actingUserRef: UserRef) {
     this.logger.log(`[users-set-active] ${userId} -> ${active}`);
 
     const user = await this.loadUser(userId);
@@ -191,6 +169,8 @@ export class UsersService {
         unchanged: true,
       };
     }
+
+    const actingAuthId = authIdFromRef(actingUserRef);
 
     if (!active) {
       // Self-deactivation would lock the caller out mid-request, and removing
@@ -242,11 +222,11 @@ export class UsersService {
     }
 
     if (user.auth) {
-      await this.invalidate(`me:${user.auth.authId}`);
+      await this.profileRedis.del(`me:${user.auth.authId}`);
     }
 
     if (user.role === 'Student') {
-      await this.invalidate(ATTENDANCE_CACHE_PREFIX);
+      await this.attendanceRedis.delPattern(ATTENDANCE_CACHE_PREFIX);
     }
 
     return { userId, isActive: active, unchanged: false };
@@ -415,14 +395,14 @@ export class UsersService {
     // One round trip for the whole cohort. `invalidate` would loop
     // `delPattern`, and each of those runs a full keyspace SCAN — 125 students
     // would mean 125 scans. `delMany` DELs exact keys in a single command.
-    await this.redis.delMany(authIds.map((authId) => `me:${authId}`));
+    await this.profileRedis.delMany(authIds.map((authId) => `me:${authId}`));
 
     // The attendance roster is derived from `User.sectionId` + `isActive` and
     // is otherwise only cleared when attendance is *marked*. Without this, a
     // teacher could open the roster of a cohort that had just been passed out
     // and still mark all of them — the cache would hand back students who no
     // longer have an account.
-    await this.redis.delPattern(ATTENDANCE_CACHE_PREFIX);
+    await this.attendanceRedis.delPattern(ATTENDANCE_CACHE_PREFIX);
 
     this.logger.log(
       `[users-pass-out] deactivated ${deactivated} student(s)${dto.reason ? ` (reason: ${dto.reason})` : ''}`,
@@ -672,11 +652,11 @@ export class UsersService {
     // The cached profile carries the section name, and cached rosters are keyed
     // per section — both are now wrong. A student without an auth row still
     // moves between sections, so the roster caches must be cleared regardless.
-    await this.invalidate(
-      ...(student.auth ? [profileCacheKey(student.auth.authId)] : []),
-      'attendance:roster:*',
-      'sections:teacher:*',
-    );
+    if (student.auth) {
+      await this.profileRedis.del(profileCacheKey(student.auth.authId));
+    }
+    await this.attendanceRedis.delPattern('attendance:roster:*');
+    await this.sectionsRedis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX);
 
     return {
       studentId,
@@ -762,7 +742,7 @@ export class UsersService {
       });
     });
 
-    await this.invalidate(`me:${user.auth.authId}`);
+    await this.profileRedis.del(`me:${user.auth.authId}`);
 
     return { userId, authId: user.auth.authId, emailedTo: email };
   }

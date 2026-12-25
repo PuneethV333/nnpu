@@ -9,8 +9,12 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { JwtPayload } from '../types/jwt-payload.type';
-import { RedisService } from '@/redis/redis.service';
+import { AuthRedisService } from '@/redis/redis.service';
 import { PrismaService } from '@/prisma/prisma.service';
+import {
+  AUTH_IDENTITY_USER_SELECT,
+  toAuthenticatedUser,
+} from '../types/auth-user.type';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -18,7 +22,7 @@ export class JwtAuthGuard implements CanActivate {
 
   constructor(
     private readonly jwtService: JwtService,
-    private readonly redis: RedisService,
+    private readonly redis: AuthRedisService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -44,9 +48,19 @@ export class JwtAuthGuard implements CanActivate {
     // Deliberately not wrapped: if Postgres is down this propagates as a 5xx,
     // which is the truth. Turning it into a 401 would tell the client the
     // user's credentials are bad when they are fine.
+    // One joined query returns the auth row and every caller field services
+    // need (role, section, combination, language, school, class-teacher
+    // section). Services read these off `req.user` instead of re-querying
+    // Auth + User on every endpoint — the duplicate identity lookup was one
+    // of the largest sources of per-request query fan-out.
     const auth = await this.prisma.auth.findUnique({
       where: { authId: payload.authId },
-      select: { tokenVersion: true, user: { select: { isActive: true } } },
+      select: {
+        tokenVersion: true,
+        userId: true,
+        user: { select: AUTH_IDENTITY_USER_SELECT },
+      },
+      relationLoadStrategy: 'join',
     });
 
     if (
@@ -57,7 +71,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token has been revoked');
     }
 
-    req.user = payload;
+    req.user = toAuthenticatedUser(payload, auth.userId, auth.user);
     return true;
   }
 

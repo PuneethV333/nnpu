@@ -1,9 +1,7 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { PrismaService } from '@/prisma/prisma.service';
+import type { UserRef } from '@/auth/types/auth-user.type';
+import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
 
 /**
  * The set of student ids that legitimately belong to a section.
@@ -99,29 +97,22 @@ export const assertNoDuplicateStudents = (studentIds: string[]): void => {
 export const assertSectionAccess = async (
   prisma: PrismaService,
   sectionId: string,
-  authId: string,
+  userRef: UserRef,
   options: { allowAnyTeacher?: boolean } = {},
 ): Promise<string> => {
   if (typeof sectionId !== 'string' || sectionId.trim() === '') {
     throw new BadRequestException('sectionId is required');
   }
 
-  const auth = await prisma.auth.findUnique({
-    where: { authId },
-    select: { userId: true, user: { select: { role: true } } },
-  });
+  const identity = await resolveAuthIdentity(prisma, userRef, 'User not found');
 
-  if (!auth) {
-    throw new UnauthorizedException('User not found');
-  }
+  const userId = identity.userId;
 
-  const userId = auth.userId;
-
-  if (auth.user.role === 'Admin') {
+  if (identity.role === 'Admin') {
     return userId;
   }
 
-  if (options.allowAnyTeacher && auth.user.role === 'Teacher') {
+  if (options.allowAnyTeacher && identity.role === 'Teacher') {
     return userId;
   }
 

@@ -32,6 +32,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { CombinationsModule } from './combinations/combinations.module';
 import { SubjectsModule } from './subjects/subjects.module';
 import { SentryModule } from './sentry/sentry.module';
+import { ObservabilityModule } from './observability/observability.module';
 
 @Module({
   imports: [
@@ -56,6 +57,68 @@ import { SentryModule } from './sentry/sentry.module';
           .valid('development', 'dev', 'test', 'production')
           .required(),
         REDIS_URL: Joi.string().required(),
+        // Per-module Redis (optional). Each module gets its own ioredis client;
+        // these fields point it at a dedicated Redis database or instance.
+        // When omitted the module falls back to REDIS_URL and the URL's own DB.
+        REDIS_AUTH_URL: Joi.string().allow('').optional(),
+        REDIS_PROFILE_URL: Joi.string().allow('').optional(),
+        REDIS_TIMETABLE_URL: Joi.string().allow('').optional(),
+        REDIS_ATTENDANCE_URL: Joi.string().allow('').optional(),
+        REDIS_CALENDAR_URL: Joi.string().allow('').optional(),
+        REDIS_ANNOUNCEMENT_URL: Joi.string().allow('').optional(),
+        REDIS_SECTIONS_URL: Joi.string().allow('').optional(),
+        REDIS_THROTTLE_URL: Joi.string().allow('').optional(),
+        REDIS_AUTH_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        REDIS_PROFILE_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        REDIS_TIMETABLE_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        REDIS_ATTENDANCE_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        REDIS_CALENDAR_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        REDIS_ANNOUNCEMENT_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        REDIS_SECTIONS_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        REDIS_THROTTLE_DB: Joi.number()
+          .integer()
+          .min(0)
+          .max(15)
+          .empty('')
+          .default(0),
+        // Observability thresholds (milliseconds).
+        SLOW_REQUEST_MS: Joi.number().integer().min(1).default(1000),
+        SLOW_QUERY_MS: Joi.number().integer().min(1).default(200),
         FIREBASE_PROJECT_ID: Joi.string().required(),
         FIREBASE_CLIENT_EMAIL: Joi.string().required(),
         FIREBASE_PRIVATE_KEY: Joi.string().required(),
@@ -135,8 +198,10 @@ import { SentryModule } from './sentry/sentry.module';
         // Shared Redis store so limits are enforced across Cloud Run
         // instances. Redis outages fail open inside the storage wrapper.
         storage: createRedisThrottlerStorage(
-          config.get<string>('REDIS_URL') as string,
+          config.get<string>('REDIS_THROTTLE_URL')?.trim() ||
+            (config.get<string>('REDIS_URL') as string),
           logger,
+          config.get<number>('REDIS_THROTTLE_DB') ?? 0,
         ),
       }),
     }),
@@ -165,6 +230,7 @@ import { SentryModule } from './sentry/sentry.module';
     CombinationsModule,
     SubjectsModule,
     SentryModule,
+    ObservabilityModule,
   ],
   controllers: [AppController],
   providers: [

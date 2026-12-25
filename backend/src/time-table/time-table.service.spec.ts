@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UnauthorizedException } from '@nestjs/common';
 import { TimetableService } from './time-table.service';
 import { PrismaService } from '@/prisma/prisma.service';
+import { TimetableRedisService } from '@/redis/redis.service';
 
 /**
  * Regression coverage for the teacher home page bug: `getTimetable` assumed a
@@ -12,6 +13,7 @@ import { PrismaService } from '@/prisma/prisma.service';
  */
 describe('TimetableService', () => {
   let service: TimetableService;
+  let redis: { get: jest.Mock; set: jest.Mock };
   let prisma: {
     auth: { findUnique: jest.Mock };
     section: { findUnique: jest.Mock };
@@ -25,6 +27,10 @@ describe('TimetableService', () => {
   const time = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00.000Z`);
 
   beforeEach(async () => {
+    redis = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn().mockResolvedValue('OK'),
+    };
     prisma = {
       auth: { findUnique: jest.fn() },
       section: { findUnique: jest.fn() },
@@ -39,6 +45,7 @@ describe('TimetableService', () => {
       providers: [
         TimetableService,
         { provide: PrismaService, useValue: prisma },
+        { provide: TimetableRedisService, useValue: redis },
       ],
     }).compile();
 
@@ -48,7 +55,10 @@ describe('TimetableService', () => {
   afterEach(() => jest.clearAllMocks());
 
   const asUser = (user: Record<string, unknown>) =>
-    prisma.auth.findUnique.mockResolvedValue({ user });
+    prisma.auth.findUnique.mockResolvedValue({
+      userId: user.id,
+      user: { isActive: true, ...user },
+    });
 
   const period = {
     id: 'p1',
@@ -131,7 +141,10 @@ describe('TimetableService', () => {
       sectionId: 'sec-1',
       combinationId: 'comb-1',
     });
-    prisma.section.findUnique.mockResolvedValue({ id: 'sec-1' });
+    prisma.section.findUnique.mockResolvedValue({
+      id: 'sec-1',
+      session: 'SCI-A',
+    });
     prisma.combination.findUnique.mockResolvedValue({ stream: 'Science' });
     prisma.period.findMany.mockResolvedValue([period]);
 

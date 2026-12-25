@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { DayType, Role, Stream } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  CalendarRedisService,
+  SectionsRedisService,
+} from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import {
   YearSetupService,
@@ -99,7 +102,8 @@ describe('YearSetupService', () => {
       providers: [
         YearSetupService,
         { provide: PrismaService, useValue: prisma },
-        { provide: RedisService, useValue: redis },
+        { provide: CalendarRedisService, useValue: redis },
+        { provide: SectionsRedisService, useValue: redis },
         { provide: LoggerService, useValue: logger },
       ],
     }).compile();

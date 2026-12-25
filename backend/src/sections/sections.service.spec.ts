@@ -7,7 +7,11 @@ import {
 import { Prisma } from '@/generated/prisma';
 import { SectionsService } from './sections.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  ProfileRedisService,
+  SectionsRedisService,
+  TimetableRedisService,
+} from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import type { AssignSubjectsDto, SetClassTeacherDto } from './dto';
 
@@ -54,7 +58,9 @@ describe('SectionsService assignments', () => {
       providers: [
         SectionsService,
         { provide: PrismaService, useValue: prisma },
-        { provide: RedisService, useValue: redis },
+        { provide: SectionsRedisService, useValue: redis },
+        { provide: ProfileRedisService, useValue: redis },
+        { provide: TimetableRedisService, useValue: redis },
         {
           provide: LoggerService,
           useValue: {

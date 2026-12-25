@@ -10,7 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import { AuthRedisService, ProfileRedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 
 jest.mock('bcrypt');
@@ -19,7 +19,21 @@ describe('AuthService', () => {
   let service: AuthService;
   let prisma: jest.Mocked<PrismaService>;
   let jwtService: jest.Mocked<JwtService>;
-  let redis: jest.Mocked<RedisService>;
+  let redis: jest.Mock & Record<string, jest.Mock>;
+
+  const identity = (over: Record<string, unknown> = {}) => ({
+    userId: 'user-1',
+    user: {
+      role: 'Student',
+      isActive: true,
+      sectionId: null,
+      combinationId: null,
+      language: null,
+      schoolId: null,
+      classTeacherOf: null,
+      ...over,
+    },
+  });
 
   const mockAuth = {
     id: 'auth-1',
@@ -31,6 +45,15 @@ describe('AuthService', () => {
   };
 
   beforeEach(async () => {
+    redis = {
+      get: jest.fn(),
+      set: jest.fn(),
+      del: jest.fn(),
+      // incr/expire back the per-auth-id login lockout.
+      incr: jest.fn(),
+      expire: jest.fn(),
+    } as unknown as jest.Mock & Record<string, jest.Mock>;
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -78,17 +101,8 @@ describe('AuthService', () => {
             signAsync: jest.fn(),
           },
         },
-        {
-          provide: RedisService,
-          useValue: {
-            get: jest.fn(),
-            set: jest.fn(),
-            del: jest.fn(),
-            // incr/expire back the per-auth-id login lockout.
-            incr: jest.fn(),
-            expire: jest.fn(),
-          },
-        },
+        { provide: AuthRedisService, useValue: redis },
+        { provide: ProfileRedisService, useValue: redis },
         {
           provide: LoggerService,
           useValue: {
@@ -104,7 +118,7 @@ describe('AuthService', () => {
     service = module.get(AuthService);
     prisma = module.get(PrismaService);
     jwtService = module.get(JwtService);
-    redis = module.get(RedisService);
+    redis = module.get(AuthRedisService);
 
     // Default transaction behaviour: run the callback against the same mock, and
     // report one row claimed so refresh() proceeds.
@@ -269,7 +283,7 @@ describe('AuthService', () => {
   describe('getMe', () => {
     it('returns cached data if present, without hitting the DB', async () => {
       const cachedUser = { id: 'user-1', role: 'Student' };
-      (redis.get as jest.Mock).mockResolvedValue(cachedUser);
+      redis.get.mockResolvedValue(cachedUser);
 
       const result = await service.getMe(mockAuth.authId);
 
@@ -278,7 +292,7 @@ describe('AuthService', () => {
     });
 
     it('throws UnauthorizedException if auth record not found', async () => {
-      (redis.get as jest.Mock).mockResolvedValue(null);
+      redis.get.mockResolvedValue(null);
       (prisma.auth.findUnique as jest.Mock).mockResolvedValue(null);
 
       await expect(service.getMe('missing')).rejects.toThrow(
@@ -287,10 +301,8 @@ describe('AuthService', () => {
     });
 
     it('throws UnauthorizedException if user record not found', async () => {
-      (redis.get as jest.Mock).mockResolvedValue(null);
-      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
-        userId: 'user-1',
-      });
+      redis.get.mockResolvedValue(null);
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue(identity());
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(null);
 
       await expect(service.getMe(mockAuth.authId)).rejects.toThrow(
@@ -299,10 +311,8 @@ describe('AuthService', () => {
     });
 
     it('reports live school counts for an Admin and never fabricates gender stats', async () => {
-      (redis.get as jest.Mock).mockResolvedValue(null);
-      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
-        userId: 'user-1',
-      });
+      redis.get.mockResolvedValue(null);
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue(identity());
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({
         id: 'user-1',
         role: 'Admin',
@@ -355,10 +365,8 @@ describe('AuthService', () => {
         language: 'Kannada',
         school: { id: 'school-1', name: 'School' },
       };
-      (redis.get as jest.Mock).mockResolvedValue(null);
-      (prisma.auth.findUnique as jest.Mock).mockResolvedValue({
-        userId: 'user-1',
-      });
+      redis.get.mockResolvedValue(null);
+      (prisma.auth.findUnique as jest.Mock).mockResolvedValue(identity());
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(fullUser);
 
       const expectedProfile = {
@@ -747,8 +755,8 @@ describe('AuthService', () => {
     it('locks the account after repeated failures', async () => {
       (prisma.auth.findFirst as jest.Mock).mockResolvedValue(mockAuth);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
-      (redis.get as jest.Mock).mockResolvedValue(5);
-      (redis.incr as jest.Mock).mockResolvedValue(1);
+      redis.get.mockResolvedValue(5);
+      redis.incr.mockResolvedValue(1);
 
       await expect(
         service.login({ authId: mockAuth.authId, password: 'wrong' }, ip),
@@ -763,8 +771,8 @@ describe('AuthService', () => {
       // lockout could be shed by toggling case on the next attempt.
       (prisma.auth.findFirst as jest.Mock).mockResolvedValue(mockAuth);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
-      (redis.get as jest.Mock).mockResolvedValue(0);
-      (redis.incr as jest.Mock).mockResolvedValue(1);
+      redis.get.mockResolvedValue(0);
+      redis.incr.mockResolvedValue(1);
 
       await service
         .login({ authId: mockAuth.authId.toUpperCase(), password: 'wrong' }, ip)
@@ -781,8 +789,8 @@ describe('AuthService', () => {
       // attacker's failures from consuming the victim's budget.
       (prisma.auth.findFirst as jest.Mock).mockResolvedValue(mockAuth);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
-      (redis.get as jest.Mock).mockResolvedValue(0);
-      (redis.incr as jest.Mock).mockResolvedValue(1);
+      redis.get.mockResolvedValue(0);
+      redis.incr.mockResolvedValue(1);
 
       await service
         .login({ authId: mockAuth.authId, password: 'wrong' }, ip)
@@ -796,7 +804,7 @@ describe('AuthService', () => {
     it('does not lock the same auth id out from a different IP', async () => {
       const attackerIp = '198.51.100.7';
       // The attacker's lock is spent, but the victim's IP has its own budget.
-      (redis.get as jest.Mock).mockImplementation((key: string) =>
+      redis.get.mockImplementation((key: string) =>
         Promise.resolve(
           key === keyFor(mockAuth.authId.toLowerCase(), attackerIp) ? 5 : 0,
         ),
@@ -813,8 +821,8 @@ describe('AuthService', () => {
     it('sets the lock TTL only on the first failure', async () => {
       (prisma.auth.findFirst as jest.Mock).mockResolvedValue(mockAuth);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
-      (redis.get as jest.Mock).mockResolvedValue(0);
-      (redis.incr as jest.Mock).mockResolvedValue(3);
+      redis.get.mockResolvedValue(0);
+      redis.incr.mockResolvedValue(3);
 
       await service
         .login({ authId: mockAuth.authId, password: 'wrong' }, ip)
@@ -825,7 +833,7 @@ describe('AuthService', () => {
 
     it('clears the counter after a successful login', async () => {
       asRealUser();
-      (redis.get as jest.Mock).mockResolvedValue(0);
+      redis.get.mockResolvedValue(0);
 
       await service.login({ authId: mockAuth.authId, password: 'correct' }, ip);
 
@@ -837,9 +845,9 @@ describe('AuthService', () => {
     it('fails open when Redis is unavailable', async () => {
       // An infrastructure outage must not stop the school logging in.
       asRealUser();
-      (redis.get as jest.Mock).mockRejectedValue(new Error('redis down'));
-      (redis.incr as jest.Mock).mockRejectedValue(new Error('redis down'));
-      (redis.del as jest.Mock).mockRejectedValue(new Error('redis down'));
+      redis.get.mockRejectedValue(new Error('redis down'));
+      redis.incr.mockRejectedValue(new Error('redis down'));
+      redis.del.mockRejectedValue(new Error('redis down'));
 
       await expect(
         service.login({ authId: mockAuth.authId, password: 'correct' }),

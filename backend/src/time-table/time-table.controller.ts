@@ -12,13 +12,13 @@ export class TimeTableController {
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Full weekly timetable for the signed-in user' })
   get(@CurrentUser() user: JwtPayload) {
-    return this.timeTableService.getTimetable(user.authId);
+    return this.timeTableService.getTimetable(user);
   }
 
   @Get('todays')
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: "Today's periods for the signed-in user" })
   getTodays(@CurrentUser() user: JwtPayload) {
-    return this.timeTableService.getTimetableToday(user.authId);
+    return this.timeTableService.getTimetableToday(user);
   }
 }

@@ -48,7 +48,7 @@ export class AuthController {
   @Get('me')
   @ApiOperation({ summary: 'Get current logged-in user profile' })
   getMe(@CurrentUser() user: JwtPayload) {
-    return this.authService.getMe(user.authId);
+    return this.authService.getMe(user);
   }
 
   @ApiBearerAuth()
@@ -81,6 +81,6 @@ export class AuthController {
     @Query() query: StudentsDetailsQueryDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.authService.getAllStudents(query.sectionId, user.authId);
+    return this.authService.getAllStudents(query.sectionId, user);
   }
 }

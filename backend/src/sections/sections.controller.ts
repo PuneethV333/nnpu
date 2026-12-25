@@ -40,7 +40,7 @@ export class SectionsController {
       'Sections the current teacher can mark attendance for (class-teacher of, or teaches a subject in)',
   })
   getMySections(@CurrentUser() user: JwtPayload) {
-    return this.sectionsService.getMySections(user.authId);
+    return this.sectionsService.getMySections(user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -48,7 +48,7 @@ export class SectionsController {
   @Get()
   @ApiOperation({ summary: 'All sections (Teacher or Admin)' })
   getAllSections(@CurrentUser() user: JwtPayload) {
-    return this.sectionsService.getAllSections(user.authId);
+    return this.sectionsService.getAllSections(user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

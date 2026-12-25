@@ -6,7 +6,7 @@ import {
 import { Prisma, Section } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
-import { RedisService } from '@/redis/redis.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
 import { sectionName } from '@/common/utils/section-session.util';
 import { ATTENDANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import type { PromoteTo2ndPucDto } from './dto/promote-to-2nd-puc.dto';
@@ -50,7 +50,7 @@ export class PromotionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
-    private readonly redis: RedisService,
+    private readonly redis: AttendanceRedisService,
   ) {}
 
   /**

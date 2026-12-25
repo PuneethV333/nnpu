@@ -60,7 +60,7 @@ export class FeesController {
     return this.feesService.getFeeStructure(
       query.sectionId,
       query.academicYearId,
-      user.authId,
+      user,
     );
   }
 
@@ -94,7 +94,7 @@ export class FeesController {
   @Get('invoices/me')
   @ApiOperation({ summary: 'Get my own invoices' })
   getMyInvoices(@CurrentUser() user: JwtPayload) {
-    return this.feesService.getInvoicesForStudentByAuth(user.authId);
+    return this.feesService.getInvoicesForStudentByAuth(user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -109,7 +109,7 @@ export class FeesController {
   @Get('invoices/:id')
   @ApiOperation({ summary: 'Get a single invoice by id (owner or Admin only)' })
   getInvoice(@Param() params: IdParamDto, @CurrentUser() user: JwtPayload) {
-    return this.feesService.getInvoice(params.id, user.authId);
+    return this.feesService.getInvoice(params.id, user);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -121,7 +121,7 @@ export class FeesController {
     @Param() params: IdParamDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.feesService.createPaymentOrder(params.id, user.authId);
+    return this.feesService.createPaymentOrder(params.id, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

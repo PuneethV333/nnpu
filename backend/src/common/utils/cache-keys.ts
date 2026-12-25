@@ -79,3 +79,20 @@ export const profileCacheKey = (authId: string): string => `me:${authId}`;
 
 /** A revoked access token's jti, until the token would have expired anyway. */
 export const blacklistCacheKey = (jti: string): string => `blacklist:${jti}`;
+
+/**
+ * Weekly timetables, keyed per teacher or per student audience
+ * (section + combination + language). Invalidated by every writer of periods,
+ * timetable slots and section subject/teacher assignments.
+ */
+export const TIMETABLE_CACHE_PREFIX = 'timetable:*';
+
+export const timetableTeacherCacheKey = (userId: string): string =>
+  `timetable:teacher:${userId}`;
+
+export const timetableStudentCacheKey = (
+  sectionId: string,
+  combinationId: string | null,
+  language: string | null,
+): string =>
+  `timetable:student:${sectionId}:${combinationId ?? 'none'}:${language ?? 'none'}`;

@@ -22,43 +22,54 @@ written to disk) and mounted into Cloud Run with `--set-secrets`.
 |---|---|
 | `DATABASE_URL` | Neon **pooled** connection string (host includes `-pooler`). Runtime app uses this. |
 | `JWT_SECRET` | At least 32 random characters (`openssl rand -base64 48`). |
-| `REDIS_URL` | Managed Redis URL, e.g. Upstash `rediss://default:...@host:port`. Used by cache and shared rate limiting. |
+| `REDIS_URL` | Managed Redis URL, e.g. Upstash `rediss://default:...@host:port`. Base fallback for per-module caches and shared rate limiting. |
+| `REDIS_AUTH_URL` | Optional dedicated Redis URL for auth key blacklists/lockouts. Falls back to `REDIS_URL`. |
+| `REDIS_PROFILE_URL` | Optional dedicated Redis URL for profile/`me:*` cache. Falls back to `REDIS_URL`. |
+| `REDIS_TIMETABLE_URL` | Optional dedicated Redis URL for timetable cache. Falls back to `REDIS_URL`. |
+| `REDIS_ATTENDANCE_URL` | Optional dedicated Redis URL for attendance cache. Falls back to `REDIS_URL`. |
+| `REDIS_CALENDAR_URL` | Optional dedicated Redis URL for calendar cache. Falls back to `REDIS_URL`. |
+| `REDIS_ANNOUNCEMENT_URL` | Optional dedicated Redis URL for announcement cache. Falls back to `REDIS_URL`. |
+| `REDIS_SECTIONS_URL` | Optional dedicated Redis URL for sections cache. Falls back to `REDIS_URL`. |
+| `REDIS_THROTTLE_URL` | Optional dedicated Redis URL for shared rate limiting. Falls back to `REDIS_URL`. |
 | `FIREBASE_PRIVATE_KEY` | Firebase service-account private key, literal `\n` escapes preserved. |
+| `FIREBASE_PROJECT_ID` | Firebase project ID. |
+| `FIREBASE_CLIENT_EMAIL` | Firebase service-account email. |
+| `RAZORPAY_KEY_ID` | Razorpay API key ID. |
 | `RAZORPAY_KEY_SECRET` | Razorpay API key secret. |
 | `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook signing secret. |
+| `SMTP_USER` | SMTP username. |
 | `SMTP_PASS` | SMTP password/app-password. |
+| `SMTP_FROM` | From header, e.g. `"NNPU <noreply@example.com>"`. |
+| `SCHEDULER_SA_EMAIL` | `scheduler-invoker@<project>.iam.gserviceaccount.com`. |
+| `CORS_ORIGINS` | Optional comma-separated allowed browser origins; skipped when unset. |
+| `DIRECT_URL` | Optional Neon direct connection string; skipped when unset. Stored in Secret Manager but deliberately **not** mounted into Cloud Run; used only by local migrations. |
 
 The runtime service account (`nnpu-backend-runtime@<project>.iam.gserviceaccount.com`)
 gets `roles/secretmanager.secretAccessor` on each secret.
 
 ### Plain Cloud Run environment variables
 
-Set via `--set-env-vars` in `deploy.sh`. Optional values that are empty are
-omitted because Joi rejects empty strings for optional string variables.
+Set via `--set-env-vars` in `deploy.sh`:
 
 | Variable | Value / notes |
 |---|---|
 | `NODE_ENV` | `production` |
 | `JWT_ACCESS_EXPIRES_IN` | e.g. `15m` (override via env when running `deploy.sh`) |
-| `CORS_ORIGINS` | Comma-separated allowed browser origins; omit if mobile-only |
 | `SMTP_HOST` | Default `smtp.gmail.com` |
 | `SMTP_PORT` | `587` |
 | `SMTP_SECURE` | `false` (STARTTLS) |
-| `SMTP_USER` | SMTP username; omit if SMTP is disabled |
-| `SMTP_FROM` | From header, e.g. `"NNPU <noreply@example.com>"`; omit if SMTP is disabled |
 | `SCHOOL_TIMEZONE` | `Asia/Kolkata` |
-| `FIREBASE_PROJECT_ID` | Firebase project ID (required) |
-| `FIREBASE_CLIENT_EMAIL` | Firebase service-account email (required) |
-| `RAZORPAY_KEY_ID` | Razorpay API key ID (required) |
-| `SCHEDULER_SA_EMAIL` | `scheduler-invoker@<project>.iam.gserviceaccount.com` |
-| `CRON_AUDIENCE` | Cloud Run service URL (placeholder on first deploy), updated to the real URL after deploy by `deploy.sh` |
-| `DB_POOL_MAX` | Optional; defaults to `5` (pg pool size per instance). Total demand is `DB_POOL_MAX × MAX_INSTANCES` (default `5 × 3 = 15`); `deploy.sh` checks the database's `max_connections` is at least that many before deploying. |
+| `DB_POOL_MAX` | Optional; defaults to `15` in `deploy.sh` (pg pool size per instance). Total demand is `DB_POOL_MAX × MAX_INSTANCES` (default `15 × 3 = 45`); `deploy.sh` checks the database's `max_connections` is at least that many before deploying. |
+| `REDIS_AUTH_DB` … `REDIS_SECTIONS_DB`, `REDIS_THROTTLE_DB` | Optional logical Redis database numbers (0–15) for each module client. Omitted when unset; each client then falls back to `REDIS_URL`'s database. |
+| `SLOW_REQUEST_MS` | Slow-request warning threshold in milliseconds; defaults to `1000`. |
+| `SLOW_QUERY_MS` | Slow-SQL warning threshold in milliseconds; defaults to `200`. |
+| `CRON_AUDIENCE` | Cloud Run service URL (placeholder on first deploy), updated to the real URL after deploy by `deploy.sh`. |
 
 ### Variables not set on Cloud Run
 
 | Variable | Notes |
 |---|---|
-| `DIRECT_URL` | Neon **direct** (non-pooled) connection string. Used **only** by `prisma migrate deploy` (automatically run by `deploy.sh` when exported, or from CI/a workstation); `prisma.config.ts` prefers it over `DATABASE_URL`. Never needed by the container runtime. |
+| `DIRECT_URL` | Neon **direct** (non-pooled) connection string. Used **only** by `prisma migrate deploy` (automatically run by `deploy.sh` when exported, or from CI/a workstation); `prisma.config.ts` prefers it over `DATABASE_URL`. Stored in Secret Manager when exported but never mounted into the container runtime. |
 | `PORT` | Injected by Cloud Run (defaults to `8080`); `main.ts` reads it and binds `0.0.0.0`. Do not hardcode. |
 
 ## First-deploy order
@@ -69,17 +80,20 @@ omitted because Joi rejects empty strings for optional string variables.
    gcloud config set project "$PROJECT_ID"
    ```
    Ensure billing is enabled and the Neon database and Redis instance exist.
-2. Export the required non-secret values before running the script:
+2. Export the required deployment settings before running the script:
    ```bash
    export PROJECT_ID="your-gcp-project-id"
-   export FIREBASE_PROJECT_ID="..."
-   export FIREBASE_CLIENT_EMAIL="..."
-   export RAZORPAY_KEY_ID="..."
-   # Optional: export JWT_ACCESS_EXPIRES_IN, CORS_ORIGINS, SMTP_HOST, SMTP_USER, SMTP_FROM
+   # Optional: export JWT_ACCESS_EXPIRES_IN, SMTP_HOST, MAX_INSTANCES, DB_POOL_MAX,
+   # SLOW_REQUEST_MS, SLOW_QUERY_MS, REDIS_<MODULE>_DB
    ```
-3. Export the seven secrets (`DATABASE_URL`, `JWT_SECRET`, `REDIS_URL`,
-   `FIREBASE_PRIVATE_KEY`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
-   `SMTP_PASS`) or enter them at the hidden prompts.
+3. Export the required secrets (`DATABASE_URL`, `JWT_SECRET`, `REDIS_URL`,
+   `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`,
+   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
+   `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SCHEDULER_SA_EMAIL`) or enter them
+   at the hidden prompts. Optionally export `CORS_ORIGINS`, `DIRECT_URL`, any
+   `REDIS_<MODULE>_URL` / `REDIS_THROTTLE_URL` overrides, and
+   `REDIS_<MODULE>_DB` database numbers (see `.env.example`); optional secrets
+   are skipped when unset so each module falls back to `REDIS_URL`.
 4. Install backend dependencies locally (`cd backend && npm ci`) so
    `deploy.sh` can run `prisma migrate deploy`. Optionally export `DIRECT_URL`
    (Neon direct connection string); otherwise `deploy.sh` falls back to the
@@ -91,7 +105,7 @@ omitted because Joi rejects empty strings for optional string variables.
    - creates/updates the secrets and grants the runtime SA `secretAccessor`;
    - runs `npx prisma migrate deploy` before releasing the new revision;
    - verifies database `max_connections` can cover `DB_POOL_MAX × MAX_INSTANCES`
-     (default `5 × 3 = 15`) and aborts if not;
+     (default `15 × 3 = 45`) and aborts if not;
    - deploys the Cloud Run service (`--source .`, `--allow-unauthenticated`,
      `--timeout=600`, `--min-instances=0`, `--max-instances=3` since rate
      limiting is Redis-backed);
@@ -101,7 +115,7 @@ omitted because Joi rejects empty strings for optional string variables.
        `POST $URL/v1/internal/attendance/seed`
      - `<service>-attendance-remind`: `30 9 * * 1-6` Asia/Kolkata →
        `POST $URL/v1/internal/attendance/remind`
-     - `<service>-announcements-unpin-expired`: `15 * * * *` Asia/Kolkata →
+     - `<service>-announcements-unpin-expired`: `0 * * * *` Asia/Kolkata →
        `POST $URL/v1/internal/announcements/unpin-expired`
      - `<service>-fees-expire-pending`: `0 * * * *` Asia/Kolkata →
        `POST $URL/v1/internal/fees/expire-pending`
@@ -177,11 +191,29 @@ endpoint.
   a Redis outage does not take the API down. `MAX_INSTANCES` defaults to `3`;
   set `MAX_INSTANCES=1` if you ever switch back to in-memory throttling.
 - Database connections: Cloud Run runs at most 3 instances and each instance's
-  pg pool opens at most "DB_POOL_MAX" (default 5) connections, so the deployment
-  needs at least 15 server connections. `deploy.sh` keeps `--max-instances` at 3
-  by default and aborts if the database's `max_connections` is lower than
-  `DB_POOL_MAX × MAX_INSTANCES`. Raise either value only after confirming the
-  database plan allows the larger total.
+  pg pool opens at most `DB_POOL_MAX` (default 15 in `deploy.sh`) connections,
+  so the deployment needs at least 45 server connections. `deploy.sh` keeps
+  `--max-instances` at 3 by default and aborts if the database's
+  `max_connections` is lower than `DB_POOL_MAX × MAX_INSTANCES`. Raise either
+  value only after confirming the database plan allows the larger total.
+- Observability: `GET /v1/metrics` returns per-instance request/query/pool
+  counters (no SQL, user data, URLs or secrets). `SLOW_REQUEST_MS` (default
+  1000) and `SLOW_QUERY_MS` (default 200) control structured warning logs;
+  every request also carries query count, query duration and pool wait time.
+- Legacy duplicate Scheduler jobs: older deploys created unprefixed jobs
+  (`attendance-seed`, `attendance-remind`, `fees-expire-pending`,
+  `announcements-unpin`) alongside the canonical `${SERVICE}-*` jobs. After
+  deploying and verifying the canonical jobs are enabled with the schedules
+  above, remove the legacy duplicates so crons do not run twice:
+  ```bash
+  gcloud scheduler jobs list --location=asia-south1 --project="$PROJECT_ID"
+  for job in attendance-seed attendance-remind fees-expire-pending announcements-unpin; do
+    gcloud scheduler jobs delete "$job" \
+      --location=asia-south1 --project="$PROJECT_ID" --quiet
+  done
+  ```
+  `deploy.sh` intentionally does not delete them automatically; deleting cloud
+  resources requires explicit confirmation after checking the list above.
 - The container listens on `PORT`/`0.0.0.0`; Cloud Run injects `PORT=8080`.
 - `DIRECT_URL` is not added to Cloud Run; it is only for migration tooling.
 - Container startup does **not** run migrations.

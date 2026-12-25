@@ -29,4 +29,13 @@ describe('LoggerService', () => {
   it('warn() does not throw', () => {
     expect(() => service.warn('careful')).not.toThrow();
   });
+
+  it('logEvent() accepts structured fields at every level', () => {
+    expect(() =>
+      service.logEvent('warn', 'Slow request', {
+        path: '/v1/users',
+        queryCount: 3,
+      }),
+    ).not.toThrow();
+  });
 });

@@ -83,4 +83,31 @@ export class LoggerService implements NestLoggerService {
   verbose(message: string, context?: string) {
     getLogger().trace({ context }, message);
   }
+
+  /**
+   * Structured log with extra fields (slow requests, slow SQL, pool waits).
+   * Kept separate from `log()` so pino emits real JSON fields that Cloud
+   * Logging can filter on rather than a pre-stringified blob.
+   */
+  logEvent(
+    level: 'debug' | 'info' | 'warn' | 'error',
+    message: string,
+    fields: Record<string, unknown>,
+  ): void {
+    const log = getLogger();
+    switch (level) {
+      case 'debug':
+        log.debug(fields, message);
+        break;
+      case 'info':
+        log.info(fields, message);
+        break;
+      case 'warn':
+        log.warn(fields, message);
+        break;
+      case 'error':
+        log.error(fields, message);
+        break;
+    }
+  }
 }

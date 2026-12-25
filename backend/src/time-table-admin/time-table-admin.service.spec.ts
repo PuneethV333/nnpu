@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role, SecondLanguage, Stream, Week } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
+import { TimetableRedisService } from '@/redis/redis.service';
 import { TimetableAdminService } from './time-table-admin.service';
 import type { SectionTimetableEditor } from './types/timetable-admin.types';
 
@@ -115,6 +116,10 @@ describe('TimetableAdminService', () => {
       providers: [
         TimetableAdminService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: TimetableRedisService,
+          useValue: { delPattern: jest.fn().mockResolvedValue(1) },
+        },
       ],
     }).compile();
 

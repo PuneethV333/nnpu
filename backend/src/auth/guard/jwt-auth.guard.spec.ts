@@ -6,7 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ExecutionContext } from '@nestjs/common';
 import { JwtAuthGuard } from './jwt-auth.guard';
-import { RedisService } from '@/redis/redis.service';
+import { AuthRedisService } from '@/redis/redis.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 
@@ -53,7 +53,7 @@ describe('JwtAuthGuard', () => {
       providers: [
         JwtAuthGuard,
         { provide: JwtService, useValue: jwt },
-        { provide: RedisService, useValue: redis },
+        { provide: AuthRedisService, useValue: redis },
         { provide: PrismaService, useValue: prisma },
         {
           provide: LoggerService,

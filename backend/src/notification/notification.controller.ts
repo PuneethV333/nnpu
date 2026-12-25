@@ -26,13 +26,13 @@ export class NotificationController {
   @Get()
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   getMine(@CurrentUser() user: JwtPayload) {
-    return this.notificationService.getMyNotifications(user.authId);
+    return this.notificationService.getMyNotifications(user);
   }
 
   @Patch(':id/read')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   markRead(@Param() params: IdParamDto, @CurrentUser() user: JwtPayload) {
-    return this.notificationService.markAsRead(params.id, user.authId);
+    return this.notificationService.markAsRead(params.id, user);
   }
 
   @Post('register-device')
@@ -41,6 +41,6 @@ export class NotificationController {
     @CurrentUser() user: JwtPayload,
     @Body() dto: RegisterDeviceDto,
   ) {
-    return this.notificationService.registerDevice(user.authId, dto);
+    return this.notificationService.registerDevice(user, dto);
   }
 }

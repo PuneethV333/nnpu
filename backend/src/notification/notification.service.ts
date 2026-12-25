@@ -2,7 +2,9 @@ import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { FirebaseService } from '@/firebase/firebase.service';
 import { NotificationType } from '@/generated/prisma';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
 import { RegisterDeviceDto } from './dto/register-device.dto';
 
 @Injectable()
@@ -13,54 +15,45 @@ export class NotificationService {
     private readonly firebase: FirebaseService,
   ) {}
 
-  async getMyNotifications(authId: string) {
+  async getMyNotifications(userRef: UserRef) {
     this.logger.log('[get-notification]');
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
+    const { userId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
 
     return await this.prisma.notification.findMany({
-      where: { userId: auth.userId },
+      where: { userId },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
   }
 
-  async markAsRead(notificationId: string, authId: string) {
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
+  async markAsRead(notificationId: string, userRef: UserRef) {
+    const { userId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
 
     return await this.prisma.notification.updateMany({
-      where: { id: notificationId, userId: auth.userId },
+      where: { id: notificationId, userId },
       data: { isRead: true },
     });
   }
 
-  async registerDevice(authId: string, dto: RegisterDeviceDto) {
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('user not found');
-    }
+  async registerDevice(userRef: UserRef, dto: RegisterDeviceDto) {
+    const { userId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const res = await this.prisma.deviceToken.upsert({
       where: { token: dto.token },
-      update: { userId: auth.userId, platform: dto.platform },
-      create: { userId: auth.userId, token: dto.token, platform: dto.platform },
+      update: { userId, platform: dto.platform },
+      create: { userId, token: dto.token, platform: dto.platform },
     });
 
     return res;

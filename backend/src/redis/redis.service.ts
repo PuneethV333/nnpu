@@ -1,17 +1,31 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
-import { REDIS_CLIENT } from './redis.constants';
+import {
+  REDIS_CLIENT_ANNOUNCEMENT,
+  REDIS_CLIENT_ATTENDANCE,
+  REDIS_CLIENT_AUTH,
+  REDIS_CLIENT_CALENDAR,
+  REDIS_CLIENT_PROFILE,
+  REDIS_CLIENT_SECTIONS,
+  REDIS_CLIENT_TIMETABLE,
+} from './redis.constants';
 import { Redis } from 'ioredis';
 import { LoggerService } from '@/logger/logger.service';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
+  /** Connection label used in log lines; subclasses override it. */
+  protected readonly label: string = 'default';
+
   constructor(
-    @Inject(REDIS_CLIENT)
-    private readonly redis: Redis,
-    private readonly logger: LoggerService,
+    protected readonly redis: Redis,
+    protected readonly logger: LoggerService,
   ) {
-    this.redis.on('error', (err) => this.logger.error(err.message));
-    this.redis.on('connect', () => this.logger.log('Redis connected'));
+    this.redis.on('error', (err) =>
+      this.logger.error(`[redis:${this.label}] ${err.message}`),
+    );
+    this.redis.on('connect', () =>
+      this.logger.log(`[redis:${this.label}] connected`),
+    );
   }
   /**
    * Runs a cache operation, swallowing a Redis outage.
@@ -184,5 +198,96 @@ export class RedisService implements OnModuleDestroy {
 
   async onModuleDestroy() {
     await this.redis.quit();
+  }
+}
+
+/**
+ * Module-scoped Redis handles.
+ *
+ * Each domain gets its own ioredis connection (and its own connection pool
+ * entry) so one noisy keyspace or blocking command cannot starve another
+ * module's cache. The physical database/URL comes from env
+ * `REDIS_<MODULE>_URL` / `REDIS_<MODULE>_DB`, falling back to `REDIS_URL`
+ * with the provider's default database. The classes all share the same
+ * fail-soft API via `RedisService`.
+ */
+@Injectable()
+export class AuthRedisService extends RedisService {
+  protected override readonly label = 'auth';
+
+  constructor(@Inject(REDIS_CLIENT_AUTH) redis: Redis, logger: LoggerService) {
+    super(redis, logger);
+  }
+}
+
+@Injectable()
+export class ProfileRedisService extends RedisService {
+  protected override readonly label = 'profile';
+
+  constructor(
+    @Inject(REDIS_CLIENT_PROFILE) redis: Redis,
+    logger: LoggerService,
+  ) {
+    super(redis, logger);
+  }
+}
+
+@Injectable()
+export class TimetableRedisService extends RedisService {
+  protected override readonly label = 'timetable';
+
+  constructor(
+    @Inject(REDIS_CLIENT_TIMETABLE) redis: Redis,
+    logger: LoggerService,
+  ) {
+    super(redis, logger);
+  }
+}
+
+@Injectable()
+export class AttendanceRedisService extends RedisService {
+  protected override readonly label = 'attendance';
+
+  constructor(
+    @Inject(REDIS_CLIENT_ATTENDANCE) redis: Redis,
+    logger: LoggerService,
+  ) {
+    super(redis, logger);
+  }
+}
+
+@Injectable()
+export class CalendarRedisService extends RedisService {
+  protected override readonly label = 'calendar';
+
+  constructor(
+    @Inject(REDIS_CLIENT_CALENDAR) redis: Redis,
+    logger: LoggerService,
+  ) {
+    super(redis, logger);
+  }
+}
+
+@Injectable()
+export class AnnouncementRedisService extends RedisService {
+  protected override readonly label = 'announcement';
+
+  constructor(
+    @Inject(REDIS_CLIENT_ANNOUNCEMENT) redis: Redis,
+    logger: LoggerService,
+  ) {
+    super(redis, logger);
+  }
+}
+
+@Injectable()
+export class SectionsRedisService extends RedisService {
+  protected override readonly label = 'sections';
+
+  constructor(
+    @Inject(REDIS_CLIENT_SECTIONS) redis: Redis,
+    logger: LoggerService,
+  ) {
+    super(redis, logger);
   }
 }

@@ -27,6 +27,7 @@ describe('SchedulerAuthGuard', () => {
     error: jest.Mock;
     verbose: jest.Mock;
     debug: jest.Mock;
+    logEvent: jest.Mock;
   };
 
   const ctx = (authorization?: string): ExecutionContext =>
@@ -60,6 +61,7 @@ describe('SchedulerAuthGuard', () => {
       error: jest.fn(),
       verbose: jest.fn(),
       debug: jest.fn(),
+      logEvent: jest.fn(),
     };
 
     guard = new SchedulerAuthGuard(config, logger);

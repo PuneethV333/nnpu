@@ -1,12 +1,16 @@
-import {
-  Injectable,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Role, Week } from '../generated/prisma';
 import { TimetableDayType } from './type/getTimeTable.type';
 import { zonedIsoWeekday } from '@/common/utils/date.util';
+import { TimetableRedisService } from '@/redis/redis.service';
+import {
+  timetableStudentCacheKey,
+  timetableTeacherCacheKey,
+} from '@/common/utils/cache-keys';
+import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
+import { sectionStream } from '@/common/utils/section-session.util';
 
 /** ISO weekday (1 = Monday) to the `Week` enum, which has no Sunday. */
 const WEEK_BY_ISO_DAY: readonly Week[] = [
@@ -20,7 +24,10 @@ const WEEK_BY_ISO_DAY: readonly Week[] = [
 
 @Injectable()
 export class TimetableService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly redis: TimetableRedisService,
+  ) {}
 
   /**
    * Today in the school timezone, or `null` on Sunday.
@@ -52,27 +59,15 @@ export class TimetableService {
     return date.toISOString().slice(11, 16);
   }
 
-  /**
-   * Resolves the caller's `User` row from their authId in a single query. The
-   * full row is returned (not just `{ userId, role }`) because the student path
-   * needs `sectionId` and `combinationId`; a second `user.findUnique` for fields
-   * already loaded here is the redundant-query bug this codebase has hit before.
-   */
-  private async resolveUser(authId: string) {
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      include: { user: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('user not found');
-    }
-
-    return auth.user;
-  }
-
-  async getTimetable(authId: string): Promise<TimetableDayType[]> {
-    const user = await this.resolveUser(authId);
+  async getTimetable(userRef: UserRef): Promise<TimetableDayType[]> {
+    // When the controller passes the guard-enriched request user this performs
+    // no database query at all. A bare authId is still accepted for callers and
+    // tests, and resolves through the same joined lookup.
+    const user = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     // Teachers are not attached to a section the way a student is —
     // `User.sectionId` is the "StudentSection" relation and is always null for
@@ -80,7 +75,7 @@ export class TimetableService {
     // teacher and their home page showed "no classes" permanently. A teacher's
     // day is the set of slots they are *assigned to teach* instead.
     if (user.role === Role.Teacher) {
-      return this.getTeacherTimetable(user.id);
+      return this.getTeacherTimetable(user.userId);
     }
 
     // Admins are not attached to a section either — they should get an empty
@@ -106,33 +101,30 @@ export class TimetableService {
       throw new NotFoundException('user has no associated section');
     }
 
+    const cacheKey = timetableStudentCacheKey(
+      sectionId,
+      studentCombinationId,
+      studentLanguage,
+    );
+    const cached = await this.redis.get<TimetableDayType[]>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
     const section = await this.prisma.section.findUnique({
       where: { id: sectionId },
-      select: { id: true },
+      select: { id: true, session: true },
     });
 
     if (!section) {
       throw new NotFoundException(`Section ${sectionId} not found`);
     }
 
-    // The stream comes from the caller's own combination. It used to be inferred
-    // from `section.students take: 1` with no ordering — i.e. whichever student
-    // the database happened to return first — so the period grid depended on
-    // non-deterministic row order.
-    //
-    // A section is single-stream, never mixed: `Section.session` is
-    // stream-prefixed ("SCI-A" / "COM-A") by `sectionSessionKey`, and both
-    // student entry paths reject a stream that disagrees with it. What a section
-    // *can* hold is several combinations of that one stream (PCMB and PCMC
-    // together), which is what `Combination` is for.
-    const combination = studentCombinationId
-      ? await this.prisma.combination.findUnique({
-          where: { id: studentCombinationId },
-          select: { stream: true },
-        })
-      : null;
-
-    const stream = combination?.stream;
+    // A section is single-stream: `Section.session` is stream-prefixed
+    // ("SCI-A" / "COM-A") by `sectionSessionKey`, so the stream comes straight
+    // from the section without an extra `Combination` round trip. The caller's
+    // own combination still filters the slots below.
+    const stream = sectionStream(section.session);
     if (!stream) {
       throw new NotFoundException(
         `Could not resolve stream for section ${sectionId}`,
@@ -191,7 +183,7 @@ export class TimetableService {
 
     const days = Object.values(Week);
 
-    return days.map((day) => ({
+    const result: TimetableDayType[] = days.map((day) => ({
       day,
       slots: periods.map((period) => {
         if (period.isBreak) {
@@ -245,6 +237,9 @@ export class TimetableService {
         };
       }),
     }));
+
+    await this.redis.set(cacheKey, result, 300);
+    return result;
   }
 
   /**
@@ -263,6 +258,12 @@ export class TimetableService {
   private async getTeacherTimetable(
     userId: string,
   ): Promise<TimetableDayType[]> {
+    const cacheKey = timetableTeacherCacheKey(userId);
+    const cached = await this.redis.get<TimetableDayType[]>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
     const assignments = await this.prisma.sectionSubjectTeacher.findMany({
       where: { teacherId: userId },
       select: {
@@ -314,7 +315,7 @@ export class TimetableService {
       slotsByKey.set(key, arr);
     }
 
-    return Object.values(Week).map((day) => ({
+    const result: TimetableDayType[] = Object.values(Week).map((day) => ({
       day,
       slots: periods
         .map((period) => {
@@ -347,9 +348,12 @@ export class TimetableService {
         })
         .filter((slot): slot is NonNullable<typeof slot> => slot !== null),
     }));
+
+    await this.redis.set(cacheKey, result, 300);
+    return result;
   }
 
-  async getTimetableToday(authId: string): Promise<TimetableDayType | null> {
+  async getTimetableToday(userRef: UserRef): Promise<TimetableDayType | null> {
     const today = this.getCurrentWeekDay();
 
     // Sunday: the school does not run, so there is no timetable to show.
@@ -357,7 +361,7 @@ export class TimetableService {
       return null;
     }
 
-    const fullWeek = await this.getTimetable(authId);
+    const fullWeek = await this.getTimetable(userRef);
 
     return fullWeek.find((d) => d.day === today) ?? null;
   }

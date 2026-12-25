@@ -8,7 +8,7 @@ import { SecondLanguage, Stream } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { MailService } from '@/mail/mail.service';
-import { RedisService } from '@/redis/redis.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
 import {
   COMBO_CODE,
   LANG_CODE,
@@ -53,7 +53,7 @@ export class EnrollmentService {
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
     private readonly mail: MailService,
-    private readonly redis: RedisService,
+    private readonly redis: AttendanceRedisService,
     private readonly constants: AppConstants,
   ) {}
 

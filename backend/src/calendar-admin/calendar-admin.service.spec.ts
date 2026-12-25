@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AttendanceStatus, DayType } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  AttendanceRedisService,
+  CalendarRedisService,
+} from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
 import { CalendarAdminService } from './calendar-admin.service';
@@ -97,7 +100,8 @@ describe('CalendarAdminService', () => {
       providers: [
         CalendarAdminService,
         { provide: PrismaService, useValue: prisma },
-        { provide: RedisService, useValue: redis },
+        { provide: CalendarRedisService, useValue: redis },
+        { provide: AttendanceRedisService, useValue: redis },
         {
           provide: NotificationService,
           useValue: { notifyUsers },

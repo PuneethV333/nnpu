@@ -13,7 +13,7 @@
  * 5.  Subjects         — all subjects used across both streams
  * 6.  Sections         — class 1 + 2  ×  sessions A & B  (4 sections total)
  * 7.  Teachers         — 20 teachers, each assigned to section-subjects; class teachers set
- * 8.  Admins           — 2 admins
+ * 8.  Admins           — 2 generated admins + fixed admin `puneeth123`
  * 9.  Students         — 500 students spread across 4 sections / 4 combos / 3 languages
  * 10. Periods          — Science & Commerce period grids
  * 11. Timetable        — unique full-week timetable for every section
@@ -178,6 +178,15 @@ const TEACHER_NAMES = [
 
 // Admin names (2)
 const ADMIN_NAMES = ['Ashwin Prabhu', 'Sunita Iyer'];
+
+// Fixed admin account requested for local/seed access. It is seeded alongside
+// the generated nnpuA<yy><serial> admins and keeps a fixed authId/password.
+const FIXED_ADMIN = {
+  authId: 'puneeth123',
+  password: 'mamatha44',
+  name: 'Puneeth',
+  email: 'puneeth123@nnpu.edu',
+} as const;
 
 // Student first/last name pools
 const FIRST_NAMES = [
@@ -501,7 +510,38 @@ async function main() {
     });
     adminIds.push(user.id);
   }
-  console.log(`✅ Admins created: ${ADMIN_NAMES.length}`);
+
+  const fixedAdminExisting = await prisma.auth.findUnique({
+    where: { authId: FIXED_ADMIN.authId },
+  });
+  if (fixedAdminExisting) {
+    adminIds.push(fixedAdminExisting.userId);
+    console.log(`   ↩ Admin already exists: ${FIXED_ADMIN.authId}`);
+  } else {
+    const fixedAdminPw = await hashPw(FIXED_ADMIN.password);
+    const fixedAdminUser = await prisma.user.create({
+      data: { role: 'Admin', schoolId: school.id },
+    });
+    await prisma.auth.create({
+      data: {
+        userId: fixedAdminUser.id,
+        authId: FIXED_ADMIN.authId,
+        password: fixedAdminPw,
+      },
+    });
+    await prisma.personalDetails.create({
+      data: {
+        userId: fixedAdminUser.id,
+        name: FIXED_ADMIN.name,
+        profilePic: PIC,
+        email: FIXED_ADMIN.email,
+      },
+    });
+    adminIds.push(fixedAdminUser.id);
+  }
+  console.log(
+    `✅ Admins created: ${ADMIN_NAMES.length} (+ ${FIXED_ADMIN.authId})`,
+  );
 
   // Record the staff serials this seed issued, exactly as the student loop does
   // below. The API mints `nnpuT<yy><serial>` from an `IdSequence` bucket, so a
@@ -721,7 +761,6 @@ async function main() {
             email: `${emailLocal}@nnpu.edu`,
           },
         });
-
       }
     }
   }
@@ -1197,7 +1236,7 @@ async function main() {
     `Teachers : ${TEACHER_NAMES.length}   authIds nnpuT26001 → nnpuT26020`,
   );
   console.log(
-    `Admins   : ${ADMIN_NAMES.length}    authIds nnpuA26001 → nnpuA26002`,
+    `Admins   : ${ADMIN_NAMES.length} + 1  authIds nnpuA26001 → nnpuA26002, ${FIXED_ADMIN.authId}`,
   );
   console.log(`Students : ${totalStudents}`);
   console.log(`Timetable: unique full-week grids for all 4 sections`);
@@ -1206,6 +1245,7 @@ async function main() {
   console.log('─────────────────────────────────');
   console.log('Admin 1   : nnpuA26001  / nnpu123');
   console.log('Admin 2   : nnpuA26002  / nnpu123');
+  console.log(`Admin 3   : ${FIXED_ADMIN.authId}   / ${FIXED_ADMIN.password}`);
   console.log('Teacher 1 : nnpuT26001  / nnpu123');
   console.log('Teacher 20: nnpuT26020  / nnpu123');
   console.log('Student (1-A, PCMB, Kannada) : nnpu1SB26KA001  / nnpu123');

@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { TimetableRedisService } from '@/redis/redis.service';
+import { TIMETABLE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { Prisma, Role, SecondLanguage, Stream, Week } from '@/generated/prisma';
 import { SECTION_STREAM_PREFIX } from '@/common/utils/section-session.util';
 import { CreatePeriodDto } from './dto/create-period.dto';
@@ -66,7 +68,14 @@ const isP2003 = (err: unknown): boolean =>
 
 @Injectable()
 export class TimetableAdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: TimetableRedisService,
+  ) {}
+
+  private async invalidateTimetableCache(): Promise<void> {
+    await this.redis.delPattern(TIMETABLE_CACHE_PREFIX);
+  }
 
   /** `SCI-A` -> Science, `COM-B` -> Commerce. */
   private streamFromSession(session: string): Stream {
@@ -238,6 +247,7 @@ export class TimetableAdminService {
         },
       });
 
+      await this.invalidateTimetableCache();
       return this.toPeriodView(period);
     } catch (err) {
       if (isP2002(err)) {
@@ -336,6 +346,7 @@ export class TimetableAdminService {
         where: { id },
         data,
       });
+      await this.invalidateTimetableCache();
       return this.toPeriodView(updated);
     } catch (err) {
       if (isP2002(err)) {
@@ -375,6 +386,7 @@ export class TimetableAdminService {
       }
       throw err;
     }
+    await this.invalidateTimetableCache();
     return { deleted: true, id };
   }
 
@@ -807,6 +819,8 @@ export class TimetableAdminService {
       },
       { timeout: 30_000 },
     );
+
+    await this.invalidateTimetableCache();
 
     return this.getEditor(sectionId);
   }

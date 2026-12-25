@@ -7,7 +7,6 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { CreateFeeStructureDto } from './dto/create-fee-structure.dto';
 import { UpdateFeeStructureDto } from './dto/update-fee-structure.dto';
@@ -15,7 +14,6 @@ import { GenerateInvoicesDto } from './dto/generate-invoices.dto';
 import { RazorpayService } from './razorpay.service';
 import {
   Prisma,
-  Role,
   NotificationType,
   PaymentMethod,
   PaymentStatus,
@@ -31,6 +29,8 @@ import { StudentInvoice, StudentInvoices } from './type/studentInvoice.type';
 import { RazorpayWebhookEvent } from './type/razorpay-webhook.type';
 import { assertSectionAccess } from '@/common/utils/section-students.util';
 import { AppConstants } from '@/common/constants/app.constants';
+import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
 
 type ConfirmPaymentResult = {
   alreadyProcessed: boolean;
@@ -50,21 +50,6 @@ export class FeesService {
     private readonly notifications: NotificationService,
     private readonly constants: AppConstants,
   ) {}
-
-  private async resolveUser(
-    authId: string,
-  ): Promise<{ userId: string; role: Role }> {
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true, user: { select: { role: true } } },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('user not found');
-    }
-
-    return { userId: auth.userId, role: auth.user.role };
-  }
 
   private formatAmount(paise: number): string {
     return (paise / 100).toLocaleString('en-IN', {
@@ -117,15 +102,16 @@ export class FeesService {
   async getFeeStructure(
     sectionId: string,
     academicYearId: string,
-    authId: string,
+    userRef: UserRef,
   ) {
     this.logger.log('[get-fee-structure]');
 
-    // Previously this method took no `authId` at all, so there was nothing to
-    // authorize against and `@Roles('Admin','Teacher')` at the route was the only
-    // thing standing between any teacher and any section's fee amounts. Every
-    // other teacher-facing endpoint scopes through this same helper.
-    await assertSectionAccess(this.prisma, sectionId, authId);
+    // Previously this method took no caller reference at all, so there was
+    // nothing to authorize against and `@Roles('Admin','Teacher')` at the route
+    // was the only thing standing between any teacher and any section's fee
+    // amounts. Every other teacher-facing endpoint scopes through this same
+    // helper.
+    await assertSectionAccess(this.prisma, sectionId, userRef);
 
     const feeStructure = await this.prisma.feeStructure.findUnique({
       where: {
@@ -261,6 +247,7 @@ export class FeesService {
   async getInvoicesForStudent(studentId: string): Promise<StudentInvoices> {
     const invoices = await this.prisma.invoice.findMany({
       where: { studentId },
+      relationLoadStrategy: 'join',
       include: {
         feeStructure: true,
         payments: true,
@@ -312,17 +299,26 @@ export class FeesService {
     }));
   }
 
-  async getInvoicesForStudentByAuth(authId: string) {
-    const { userId } = await this.resolveUser(authId);
+  async getInvoicesForStudentByAuth(userRef: UserRef) {
+    const { userId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
     return this.getInvoicesForStudent(userId);
   }
 
-  async getInvoice(id: string, authId: string) {
+  async getInvoice(id: string, userRef: UserRef) {
     this.logger.log('[get-invoice]');
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },
+      relationLoadStrategy: 'join',
       include: {
         feeStructure: true,
         payments: true,
@@ -344,8 +340,12 @@ export class FeesService {
     return invoice;
   }
 
-  async createPaymentOrder(invoiceId: string, authId: string) {
-    const { userId, role } = await this.resolveUser(authId);
+  async createPaymentOrder(invoiceId: string, userRef: UserRef) {
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
     const razorpayKey = this.config.get<string>('RAZORPAY_KEY_ID');
 
     if (!razorpayKey) {
@@ -356,6 +356,7 @@ export class FeesService {
 
     const invoice = await this.prisma.invoice.findUnique({
       where: { id: invoiceId },
+      relationLoadStrategy: 'join',
       include: { student: true },
     });
 

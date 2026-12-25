@@ -29,7 +29,7 @@ export class AnnouncementController {
   @Get('latest')
   @UseGuards(JwtAuthGuard)
   findLatest(@CurrentUser() user: JwtPayload) {
-    return this.announcementService.findLatest(user.authId);
+    return this.announcementService.findLatest(user);
   }
 
   @Post()
@@ -40,7 +40,7 @@ export class AnnouncementController {
     summary: 'Create an announcement (Global / School / Section audience)',
   })
   create(@Body() dto: CreateAnnouncementDto, @CurrentUser() user: JwtPayload) {
-    return this.announcementService.create(user.authId, dto);
+    return this.announcementService.create(user, dto);
   }
 
   // NOTE: `all` MUST stay declared above `:id`. Nest matches routes in
@@ -49,7 +49,7 @@ export class AnnouncementController {
   @Get('all')
   @UseGuards(JwtAuthGuard)
   findAll(@Query() query: AnnouncementDto, @CurrentUser() user: JwtPayload) {
-    return this.announcementService.findAll(query, user.authId);
+    return this.announcementService.findAll(query, user);
   }
 
   @Get(':id')
@@ -58,7 +58,7 @@ export class AnnouncementController {
     @Param() params: AnnouncementIdParamDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.announcementService.details(params.id, user.authId);
+    return this.announcementService.details(params.id, user);
   }
 
   @Patch(':id')
@@ -73,7 +73,7 @@ export class AnnouncementController {
     @Body() dto: UpdateAnnouncementDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.announcementService.update(user.authId, params.id, dto);
+    return this.announcementService.update(user, params.id, dto);
   }
 
   // Default 200 rather than 204: the service returns a confirmation payload,
@@ -86,6 +86,6 @@ export class AnnouncementController {
     @Param() params: AnnouncementIdParamDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.announcementService.remove(user.authId, params.id);
+    return this.announcementService.remove(user, params.id);
   }
 }

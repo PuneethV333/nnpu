@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { RedisService } from './redis.service';
+import { AuthRedisService, type RedisService } from './redis.service';
 import { LoggerService } from '@/logger/logger.service';
-import { REDIS_CLIENT } from './redis.constants';
+import { REDIS_CLIENT_AUTH } from './redis.constants';
 
 describe('RedisService outage behaviour', () => {
   let service: RedisService;
@@ -21,8 +21,8 @@ describe('RedisService outage behaviour', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        RedisService,
-        { provide: REDIS_CLIENT, useValue: client },
+        AuthRedisService,
+        { provide: REDIS_CLIENT_AUTH, useValue: client },
         {
           provide: LoggerService,
           useValue: {
@@ -35,7 +35,7 @@ describe('RedisService outage behaviour', () => {
       ],
     }).compile();
 
-    service = module.get(RedisService);
+    service = module.get(AuthRedisService);
   });
 
   describe('cache operations are fail-soft', () => {

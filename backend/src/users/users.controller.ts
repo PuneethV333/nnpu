@@ -70,7 +70,7 @@ export class UsersController {
     @CurrentUser() user: JwtPayload,
     @Body() dto: UpdateProfilePicDto,
   ) {
-    return this.usersService.updateMyProfilePic(user.authId, dto.url);
+    return this.usersService.updateMyProfilePic(user, dto.url);
   }
 
   /**
@@ -100,7 +100,7 @@ export class UsersController {
       'Deactivate a user and revoke their sessions immediately (admins cannot deactivate themselves, nor the last active admin)',
   })
   deactivate(@Param() params: UserIdParamDto, @CurrentUser() user: JwtPayload) {
-    return this.usersService.setActive(params.userId, false, user.authId);
+    return this.usersService.setActive(params.userId, false, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

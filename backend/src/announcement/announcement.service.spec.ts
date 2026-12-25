@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { AnnouncementService } from './announcement.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import { AnnouncementRedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
 import { AnnouncementTypes } from '@/generated/prisma';
@@ -116,7 +116,7 @@ describe('AnnouncementService writes', () => {
       providers: [
         AnnouncementService,
         { provide: PrismaService, useValue: prisma },
-        { provide: RedisService, useValue: redis },
+        { provide: AnnouncementRedisService, useValue: redis },
         {
           provide: NotificationService,
           useValue: { notifyUsers: jest.fn().mockResolvedValue(undefined) },

@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DayType, Role, Stream } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  CalendarRedisService,
+  SectionsRedisService,
+} from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import {
   ALL_SECTIONS_CACHE_KEY,
@@ -173,7 +176,8 @@ const buildDesiredSections = (
 export class YearSetupService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
+    private readonly redis: CalendarRedisService,
+    private readonly sectionsRedis: SectionsRedisService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -232,8 +236,8 @@ export class YearSetupService {
 
   private async invalidateCaches(): Promise<void> {
     const tasks: Promise<unknown>[] = [
-      this.redis.del(ALL_SECTIONS_CACHE_KEY),
-      this.redis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX),
+      this.sectionsRedis.del(ALL_SECTIONS_CACHE_KEY),
+      this.sectionsRedis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX),
       this.redis.delPattern(CALENDAR_CACHE_PREFIX),
     ];
 

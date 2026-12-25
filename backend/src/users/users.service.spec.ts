@@ -7,7 +7,11 @@ import {} from '@nestjs/common';
 import { UsersService } from './users.service';
 import type { PassOutStudentsDto } from './dto';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  AttendanceRedisService,
+  ProfileRedisService,
+  SectionsRedisService,
+} from '@/redis/redis.service';
 import { MailService } from '@/mail/mail.service';
 import { LoggerService } from '@/logger/logger.service';
 import { AppConstants } from '@/common/constants/app.constants';
@@ -34,7 +38,7 @@ describe('UsersService', () => {
     section: { findUnique: jest.Mock; findMany: jest.Mock };
     $transaction: jest.Mock;
   };
-  let redis: { delPattern: jest.Mock; delMany: jest.Mock };
+  let redis: { delPattern: jest.Mock; delMany: jest.Mock; del: jest.Mock };
   let mail: { send: jest.Mock };
   let logger: {
     log: jest.Mock;
@@ -108,6 +112,7 @@ describe('UsersService', () => {
     redis = {
       delPattern: jest.fn().mockResolvedValue(1),
       delMany: jest.fn().mockResolvedValue(1),
+      del: jest.fn().mockResolvedValue(1),
     };
     mail = { send: jest.fn().mockResolvedValue(undefined) };
 
@@ -115,7 +120,9 @@ describe('UsersService', () => {
       providers: [
         UsersService,
         { provide: PrismaService, useValue: prisma },
-        { provide: RedisService, useValue: redis },
+        { provide: ProfileRedisService, useValue: redis },
+        { provide: AttendanceRedisService, useValue: redis },
+        { provide: SectionsRedisService, useValue: redis },
         { provide: MailService, useValue: mail },
         {
           provide: LoggerService,
@@ -145,7 +152,7 @@ describe('UsersService', () => {
         where: { userId: 'student-1' },
         data: { profilePic: PIC },
       });
-      expect(redis.delPattern).toHaveBeenCalledWith('me:auth-1');
+      expect(redis.del).toHaveBeenCalledWith('me:auth-1');
       expect(redis.delPattern).toHaveBeenCalledWith('attendance:*');
     });
   });

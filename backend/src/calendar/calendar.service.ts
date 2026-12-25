@@ -4,7 +4,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { GenerateCalendarDto } from './dto/generate-calendar.dto';
 import { DayType } from '@/generated/prisma';
 import { range } from './types/range.type';
-import { RedisService } from '@/redis/redis.service';
+import { CalendarRedisService } from '@/redis/redis.service';
 import { calendarCacheKey } from '@/common/utils/cache-keys';
 import { CalendarAdminService } from '@/calendar-admin/calendar-admin.service';
 
@@ -15,7 +15,7 @@ const MAX_RANGE_DAYS = 732;
 export class CalendarService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
+    private readonly redis: CalendarRedisService,
     private readonly logger: LoggerService,
     private readonly calendarAdminService: CalendarAdminService,
   ) {}

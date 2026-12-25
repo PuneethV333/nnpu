@@ -38,7 +38,7 @@ export class MarksController {
     @Body() dto: CreateAssessmentDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.marksService.createAssessment(dto, user.authId);
+    return this.marksService.createAssessment(dto, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -55,7 +55,7 @@ export class MarksController {
     return this.marksService.listAssessments(
       query.sectionId,
       query.subjectId,
-      user.authId,
+      user,
     );
   }
 
@@ -65,7 +65,7 @@ export class MarksController {
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Bulk enter/update marks for an assessment' })
   enterMarks(@Body() dto: EnterMarksDto, @CurrentUser() user: JwtPayload) {
-    return this.marksService.enterMarks(dto, user.authId);
+    return this.marksService.enterMarks(dto, user);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -75,7 +75,7 @@ export class MarksController {
     summary: 'Get my own marks (optionally filtered by subject)',
   })
   getMyMarks(@CurrentUser() user: JwtPayload, @Query() query: MyMarksQueryDto) {
-    return this.marksService.getMyMarks(user.authId, query.subjectId);
+    return this.marksService.getMyMarks(user, query.subjectId);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -88,10 +88,7 @@ export class MarksController {
     @Param() params: AssessmentMarksParamsDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.marksService.getAssessmentMarks(
-      params.assessmentId,
-      user.authId,
-    );
+    return this.marksService.getAssessmentMarks(params.assessmentId, user);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -108,7 +105,7 @@ export class MarksController {
     return this.marksService.getFinalReport(
       params.studentId,
       params.subjectId,
-      user.authId,
+      user,
     );
   }
 
@@ -120,7 +117,7 @@ export class MarksController {
     summary: 'List assessments where the student has no mark entered yet',
   })
   getPendingAssessments(@CurrentUser() user: JwtPayload) {
-    return this.marksService.getPendingAssessments(user.authId);
+    return this.marksService.getPendingAssessments(user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -133,6 +130,6 @@ export class MarksController {
     @Query() query: MySubjectsQueryDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.marksService.getMySubjects(query.sectionId, user.authId);
+    return this.marksService.getMySubjects(query.sectionId, user);
   }
 }

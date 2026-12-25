@@ -28,7 +28,7 @@ export class AttendanceController {
     @Query() query: getMyAttendanceDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.attendanceService.getMy(user.authId, query.from, query.to);
+    return this.attendanceService.getMy(user, query.from, query.to);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -42,7 +42,7 @@ export class AttendanceController {
     @Query() query: getMyAttendanceDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.attendanceService.mySummary(user.authId, query.from, query.to);
+    return this.attendanceService.mySummary(user, query.from, query.to);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -56,11 +56,7 @@ export class AttendanceController {
     @Query() query: SectionDateQueryDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.attendanceService.getRoster(
-      query.sectionId,
-      query.date,
-      user.authId,
-    );
+    return this.attendanceService.getRoster(query.sectionId, query.date, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -72,7 +68,7 @@ export class AttendanceController {
     @Body() dto: MarkAttendanceDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.attendanceService.markAttendance(dto, user.authId);
+    return this.attendanceService.markAttendance(dto, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -89,7 +85,7 @@ export class AttendanceController {
     return this.attendanceService.getAttendanceStatus(
       query.sectionId,
       query.date,
-      user.authId,
+      user,
     );
   }
 }

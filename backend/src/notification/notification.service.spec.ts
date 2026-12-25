@@ -12,7 +12,18 @@ describe('NotificationService', () => {
   let prisma: jest.Mocked<PrismaService>;
   let firebase: { sendPush: jest.Mock };
 
-  const mockAuth = { userId: 'user-1' };
+  const mockAuth = {
+    userId: 'user-1',
+    user: {
+      role: 'Student',
+      isActive: true,
+      sectionId: null,
+      combinationId: null,
+      language: null,
+      schoolId: null,
+      classTeacherOf: null,
+    },
+  };
 
   beforeEach(async () => {
     firebase = { sendPush: jest.fn() };

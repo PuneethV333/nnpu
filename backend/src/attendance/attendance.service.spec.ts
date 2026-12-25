@@ -8,7 +8,7 @@ import {
 import { AttendanceService } from './attendance.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
-import { RedisService } from '@/redis/redis.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
 import { NotificationService } from '@/notification/notification.service';
 import { zonedToday } from '@/common/utils/date.util';
 import type { MarkAttendanceDto } from './dto/mark-attendance.dto';
@@ -58,7 +58,7 @@ describe('AttendanceService', () => {
           },
         },
         {
-          provide: RedisService,
+          provide: AttendanceRedisService,
           useValue: {
             get: jest.fn().mockResolvedValue(null),
             set: jest.fn(),
@@ -159,7 +159,8 @@ describe('AttendanceService', () => {
         .mockResolvedValue([
           { studentId: 'someone-else', name: 'Someone Else' },
         ]);
-      (service as unknown as { redis: RedisService }).redis.get = redisGet;
+      (service as unknown as { redis: AttendanceRedisService }).redis.get =
+        redisGet;
 
       await expect(
         service.getRoster('section-9', '2026-08-01', 'auth-1'),
@@ -289,7 +290,8 @@ describe('AttendanceService', () => {
       const redisGet = jest
         .fn()
         .mockResolvedValue([{ studentId: 's1', name: 'Asha' }]);
-      (service as unknown as { redis: RedisService }).redis.get = redisGet;
+      (service as unknown as { redis: AttendanceRedisService }).redis.get =
+        redisGet;
       (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue({
         date: new Date('2026-08-01'),
         type: 'Holiday',
@@ -320,7 +322,7 @@ describe('AttendanceService', () => {
           profilePic: null,
         },
       ];
-      (service as unknown as { redis: RedisService }).redis.get = jest
+      (service as unknown as { redis: AttendanceRedisService }).redis.get = jest
         .fn()
         .mockResolvedValue(cachedRoster);
       (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue({
@@ -474,7 +476,8 @@ describe('AttendanceService', () => {
   describe('getRoster currency', () => {
     // Resolved per call: `service` is assigned in beforeEach, so it does not
     // exist yet while this describe body is being evaluated.
-    const redis = () => (service as unknown as { redis: RedisService }).redis;
+    const redis = () =>
+      (service as unknown as { redis: AttendanceRedisService }).redis;
 
     const prime = (date: string) => {
       (redis().get as jest.Mock).mockResolvedValue(null);
@@ -599,7 +602,7 @@ describe('AttendanceService', () => {
           profilePic: null,
         },
       ];
-      (service as unknown as { redis: RedisService }).redis.get = jest
+      (service as unknown as { redis: AttendanceRedisService }).redis.get = jest
         .fn()
         .mockResolvedValue(cachedRoster);
       (prisma.academicCalendarDay.findUnique as jest.Mock).mockResolvedValue({

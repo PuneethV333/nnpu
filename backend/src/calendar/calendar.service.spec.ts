@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CalendarService } from './calendar.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import { CalendarRedisService } from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import { CalendarAdminService } from '@/calendar-admin/calendar-admin.service';
 import type { GenerateCalendarDto } from './dto/generate-calendar.dto';
@@ -96,7 +96,7 @@ describe('CalendarService', () => {
       providers: [
         CalendarService,
         { provide: PrismaService, useValue: prisma },
-        { provide: RedisService, useValue: redis },
+        { provide: CalendarRedisService, useValue: redis },
         { provide: CalendarAdminService, useValue: calendarAdminService },
         {
           provide: LoggerService,

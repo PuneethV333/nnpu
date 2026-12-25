@@ -1,12 +1,15 @@
 import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  ProfileRedisService,
+  SectionsRedisService,
+  TimetableRedisService,
+} from '@/redis/redis.service';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@/generated/prisma';
 import { SectionArray } from './types/section.type';
@@ -15,7 +18,10 @@ import {
   ALL_SECTIONS_CACHE_KEY,
   PROFILE_CACHE_PREFIX,
   TEACHER_SECTIONS_CACHE_PREFIX,
+  TIMETABLE_CACHE_PREFIX,
 } from '@/common/utils/cache-keys';
+import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
 
 /** Section with student count for sorting. */
 type SectionWithCount = Prisma.SectionGetPayload<{
@@ -30,35 +36,35 @@ type SectionWithCount = Prisma.SectionGetPayload<{
 export class SectionsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
+    private readonly sectionsRedis: SectionsRedisService,
+    private readonly profileRedis: ProfileRedisService,
+    private readonly timetableRedis: TimetableRedisService,
     private readonly logger: LoggerService,
   ) {}
 
-  async getMySections(authId: string): Promise<SectionArray> {
+  async getMySections(userRef: UserRef): Promise<SectionArray> {
     this.logger.log('[sections-mine]');
 
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
+    const userId = identity.userId;
 
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
-
-    const cacheKey = `sections:teacher:${auth.userId}`;
-    const cached = await this.redis.get<SectionArray>(cacheKey);
+    const cacheKey = `sections:teacher:${userId}`;
+    const cached = await this.sectionsRedis.get<SectionArray>(cacheKey);
     if (cached) return cached;
 
     const sections = await this.prisma.section.findMany({
       where: {
         OR: [
-          { classTeacherId: auth.userId },
+          { classTeacherId: userId },
           // Teachers now hold a subject through the `SectionSubjectTeacher` join
           // rows, not a single column, so this is a `some` through `teachers`.
           {
             subjects: {
-              some: { teachers: { some: { teacherId: auth.userId } } },
+              some: { teachers: { some: { teacherId: userId } } },
             },
           },
         ],
@@ -79,38 +85,31 @@ export class SectionsService {
       academicYearLabel: s.academicYear.label,
       academicYearStart: s.academicYear.startDate.getFullYear(),
       academicYearId: s.academicYearId,
-      isClassTeacher: s.classTeacherId === auth.userId,
+      isClassTeacher: s.classTeacherId === userId,
       studentCount: s._count.students,
     }));
 
-    await this.redis.set<SectionArray>(cacheKey, result, 300);
+    await this.sectionsRedis.set<SectionArray>(cacheKey, result, 300);
 
     return result;
   }
 
-  async getAllSections(authId: string): Promise<SectionArray> {
+  async getAllSections(userRef: UserRef): Promise<SectionArray> {
     this.logger.log('[sections-all]');
 
     // `isClassTeacher` is per-caller: the shared list cannot cache one
     // teacher's flag and hand it to everyone. Read the caller's own class-
     // teacher section and overlay it on the cached list below.
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: {
-        user: {
-          select: { classTeacherOf: { select: { id: true } } },
-        },
-      },
-    });
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
 
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
-
-    const classTeacherSectionId = auth.user.classTeacherOf?.id ?? null;
+    const classTeacherSectionId = identity.classTeacherSectionId;
 
     const cacheKey = ALL_SECTIONS_CACHE_KEY;
-    const cached = await this.redis.get<SectionArray>(cacheKey);
+    const cached = await this.sectionsRedis.get<SectionArray>(cacheKey);
     if (cached) {
       return cached.map((section) => ({
         ...section,
@@ -145,7 +144,7 @@ export class SectionsService {
       studentCount: s._count.students,
     }));
 
-    await this.redis.set<SectionArray>(cacheKey, result, 300);
+    await this.sectionsRedis.set<SectionArray>(cacheKey, result, 300);
 
     return result.map((section) => ({
       ...section,
@@ -229,13 +228,13 @@ export class SectionsService {
     const ids = teacherIds.filter((id): id is string => typeof id === 'string');
 
     try {
-      await this.redis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX);
+      await this.sectionsRedis.delPattern(TEACHER_SECTIONS_CACHE_PREFIX);
       // `sections:all` carries `isClassTeacher`, so it goes stale on the very
       // write this method is called from.
-      await this.redis.del(ALL_SECTIONS_CACHE_KEY);
+      await this.sectionsRedis.del(ALL_SECTIONS_CACHE_KEY);
       // Profiles embed the section/class-teacher/subject assignments written
       // by both `setClassTeacher` and `assignSubjects`.
-      await this.redis.delPattern(PROFILE_CACHE_PREFIX);
+      await this.profileRedis.delPattern(PROFILE_CACHE_PREFIX);
 
       this.logger.log(
         `[sections-assign] invalidated section caches for ${ids.join(', ') || 'n/a'}`,
@@ -381,6 +380,16 @@ export class SectionsService {
       ...previousTeachers,
       ...[...teacherIdsBySubject.values()].flat(),
     );
+    // Subject-teacher sets are part of both the student timetable (default
+    // teacher fallback) and the teacher timetable (which sections they teach),
+    // and this rewrite also clears stale explicit `teacherId`s on slots.
+    try {
+      await this.timetableRedis.delPattern(TIMETABLE_CACHE_PREFIX);
+    } catch (err) {
+      this.logger.warn(
+        `[sections-assign] timetable cache invalidation failed: ${String(err)}`,
+      );
+    }
 
     return this.getSectionAssignments(sectionId);
   }

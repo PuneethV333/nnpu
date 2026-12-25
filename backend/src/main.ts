@@ -10,6 +10,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggerService } from '@/logger/logger.service';
 import { ConfigService } from '@nestjs/config';
 import { SentryService } from '@/sentry/sentry.service';
+import { createObservabilityMiddleware } from '@/observability/observability.middleware';
 
 // Load .env as early as possible so Sentry (initialised below) can read
 // SENTRY_DSN and friends before Nest's ConfigModule bootstraps.
@@ -37,6 +38,21 @@ async function bootstrap() {
 
   const configService = app.get(ConfigService);
   const isProd = configService.get<string>('NODE_ENV') === 'production';
+
+  // Installed before helmet/guards so its AsyncLocalStorage context covers the
+  // identity query inside JwtAuthGuard as well as controller/service queries.
+  const configuredSlowRequestMs = Number(
+    configService.get<string | number>('SLOW_REQUEST_MS') ?? 1000,
+  );
+  app.use(
+    createObservabilityMiddleware({
+      logger,
+      slowRequestMs:
+        Number.isFinite(configuredSlowRequestMs) && configuredSlowRequestMs > 0
+          ? configuredSlowRequestMs
+          : 1000,
+    }),
+  );
 
   app.use(
     helmet({

@@ -10,7 +10,10 @@ import {
   Prisma,
 } from '@/generated/prisma';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import {
+  AttendanceRedisService,
+  CalendarRedisService,
+} from '@/redis/redis.service';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
 import {
@@ -53,7 +56,8 @@ interface PendingChange {
 export class CalendarAdminService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
+    private readonly redis: CalendarRedisService,
+    private readonly attendanceRedis: AttendanceRedisService,
     private readonly logger: LoggerService,
     private readonly notifications: NotificationService,
   ) {}
@@ -137,14 +141,21 @@ export class CalendarAdminService {
   }
 
   private async invalidateCaches(): Promise<void> {
-    for (const pattern of [CALENDAR_CACHE_PREFIX, ATTENDANCE_CACHE_PREFIX]) {
-      try {
-        await this.redis.delPattern(pattern);
-      } catch (err) {
-        this.logger.warn(
-          `[calendar-admin] could not invalidate ${pattern}: ${(err as Error).message}`,
-        );
-      }
+    // Calendar and attendance caches now live in their own Redis databases, so
+    // each prefix is cleared through its owning module's client.
+    try {
+      await this.redis.delPattern(CALENDAR_CACHE_PREFIX);
+    } catch (err) {
+      this.logger.warn(
+        `[calendar-admin] could not invalidate ${CALENDAR_CACHE_PREFIX}: ${(err as Error).message}`,
+      );
+    }
+    try {
+      await this.attendanceRedis.delPattern(ATTENDANCE_CACHE_PREFIX);
+    } catch (err) {
+      this.logger.warn(
+        `[calendar-admin] could not invalidate ${ATTENDANCE_CACHE_PREFIX}: ${(err as Error).message}`,
+      );
     }
   }
 

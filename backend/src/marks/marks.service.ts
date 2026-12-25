@@ -5,7 +5,6 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { CreateAssessmentDto } from './dto/create-assessment.dto';
 import { EnterMarksDto } from './dto/enter-marks.dto';
@@ -16,6 +15,8 @@ import {
 import { SubjectResultDto, SubjectResultSchema } from './types/reportCard.type';
 import { NotificationService } from '@/notification/notification.service';
 import { NotificationType } from '@/generated/prisma';
+import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
 
 @Injectable()
 export class MarksService {
@@ -24,21 +25,6 @@ export class MarksService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
   ) {}
-
-  private async resolveUser(
-    authId: string,
-  ): Promise<{ userId: string; role: string }> {
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true, user: { select: { role: true } } },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('user not found');
-    }
-
-    return { userId: auth.userId, role: auth.user.role };
-  }
 
   private async assertAssignedTeacher(
     sectionId: string,
@@ -84,9 +70,13 @@ export class MarksService {
     }
   }
 
-  async createAssessment(dto: CreateAssessmentDto, authId: string) {
+  async createAssessment(dto: CreateAssessmentDto, userRef: UserRef) {
     this.logger.log('[create-assessment]');
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     await this.assertAssignedTeacher(
       dto.sectionId,
@@ -124,10 +114,14 @@ export class MarksService {
   async listAssessments(
     sectionId: string,
     subjectId: string | undefined,
-    authId: string,
+    userRef: UserRef,
   ) {
     this.logger.log('[list-assessments]');
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     // With a subjectId we can use the strict subject-level check; without one
     // any assignment in the section is enough to justify seeing its assessments.
@@ -143,9 +137,13 @@ export class MarksService {
     });
   }
 
-  async enterMarks(dto: EnterMarksDto, authId: string) {
+  async enterMarks(dto: EnterMarksDto, userRef: UserRef) {
     this.logger.log('[enter-marks]');
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const assessment = await this.prisma.assessment.findUnique({
       where: { id: dto.assessmentId },
@@ -234,9 +232,13 @@ export class MarksService {
    * Authorization is the same subject-level check `listAssessments` uses, so
    * this cannot be used to read another teacher's section.
    */
-  async getAssessmentMarks(assessmentId: string, authId: string) {
+  async getAssessmentMarks(assessmentId: string, userRef: UserRef) {
     this.logger.log('[assessment-marks]');
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const assessment = await this.prisma.assessment.findUnique({
       where: { id: assessmentId },
@@ -260,23 +262,32 @@ export class MarksService {
     });
   }
 
-  async getMyMarks(authId: string, subjectId?: string) {
+  async getMyMarks(userRef: UserRef, subjectId?: string) {
     this.logger.log('[my-marks]');
-    const { userId: studentId } = await this.resolveUser(authId);
+    const { userId: studentId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     return this.prisma.mark.findMany({
       where: {
         studentId,
         ...(subjectId ? { assessment: { subjectId } } : {}),
       },
+      relationLoadStrategy: 'join',
       include: { assessment: { include: { subject: true } } },
       orderBy: { assessment: { createdAt: 'desc' } },
     });
   }
 
-  async getFinalReport(studentId: string, subjectId: string, authId: string) {
+  async getFinalReport(studentId: string, subjectId: string, userRef: UserRef) {
     this.logger.log('[final-report]');
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const isSelf = role === 'Student' && userId === studentId;
 
@@ -315,6 +326,7 @@ export class MarksService {
           category: { in: ['FinalTheory', 'FinalPractical', 'Internal'] },
         },
       },
+      relationLoadStrategy: 'join',
       include: { assessment: true },
     });
 
@@ -346,9 +358,13 @@ export class MarksService {
     return SubjectResultSchema.parse(res);
   }
 
-  async getPendingAssessments(authId: string) {
+  async getPendingAssessments(userRef: UserRef) {
     this.logger.log('[pending-assessments]');
-    const { userId, role } = await this.resolveUser(authId);
+    const { userId, role, sectionId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     if (role !== 'Student') {
       throw new ForbiddenException(
@@ -356,17 +372,13 @@ export class MarksService {
       );
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { sectionId: true },
-    });
-
-    if (!user?.sectionId) {
+    if (!sectionId) {
       return [];
     }
 
     const assessments = await this.prisma.assessment.findMany({
-      where: { sectionId: user.sectionId },
+      where: { sectionId },
+      relationLoadStrategy: 'join',
       include: { subject: { select: { name: true } } },
     });
 
@@ -390,8 +402,12 @@ export class MarksService {
       }));
   }
 
-  async getMySubjects(sectionId: string, authId: string) {
-    const { userId, role } = await this.resolveUser(authId);
+  async getMySubjects(sectionId: string, userRef: UserRef) {
+    const { userId, role } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const data = await this.prisma.sectionSubject.findMany({
       where: {

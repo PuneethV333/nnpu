@@ -63,12 +63,14 @@ export class FailOpenRedisThrottlerStorage
 export const createRedisThrottlerStorage = (
   redisUrl: string,
   logger: LoggerService,
+  db?: number,
 ): FailOpenRedisThrottlerStorage => {
   const inner = new ThrottlerStorageRedisService(redisUrl, {
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
     connectTimeout: 2000,
     retryStrategy: (times: number) => Math.min(times * 200, 3000),
+    ...(typeof db === 'number' && Number.isInteger(db) && db > 0 ? { db } : {}),
   });
 
   inner.redis.on('error', (err: Error) => {

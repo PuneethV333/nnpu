@@ -5,7 +5,6 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { AnnouncementDto } from './dto/announcement-Query.dto';
@@ -15,9 +14,11 @@ import {
 } from './dto/create-announcement.dto';
 import type { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { latest } from './type/announcement.type';
-import { RedisService } from '@/redis/redis.service';
+import { AnnouncementRedisService } from '@/redis/redis.service';
 import { NotificationService } from '@/notification/notification.service';
 import { AnnouncementTypes, NotificationType } from '@/generated/prisma';
+import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
 
 type Audience = {
   schoolId: string | null;
@@ -31,7 +32,7 @@ export class AnnouncementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
-    private readonly redis: RedisService,
+    private readonly redis: AnnouncementRedisService,
     private readonly notifications: NotificationService,
   ) {}
 
@@ -46,20 +47,14 @@ export class AnnouncementService {
    * sections through `SectionSubjectTeacher`, so their visibility is derived from
    * their teaching assignments rather than their (null) own section.
    */
-  private async resolveAudience(authId: string): Promise<Audience> {
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: {
-        userId: true,
-        user: { select: { role: true, schoolId: true, sectionId: true } },
-      },
-    });
+  private async resolveAudience(userRef: UserRef): Promise<Audience> {
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
-    if (!auth) {
-      throw new UnauthorizedException('user not found');
-    }
-
-    const { role, schoolId, sectionId } = auth.user;
+    const { role, schoolId, sectionId, userId } = identity;
 
     // An Admin manages the whole school, so section-targeted posts are theirs to
     // read too. Everyone else is limited to their own sections.
@@ -71,11 +66,11 @@ export class AnnouncementService {
       // Through both subject assignments and class-teacher ownership, deduped.
       const [assignments, classTeacherSections] = await Promise.all([
         this.prisma.sectionSubjectTeacher.findMany({
-          where: { teacherId: auth.userId },
+          where: { teacherId: userId },
           select: { sectionSubject: { select: { sectionId: true } } },
         }),
         this.prisma.section.findMany({
-          where: { classTeacherId: auth.userId },
+          where: { classTeacherId: userId },
           select: { id: true },
         }),
       ]);
@@ -173,10 +168,10 @@ export class AnnouncementService {
     },
   } as const;
 
-  async findLatest(authId: string) {
+  async findLatest(userRef: UserRef) {
     this.logger.log('[find-latest]');
 
-    const audience = await this.resolveAudience(authId);
+    const audience = await this.resolveAudience(userRef);
     const cacheKey = `announcements:latest:${this.audienceCacheTag(audience)}`;
 
     const cached = await this.redis.get<latest[]>(cacheKey);
@@ -198,10 +193,10 @@ export class AnnouncementService {
     return { data: result, source: 'db' };
   }
 
-  async findAll(dto: AnnouncementDto, authId: string) {
+  async findAll(dto: AnnouncementDto, userRef: UserRef) {
     const { page, pageSize } = dto;
 
-    const audience = await this.resolveAudience(authId);
+    const audience = await this.resolveAudience(userRef);
     const cacheKey = `announcement:${page}:${pageSize}:${this.audienceCacheTag(audience)}`;
 
     const cached = await this.redis.get<latest[]>(cacheKey);
@@ -224,10 +219,10 @@ export class AnnouncementService {
     return { data: result, source: 'db' };
   }
 
-  async details(id: string, authId: string) {
+  async details(id: string, userRef: UserRef) {
     this.logger.log('[announcement-details]');
 
-    const audience = await this.resolveAudience(authId);
+    const audience = await this.resolveAudience(userRef);
     const cacheKey = `announcement:details:${id}:${this.audienceCacheTag(audience)}`;
 
     const cached = await this.redis.get<latest>(cacheKey);
@@ -265,21 +260,15 @@ export class AnnouncementService {
    */
   private async assertCanManage(
     announcementId: string,
-    authId: string,
+    userRef: UserRef,
   ): Promise<{
     authorId: string;
     schoolId: string | null;
     type: AnnouncementTypes;
     examEndsAt: Date | null;
   }> {
-    const [auth, announcement] = await Promise.all([
-      this.prisma.auth.findUnique({
-        where: { authId },
-        select: {
-          userId: true,
-          user: { select: { role: true, schoolId: true } },
-        },
-      }),
+    const [identity, announcement] = await Promise.all([
+      resolveAuthIdentity(this.prisma, userRef, 'User not found'),
       this.prisma.announcement.findUnique({
         where: { id: announcementId },
         select: {
@@ -291,19 +280,15 @@ export class AnnouncementService {
       }),
     ]);
 
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
-
     if (!announcement) {
       throw new NotFoundException('Announcement not found');
     }
 
-    if (announcement.authorId === auth.userId) {
+    if (announcement.authorId === identity.userId) {
       return announcement;
     }
 
-    if (auth.user.role !== 'Admin') {
+    if (identity.role !== 'Admin') {
       throw new ForbiddenException(
         'You can only manage announcements you authored',
       );
@@ -311,7 +296,7 @@ export class AnnouncementService {
 
     if (
       announcement.schoolId !== null &&
-      announcement.schoolId !== auth.user.schoolId
+      announcement.schoolId !== identity.schoolId
     ) {
       throw new ForbiddenException(
         'This announcement belongs to another school',
@@ -327,7 +312,7 @@ export class AnnouncementService {
    * school but no section is school-wide, and one with neither is global.
    */
   private async resolveTarget(
-    authId: string,
+    userRef: UserRef,
     audience: AnnouncementAudience,
     sectionId: string | undefined,
   ): Promise<{ schoolId: string | null; sectionId: string | null }> {
@@ -363,18 +348,15 @@ export class AnnouncementService {
       return { schoolId: null, sectionId };
     }
 
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { user: { select: { schoolId: true } } },
-    });
+    const identity = await resolveAuthIdentity(this.prisma, userRef);
 
-    if (!auth?.user.schoolId) {
+    if (!identity.schoolId) {
       throw new BadRequestException(
         'Your account has no school assigned; use Global audience or assign a school first',
       );
     }
 
-    return { schoolId: auth.user.schoolId, sectionId: null };
+    return { schoolId: identity.schoolId, sectionId: null };
   }
 
   /**
@@ -416,20 +398,17 @@ export class AnnouncementService {
     return parsed;
   }
 
-  async create(authId: string, dto: CreateAnnouncementDto) {
+  async create(userRef: UserRef, dto: CreateAnnouncementDto) {
     this.logger.log('[create]');
 
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
 
     const target = await this.resolveTarget(
-      authId,
+      userRef,
       dto.audience,
       dto.sectionId,
     );
@@ -460,7 +439,7 @@ export class AnnouncementService {
         isPinned: isExam ? true : (dto.isPinned ?? false),
         examEndsAt,
         imageUrl: dto.imageUrl ?? null,
-        authorId: auth.userId,
+        authorId: identity.userId,
         schoolId: target.schoolId,
         sectionId: target.sectionId,
       },
@@ -471,7 +450,7 @@ export class AnnouncementService {
 
     // Notify recipients in-app + via FCM (non-blocking / never throws).
     void this.notifyAnnouncementRecipients(
-      auth.userId,
+      identity.userId,
       target,
       dto.title,
       dto.body,
@@ -528,10 +507,10 @@ export class AnnouncementService {
     }
   }
 
-  async update(authId: string, id: string, dto: UpdateAnnouncementDto) {
+  async update(userRef: UserRef, id: string, dto: UpdateAnnouncementDto) {
     this.logger.log('[update]');
 
-    const existing = await this.assertCanManage(id, authId);
+    const existing = await this.assertCanManage(id, userRef);
 
     const data: Record<string, unknown> = {};
     if (dto.title !== undefined) data['title'] = dto.title;
@@ -580,7 +559,7 @@ export class AnnouncementService {
     // unrelated title edit cannot silently re-scope the post.
     if (dto.audience !== undefined) {
       const target = await this.resolveTarget(
-        authId,
+        userRef,
         dto.audience,
         dto.sectionId,
       );
@@ -629,10 +608,10 @@ export class AnnouncementService {
     return { unpinned: result.count };
   }
 
-  async remove(authId: string, id: string) {
+  async remove(userRef: UserRef, id: string) {
     this.logger.log('[remove]');
 
-    await this.assertCanManage(id, authId);
+    await this.assertCanManage(id, userRef);
 
     await this.prisma.announcement.delete({ where: { id } });
 

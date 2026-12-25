@@ -11,7 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import { LoginDto } from './dto/login.dto';
 import * as bcrypt from 'bcrypt';
 import { JwtPayload } from './types/jwt-payload.type';
-import { RedisService } from '@/redis/redis.service';
+import { AuthRedisService, ProfileRedisService } from '@/redis/redis.service';
 import { randomBytes, randomUUID } from 'crypto';
 import { changePasswordDto } from './dto/change-password.dto';
 import { LoggerService } from '@/logger/logger.service';
@@ -20,6 +20,11 @@ import { Role } from '@/generated/prisma';
 import { login } from './types/get-me.type';
 import { refreshDto } from './dto/refresh.dto';
 import { assertSectionAccess } from '@/common/utils/section-students.util';
+import {
+  authIdFromRef,
+  resolveAuthIdentity,
+} from '@/common/utils/auth-identity.util';
+import type { UserRef } from './types/auth-user.type';
 
 /**
  * A real bcrypt hash of a value nobody knows. Compared against on the
@@ -43,7 +48,8 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
-    private readonly redis: RedisService,
+    private readonly authRedis: AuthRedisService,
+    private readonly profileRedis: ProfileRedisService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -160,7 +166,7 @@ export class AuthService {
   ): Promise<void> {
     try {
       const attempts = Number(
-        (await this.redis.get<number>(
+        (await this.authRedis.get<number>(
           loginFailureKey(throttleKey, clientIp),
         )) ?? 0,
       );
@@ -184,10 +190,10 @@ export class AuthService {
   ): Promise<void> {
     try {
       const key = loginFailureKey(throttleKey, clientIp);
-      const attempts = await this.redis.incr(key);
+      const attempts = await this.authRedis.incr(key);
 
       if (attempts === 1) {
-        await this.redis.expire(key, LOGIN_LOCK_SECONDS);
+        await this.authRedis.expire(key, LOGIN_LOCK_SECONDS);
       }
     } catch (err) {
       this.logger.warn(`[auth] could not record login failure: ${String(err)}`);
@@ -199,7 +205,7 @@ export class AuthService {
     clientIp: string,
   ): Promise<void> {
     try {
-      await this.redis.del(loginFailureKey(throttleKey, clientIp));
+      await this.authRedis.del(loginFailureKey(throttleKey, clientIp));
     } catch (err) {
       this.logger.warn(`[auth] could not clear login failures: ${String(err)}`);
     }
@@ -302,26 +308,27 @@ export class AuthService {
     };
   }
 
-  async getMe(authId: string) {
+  async getMe(userRef: UserRef) {
     this.logger.log('[get-me]');
+    const authId = authIdFromRef(userRef);
     const cacheKey = `me:${authId}`;
-    const cached = await this.redis.get(cacheKey);
+    const cached = await this.profileRedis.get(cacheKey);
 
     if (cached) {
       return { source: 'redis', data: cached };
     }
 
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
+    // Guard-enriched callers already carry userId, so a cache miss is one
+    // joined user query rather than auth + user + relation fan-out.
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
 
     const user = await this.prisma.user.findUnique({
-      where: { id: auth.userId },
+      where: { id: identity.userId },
+      relationLoadStrategy: 'join',
       include: {
         details: true,
         section: {
@@ -421,7 +428,7 @@ export class AuthService {
         : null,
     };
 
-    await this.redis.set(cacheKey, profile, 300);
+    await this.profileRedis.set(cacheKey, profile, 300);
 
     return { data: profile, source: 'db' };
   }
@@ -445,7 +452,7 @@ export class AuthService {
 
     if (ttl > 0) {
       try {
-        await this.redis.set(`blacklist:${jti}`, true, ttl);
+        await this.authRedis.set(`blacklist:${jti}`, true, ttl);
       } catch (err) {
         this.logger.warn(
           `[auth] logout blacklist write failed after durable revocation: ${String(err)}`,
@@ -453,7 +460,7 @@ export class AuthService {
       }
     }
 
-    await this.redis.del(`me:${authId}`);
+    await this.profileRedis.del(`me:${authId}`);
 
     return { message: 'Logged out successful' };
   }
@@ -498,7 +505,7 @@ export class AuthService {
     // otherwise a stolen refresh token still works after a password reset.
     await this.prisma.refreshToken.deleteMany({ where: { authId } });
 
-    await this.redis.del(`me:${authId}`);
+    await this.profileRedis.del(`me:${authId}`);
 
     const { accessToken, refreshToken } = await this.issueTokens(
       updatedAuth.authId,
@@ -514,12 +521,16 @@ export class AuthService {
     };
   }
 
-  async getStudentProfile(authId: string) {
-    const auth = await this.prisma.auth.findUnique({ where: { authId } });
-    if (!auth) throw new UnauthorizedException('user not found');
+  async getStudentProfile(userRef: UserRef) {
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const user = await this.prisma.user.findUnique({
-      where: { id: auth.userId },
+      where: { id: identity.userId },
+      relationLoadStrategy: 'join',
       select: {
         role: true,
         language: true,
@@ -542,12 +553,16 @@ export class AuthService {
     return user;
   }
 
-  async getTeacherProfile(authId: string) {
-    const auth = await this.prisma.auth.findUnique({ where: { authId } });
-    if (!auth) throw new UnauthorizedException('user not found');
+  async getTeacherProfile(userRef: UserRef) {
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const user = await this.prisma.user.findUnique({
-      where: { id: auth.userId },
+      where: { id: identity.userId },
+      relationLoadStrategy: 'join',
       select: {
         role: true,
         details: { select: { name: true, profilePic: true } },
@@ -584,12 +599,15 @@ export class AuthService {
     };
   }
 
-  async getAdminProfile(authId: string) {
-    const auth = await this.prisma.auth.findUnique({ where: { authId } });
-    if (!auth) throw new UnauthorizedException('user not found');
+  async getAdminProfile(userRef: UserRef) {
+    const identity = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'user not found',
+    );
 
     const user = await this.prisma.user.findUnique({
-      where: { id: auth.userId },
+      where: { id: identity.userId },
       select: {
         role: true,
         details: { select: { name: true, profilePic: true } },
@@ -611,7 +629,7 @@ export class AuthService {
     };
   }
 
-  async getAllStudents(sectionId: string, authId: string) {
+  async getAllStudents(sectionId: string, userRef: UserRef) {
     // `allowAnyTeacher` on purpose: reading a section's roster is no more
     // sensitive than marking its attendance, and attendance was relaxed to any
     // teacher for the same reason - the staff cover each other's sections, so
@@ -622,7 +640,7 @@ export class AuthService {
     //
     // This leaves only the role check: Teacher or Admin. A Student still cannot
     // read a roster, and the sectionId is still required and still validated.
-    await assertSectionAccess(this.prisma, sectionId, authId, {
+    await assertSectionAccess(this.prisma, sectionId, userRef, {
       allowAnyTeacher: true,
     });
 

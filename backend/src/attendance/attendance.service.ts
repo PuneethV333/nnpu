@@ -1,11 +1,10 @@
 import { LoggerService } from '@/logger/logger.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { RedisService } from '@/redis/redis.service';
+import { AttendanceRedisService } from '@/redis/redis.service';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { AttendanceArray, GetMyType } from './types/getMy.type';
 import { AttendanceSummary } from './types/summary.type';
@@ -26,6 +25,11 @@ import {
 import { zonedToday } from '@/common/utils/date.util';
 import { ATTENDANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { AppConstants } from '@/common/constants/app.constants';
+import {
+  authIdFromRef,
+  resolveAuthIdentity,
+} from '@/common/utils/auth-identity.util';
+import type { UserRef } from '@/auth/types/auth-user.type';
 
 /**
  * Budget for the attendance write transaction.
@@ -40,7 +44,7 @@ const ATTENDANCE_WRITE_TIMEOUT_MS = 30_000;
 @Injectable()
 export class AttendanceService {
   constructor(
-    private readonly redis: RedisService,
+    private readonly redis: AttendanceRedisService,
     private readonly logger: LoggerService,
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
@@ -58,9 +62,9 @@ export class AttendanceService {
    */
   private async assertSectionAccess(
     sectionId: string,
-    authId: string,
+    userRef: UserRef,
   ): Promise<string> {
-    return assertSectionAccess(this.prisma, sectionId, authId, {
+    return assertSectionAccess(this.prisma, sectionId, userRef, {
       allowAnyTeacher: true,
     });
   }
@@ -109,13 +113,14 @@ export class AttendanceService {
     );
   }
 
-  async getMy(authId: string, from: string, to: string): Promise<GetMyType> {
+  async getMy(userRef: UserRef, from: string, to: string): Promise<GetMyType> {
     this.logger.log('[my]');
 
     if (new Date(from) > new Date(to)) {
       throw new BadRequestException('from must be earlier than or equal to to');
     }
 
+    const authId = authIdFromRef(userRef);
     const cacheKey = `attendance:user:${authId}:${from}:${to}`;
     const cached = await this.redis.get<AttendanceArray>(cacheKey);
 
@@ -126,18 +131,15 @@ export class AttendanceService {
       };
     }
 
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
+    const { userId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
 
     const attendance: AttendanceArray = await this.prisma.attendance.findMany({
       where: {
-        studentId: auth.userId,
+        studentId: userId,
         date: {
           gte: new Date(from),
           lte: new Date(to),
@@ -164,13 +166,14 @@ export class AttendanceService {
     };
   }
 
-  async mySummary(authId: string, from: string, to: string) {
+  async mySummary(userRef: UserRef, from: string, to: string) {
     this.logger.log('[my-summary]');
 
     if (new Date(from) > new Date(to)) {
       throw new BadRequestException('from must be earlier than or equal to to');
     }
 
+    const authId = authIdFromRef(userRef);
     const cacheKey = `attendance:summary:${authId}:${from}:${to}`;
     const cached = await this.redis.get<AttendanceSummary>(cacheKey);
 
@@ -178,14 +181,11 @@ export class AttendanceService {
       return { data: cached, source: 'redis' };
     }
 
-    const auth = await this.prisma.auth.findUnique({
-      where: { authId },
-      select: { userId: true },
-    });
-
-    if (!auth) {
-      throw new UnauthorizedException('User not found');
-    }
+    const { userId } = await resolveAuthIdentity(
+      this.prisma,
+      userRef,
+      'User not found',
+    );
 
     const fromDate = new Date(from);
     const toDate = new Date(to);
@@ -213,7 +213,7 @@ export class AttendanceService {
       this.prisma.attendance.groupBy({
         by: ['status'],
         where: {
-          studentId: auth.userId,
+          studentId: userId,
           date: { gte: fromDate, lte: countedToDate },
         },
         _count: true,
@@ -252,14 +252,14 @@ export class AttendanceService {
   async getRoster(
     sectionId: string,
     date: string,
-    authId: string,
+    userRef: UserRef,
   ): Promise<RosterType> {
     this.logger.log('[roster]');
 
     // Resolve the caller BEFORE the cache read: the roster cache is keyed by
     // section+date only, so it must not be served before the caller has been
     // resolved and authorised.
-    await this.assertSectionAccess(sectionId, authId);
+    await this.assertSectionAccess(sectionId, userRef);
 
     const dateObj = new Date(date);
 
@@ -289,6 +289,7 @@ export class AttendanceService {
     // the actual rows on submit, so no write belongs here.
     const students = await this.prisma.user.findMany({
       where: { sectionId, role: 'Student', isActive: true },
+      relationLoadStrategy: 'join',
       select: {
         id: true,
         details: { select: { name: true, profilePic: true } },
@@ -334,7 +335,7 @@ export class AttendanceService {
     return { data: roster, source: 'db' };
   }
 
-  async markAttendance(dto: MarkAttendanceDto, authId: string) {
+  async markAttendance(dto: MarkAttendanceDto, userRef: UserRef) {
     this.logger.log('[mark]');
 
     // `NotMarked` is a system sentinel (the seeding cron creates rows without a
@@ -356,7 +357,7 @@ export class AttendanceService {
     }
 
     // Resolves the caller and validates the sectionId before any write.
-    const teacherId = await this.assertSectionAccess(dto.sectionId, authId);
+    const teacherId = await this.assertSectionAccess(dto.sectionId, userRef);
 
     const dateObj = new Date(dto.date);
 
@@ -566,10 +567,10 @@ export class AttendanceService {
     return { message: `Attendance marked for ${dto.entries.length} students` };
   }
 
-  async getAttendanceStatus(sectionId: string, date: string, authId: string) {
+  async getAttendanceStatus(sectionId: string, date: string, userRef: UserRef) {
     this.logger.log('[attendance-status]');
 
-    await this.assertSectionAccess(sectionId, authId);
+    await this.assertSectionAccess(sectionId, userRef);
 
     const dateObj = new Date(date);
 

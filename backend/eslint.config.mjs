@@ -10,7 +10,16 @@ export default tseslint.config(
     // `src/generated/**` is the real output path (prisma/schema.prisma sets
     // `output = "../src/generated/prisma"`), so `generated/**` never matched it
     // and lint crawls ~1000 generated files plus a binary wasm on every run.
-    ignores: ['dummy.js', 'dist/**', 'generated/**', 'src/generated/**'],
+    ignores: [
+      'dummy.js',
+      'dist/**',
+      'generated/**',
+      'src/generated/**',
+      // The seed script sits outside tsconfig's `src` rootDir (adding it there
+      // would shift the build entrypoint), so the type-aware project service
+      // cannot parse it.
+      'prisma/**',
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
