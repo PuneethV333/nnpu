@@ -23,6 +23,7 @@ import SectionChips from '@/components/ui/SectionChips';
 import type { SectionSubjectAssignment } from '@/src/types/section';
 import TeacherPickerSheet from './TeacherPickerSheet';
 import CreateTeacherCard from './CreateTeacherCard';
+import CreateAdminCard from './CreateAdminCard';
 import { colors } from '@/constants/theme';
 
 type PickerTarget =
@@ -355,6 +356,11 @@ const StaffingTab = () => {
           a fact about the teacher, not an assignment to the section picked above. */}
       <SectionTitle title="Create teacher" />
       <CreateTeacherCard />
+
+      {/* Outside the per-section block on purpose: an admin is not staffed into a
+          section, so this card is not gated on the section picker above. */}
+      <SectionTitle title="Create admin" />
+      <CreateAdminCard />
     </>
   );
 };
