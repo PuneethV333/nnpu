@@ -11,23 +11,24 @@ import type {
   AssignSubjectsBody,
   SetClassTeacherBody,
 } from '../types/section';
+import type { SectionYearScope } from '../api/sections';
 
-export const useGetMySections = () => {
+export const useGetMySections = (academicYear: SectionYearScope = 'current') => {
   const { isAuthenticated, role } = useAuth();
 
   return useQuery({
-    queryKey: ['my-sections'],
-    queryFn: getMySections,
+    queryKey: ['my-sections', academicYear],
+    queryFn: () => getMySections(academicYear),
     enabled: isAuthenticated && role === 'Teacher',
   });
 };
 
-export const useGetAllSections = () => {
+export const useGetAllSections = (academicYear: SectionYearScope = 'all') => {
   const { isAuthenticated, role } = useAuth();
 
   return useQuery({
-    queryKey: ['all-sections'],
-    queryFn: getAllSections,
+    queryKey: ['all-sections', academicYear],
+    queryFn: () => getAllSections(academicYear),
     enabled: isAuthenticated && (role === 'Teacher' || role === 'Admin'),
   });
 };

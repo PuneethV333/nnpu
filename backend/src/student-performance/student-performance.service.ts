@@ -4,6 +4,7 @@ import { LoggerService } from '@/logger/logger.service';
 import { AttendanceRedisService } from '@/redis/redis.service';
 import { studentPerformanceCacheKey } from '@/common/utils/cache-keys';
 import { toDayKey, zonedToday } from '@/common/utils/date.util';
+import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
 import {
   StudentPerformance,
   StudentPerformanceAttentionItem,
@@ -70,24 +71,31 @@ export class StudentPerformanceService {
   async getStudentPerformanceRoster(): Promise<StudentPerformanceRosterResponse> {
     this.logger.log('[student-performance-roster]');
 
-    const users = await this.prisma.user.findMany({
-      where: { role: 'Student', isActive: true },
-      relationLoadStrategy: 'join',
-      orderBy: { details: { name: 'asc' } },
-      select: {
-        id: true,
-        details: { select: { name: true } },
-        auth: { select: { authId: true } },
-        section: {
+    const currentYearId = await resolveCurrentAcademicYearId(this.prisma);
+    const users = currentYearId
+      ? await this.prisma.user.findMany({
+          where: {
+            role: 'Student',
+            isActive: true,
+            section: { academicYearId: currentYearId },
+          },
+          relationLoadStrategy: 'join',
+          orderBy: { details: { name: 'asc' } },
           select: {
             id: true,
-            name: true,
-            class: { select: { name: true } },
-            academicYear: { select: { label: true } },
+            details: { select: { name: true } },
+            auth: { select: { authId: true } },
+            section: {
+              select: {
+                id: true,
+                name: true,
+                class: { select: { name: true } },
+                academicYear: { select: { label: true } },
+              },
+            },
           },
-        },
-      },
-    });
+        })
+      : [];
 
     const sections = new Map<
       string,

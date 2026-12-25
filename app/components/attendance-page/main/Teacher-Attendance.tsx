@@ -56,7 +56,8 @@ const attendanceErrorMessage = (err: unknown): string => {
 
 const MarkAttendancePage = () => {
   const tabBarClearance = useTabBarClearance();
-  const { data: sections, isLoading: sectionsLoading } = useGetAllSections();
+  const { data: sections, isLoading: sectionsLoading } =
+    useGetAllSections('current');
 
   // `app/(tabs)/classes.tsx` deep-links here with ?sectionId=... so its
   // "Mark Attendance" button lands on the right class instead of showing an

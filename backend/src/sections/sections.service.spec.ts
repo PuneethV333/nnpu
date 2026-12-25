@@ -21,7 +21,9 @@ describe('SectionsService assignments', () => {
     section: {
       findUnique: jest.Mock;
       update: jest.Mock;
+      findMany: jest.Mock;
     };
+    academicYear: { findFirst: jest.Mock };
     subject: { findMany: jest.Mock };
     user: { findMany: jest.Mock };
     sectionSubject: { findMany: jest.Mock; upsert: jest.Mock };
@@ -33,7 +35,12 @@ describe('SectionsService assignments', () => {
 
   beforeEach(async () => {
     prisma = {
-      section: { findUnique: jest.fn(), update: jest.fn() },
+      section: {
+        findUnique: jest.fn(),
+        update: jest.fn(),
+        findMany: jest.fn(),
+      },
+      academicYear: { findFirst: jest.fn() },
       subject: { findMany: jest.fn() },
       user: { findMany: jest.fn() },
       sectionSubject: { findMany: jest.fn(), upsert: jest.fn() },
@@ -364,5 +371,159 @@ describe('SectionsService assignments', () => {
         service.assignSubjects('section-1', dto),
       ).resolves.toBeDefined();
     });
+  });
+});
+
+describe('SectionsService academic-year filtering', () => {
+  const identity = {
+    authId: 'auth-1',
+    role: 'Teacher' as const,
+    jti: 'jti-1',
+    tokenVersion: 0,
+    userId: 'teacher-1',
+    isActive: true,
+    sectionId: null,
+    combinationId: null,
+    language: null,
+    schoolId: 'school-1',
+    classTeacherSectionId: null,
+  };
+
+  const sectionRow = (id: string, academicYearId: string, label: string) => ({
+    id,
+    name: id,
+    session: `SCI-${id}`,
+    classId: `class-${id}`,
+    academicYearId,
+    classTeacherId: null,
+    class: { name: '1 PUC' },
+    academicYear: { label, startDate: new Date('2026-06-01') },
+    _count: { students: 10 },
+  });
+
+  let service: SectionsService;
+  let prisma: {
+    section: { findMany: jest.Mock };
+    academicYear: { findFirst: jest.Mock };
+  };
+  let redis: {
+    get: jest.Mock;
+    set: jest.Mock;
+    del: jest.Mock;
+    delPattern: jest.Mock;
+  };
+
+  beforeEach(() => {
+    prisma = {
+      section: { findMany: jest.fn() },
+      academicYear: { findFirst: jest.fn().mockResolvedValue({ id: 'ay-26' }) },
+    };
+    redis = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn().mockResolvedValue(undefined),
+      del: jest.fn().mockResolvedValue(1),
+      delPattern: jest.fn().mockResolvedValue(1),
+    };
+    service = new SectionsService(
+      prisma as unknown as PrismaService,
+      redis as unknown as SectionsRedisService,
+      redis as unknown as ProfileRedisService,
+      redis as unknown as TimetableRedisService,
+      {
+        log: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      } as unknown as LoggerService,
+    );
+  });
+
+  it('defaults /sections/mine to the current academic year', async () => {
+    prisma.section.findMany.mockResolvedValue([
+      sectionRow('sec-26', 'ay-26', '2026-27'),
+    ]);
+
+    const result = await service.getMySections(identity);
+
+    const call = prisma.section.findMany.mock.calls[0] as unknown as
+      [{ where?: Record<string, unknown> }] | undefined;
+    const where = call?.[0]?.where;
+    expect(where).toMatchObject({ academicYearId: 'ay-26' });
+    expect(result).toHaveLength(1);
+    expect(result[0].academicYearId).toBe('ay-26');
+  });
+
+  it('allows an explicit all-years teacher list', async () => {
+    prisma.section.findMany.mockResolvedValue([
+      sectionRow('sec-25', 'ay-25', '2025-26'),
+      sectionRow('sec-26', 'ay-26', '2026-27'),
+    ]);
+
+    const result = await service.getMySections(identity, {
+      academicYear: 'all',
+    });
+
+    const call = prisma.section.findMany.mock.calls[0] as unknown as
+      [{ where?: Record<string, unknown> }] | undefined;
+    const where = call?.[0]?.where;
+    expect(where).not.toHaveProperty('academicYearId');
+    expect(result).toHaveLength(2);
+  });
+
+  it('filters /sections to the current year only when requested', async () => {
+    prisma.section.findMany.mockResolvedValue([
+      sectionRow('sec-25', 'ay-25', '2025-26'),
+      sectionRow('sec-26', 'ay-26', '2026-27'),
+    ]);
+
+    const result = await service.getAllSections(identity, {
+      academicYear: 'current',
+    });
+
+    expect(result.map((s) => s.id)).toEqual(['sec-26']);
+  });
+
+  it('returns all sections when no filter is requested', async () => {
+    prisma.section.findMany.mockResolvedValue([
+      sectionRow('sec-25', 'ay-25', '2025-26'),
+      sectionRow('sec-26', 'ay-26', '2026-27'),
+    ]);
+
+    const result = await service.getAllSections(identity);
+
+    expect(result).toHaveLength(2);
+  });
+
+  it('filters cached all-sections too', async () => {
+    redis.get.mockResolvedValue([
+      {
+        id: 'sec-25',
+        name: 'sec-25',
+        session: 'SCI-A',
+        className: '1 PUC',
+        academicYearLabel: '2025-26',
+        academicYearStart: 2025,
+        academicYearId: 'ay-25',
+        isClassTeacher: false,
+        studentCount: 0,
+      },
+      {
+        id: 'sec-26',
+        name: 'sec-26',
+        session: 'SCI-A',
+        className: '1 PUC',
+        academicYearLabel: '2026-27',
+        academicYearStart: 2026,
+        academicYearId: 'ay-26',
+        isClassTeacher: false,
+        studentCount: 0,
+      },
+    ]);
+
+    const result = await service.getAllSections(identity, {
+      academicYear: 'current',
+    });
+
+    expect(prisma.section.findMany).not.toHaveBeenCalled();
+    expect(result.map((s) => s.id)).toEqual(['sec-26']);
   });
 });

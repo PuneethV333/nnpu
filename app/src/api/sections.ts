@@ -10,12 +10,22 @@ import {
 } from '@/src/types/section';
 import { api } from './client';
 
-export const getMySections = async (): Promise<SectionArray> => {
-  return sectionArraySchema.parse((await api.get('/sections/mine')).data);
+export type SectionYearScope = 'current' | 'all';
+
+export const getMySections = async (
+  academicYear: SectionYearScope = 'current',
+): Promise<SectionArray> => {
+  return sectionArraySchema.parse(
+    (await api.get('/sections/mine', { params: { academicYear } })).data,
+  );
 };
 
-export const getAllSections = async (): Promise<SectionArray> => {
-  return sectionArraySchema.parse((await api.get('/sections')).data);
+export const getAllSections = async (
+  academicYear: SectionYearScope = 'all',
+): Promise<SectionArray> => {
+  return sectionArraySchema.parse(
+    (await api.get('/sections', { params: { academicYear } })).data,
+  );
 };
 
 /**

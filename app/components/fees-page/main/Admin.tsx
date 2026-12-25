@@ -253,7 +253,7 @@ const FeesPage = () => {
     isLoading: sectionsLoading,
     isError: sectionsError,
     refetch: refetchSections,
-  } = useGetAllSections();
+  } = useGetAllSections('current');
   const { data: dashboard } = useGetAdminDashboard();
 
   const [sectionId, setSectionId] = useState('');

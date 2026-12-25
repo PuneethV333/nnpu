@@ -10,14 +10,20 @@ import {
   type SetClassTeacherResponse,
 } from '@/types/section';
 
+export type SectionYearScope = 'current' | 'all';
+
 /** Sections the signed-in teacher is class teacher of or teaches a subject in. */
-export const getMySections = async (): Promise<Section[]> => {
-  const res = await api.get('/sections/mine');
+export const getMySections = async (
+  academicYear: SectionYearScope = 'current',
+): Promise<Section[]> => {
+  const res = await api.get('/sections/mine', { params: { academicYear } });
   return sectionArraySchema.parse(res.data);
 };
 
-export const getAllSections = async (): Promise<Section[]> => {
-  const res = await api.get('/sections');
+export const getAllSections = async (
+  academicYear: SectionYearScope = 'all',
+): Promise<Section[]> => {
+  const res = await api.get('/sections', { params: { academicYear } });
   return sectionArraySchema.parse(res.data);
 };
 

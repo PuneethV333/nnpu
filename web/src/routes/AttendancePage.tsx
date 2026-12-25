@@ -487,7 +487,7 @@ export default function AttendancePage() {
     isError: sectionsError,
     isFetching: sectionsFetching,
     refetch: refetchSections,
-  } = useGetAllSections();
+  } = useGetAllSections('current');
   const [searchParams] = useSearchParams();
   // Deep links from the teacher home / classes screen land on the right
   // section instead of an empty picker, the same way the app passes

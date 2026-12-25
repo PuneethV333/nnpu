@@ -22,6 +22,8 @@ import {
 } from '@/common/utils/cache-keys';
 import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
 import type { UserRef } from '@/auth/types/auth-user.type';
+import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
+import type { SectionsQueryDto } from './dto/sections-query.dto';
 
 /** Section with student count for sorting. */
 type SectionWithCount = Prisma.SectionGetPayload<{
@@ -42,7 +44,10 @@ export class SectionsService {
     private readonly logger: LoggerService,
   ) {}
 
-  async getMySections(userRef: UserRef): Promise<SectionArray> {
+  async getMySections(
+    userRef: UserRef,
+    query: SectionsQueryDto = {},
+  ): Promise<SectionArray> {
     this.logger.log('[sections-mine]');
 
     const identity = await resolveAuthIdentity(
@@ -52,12 +57,24 @@ export class SectionsService {
     );
     const userId = identity.userId;
 
-    const cacheKey = `sections:teacher:${userId}`;
+    // Daily teaching screens (attendance, marks, classes) should not offer a
+    // section from a finished academic year: its roster is gone or archived,
+    // and picking it by mistake silently navigates to a dead section.
+    const includeAllYears = query.academicYear === 'all';
+    const currentYearId = includeAllYears
+      ? null
+      : await resolveCurrentAcademicYearId(this.prisma);
+    const cacheKey = `sections:teacher:${userId}:${
+      includeAllYears ? 'all' : (currentYearId ?? 'none')
+    }`;
     const cached = await this.sectionsRedis.get<SectionArray>(cacheKey);
     if (cached) return cached;
 
     const sections = await this.prisma.section.findMany({
       where: {
+        ...(includeAllYears
+          ? {}
+          : { academicYearId: currentYearId ?? '__no_current_year__' }),
         OR: [
           { classTeacherId: userId },
           // Teachers now hold a subject through the `SectionSubjectTeacher` join
@@ -94,7 +111,10 @@ export class SectionsService {
     return result;
   }
 
-  async getAllSections(userRef: UserRef): Promise<SectionArray> {
+  async getAllSections(
+    userRef: UserRef,
+    query: SectionsQueryDto = {},
+  ): Promise<SectionArray> {
     this.logger.log('[sections-all]');
 
     // `isClassTeacher` is per-caller: the shared list cannot cache one
@@ -108,13 +128,22 @@ export class SectionsService {
 
     const classTeacherSectionId = identity.classTeacherSectionId;
 
+    const currentOnly = query.academicYear === 'current';
+    const currentYearId = currentOnly
+      ? await resolveCurrentAcademicYearId(this.prisma)
+      : null;
+
     const cacheKey = ALL_SECTIONS_CACHE_KEY;
     const cached = await this.sectionsRedis.get<SectionArray>(cacheKey);
     if (cached) {
-      return cached.map((section) => ({
-        ...section,
-        isClassTeacher: section.id === classTeacherSectionId,
-      }));
+      return cached
+        .filter(
+          (section) => !currentOnly || section.academicYearId === currentYearId,
+        )
+        .map((section) => ({
+          ...section,
+          isClassTeacher: section.id === classTeacherSectionId,
+        }));
     }
 
     const sections = await this.prisma.section.findMany({
@@ -146,10 +175,14 @@ export class SectionsService {
 
     await this.sectionsRedis.set<SectionArray>(cacheKey, result, 300);
 
-    return result.map((section) => ({
-      ...section,
-      isClassTeacher: section.id === classTeacherSectionId,
-    }));
+    return result
+      .filter(
+        (section) => !currentOnly || section.academicYearId === currentYearId,
+      )
+      .map((section) => ({
+        ...section,
+        isClassTeacher: section.id === classTeacherSectionId,
+      }));
   }
 
   /**

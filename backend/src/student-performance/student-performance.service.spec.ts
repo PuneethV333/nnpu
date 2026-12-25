@@ -539,6 +539,9 @@ describe('StudentPerformanceService', () => {
 describe('StudentPerformanceService roster', () => {
   it('lists active students with auth IDs and unique sections', async () => {
     const prisma = {
+      academicYear: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'ay-1' }),
+      },
       user: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -584,6 +587,15 @@ describe('StudentPerformanceService roster', () => {
 
     const result = await service.getStudentPerformanceRoster();
 
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          role: 'Student',
+          isActive: true,
+          section: { academicYearId: 'ay-1' },
+        },
+      }),
+    );
     expect(result.sections).toEqual([
       {
         id: 'sec-1',

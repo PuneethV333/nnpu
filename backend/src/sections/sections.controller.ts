@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -23,6 +24,7 @@ import { SectionsService } from './sections.service';
 import {
   AssignSubjectsDto,
   SectionIdParamDto,
+  SectionsQueryDto,
   SetClassTeacherDto,
 } from './dto';
 
@@ -39,16 +41,22 @@ export class SectionsController {
     summary:
       'Sections the current teacher can mark attendance for (class-teacher of, or teaches a subject in)',
   })
-  getMySections(@CurrentUser() user: JwtPayload) {
-    return this.sectionsService.getMySections(user);
+  getMySections(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: SectionsQueryDto,
+  ) {
+    return this.sectionsService.getMySections(user, query);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('Teacher', 'Admin')
   @Get()
   @ApiOperation({ summary: 'All sections (Teacher or Admin)' })
-  getAllSections(@CurrentUser() user: JwtPayload) {
-    return this.sectionsService.getAllSections(user);
+  getAllSections(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: SectionsQueryDto,
+  ) {
+    return this.sectionsService.getAllSections(user, query);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

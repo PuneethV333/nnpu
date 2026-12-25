@@ -213,7 +213,7 @@ export default function FeesPage() {
     isLoading: sectionsLoading,
     isError: sectionsError,
     refetch: refetchSections,
-  } = useGetAllSections();
+  } = useGetAllSections('current');
   const { data: dashboard } = useAdminDashboard();
 
   const [sectionId, setSectionId] = useState('');
