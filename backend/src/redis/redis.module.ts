@@ -19,7 +19,7 @@ const redisFactory = (
 ): Redis => {
   const spec = REDIS_MODULE_SPECS[moduleKey];
   const moduleUrl = config.get<string>(spec.urlEnv)?.trim();
-  const url = moduleUrl || config.get<string>('REDIS_URL');
+  const url = moduleUrl || config.get<string>('REDIS_URL')?.trim();
   if (!url) {
     throw new Error(
       `[redis:${spec.label}] neither ${spec.urlEnv} nor REDIS_URL is configured`,

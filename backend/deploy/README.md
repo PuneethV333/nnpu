@@ -22,15 +22,15 @@ written to disk) and mounted into Cloud Run with `--set-secrets`.
 |---|---|
 | `DATABASE_URL` | Neon **pooled** connection string (host includes `-pooler`). Runtime app uses this. |
 | `JWT_SECRET` | At least 32 random characters (`openssl rand -base64 48`). |
-| `REDIS_URL` | Managed Redis URL, e.g. Upstash `rediss://default:...@host:port`. Base fallback for per-module caches and shared rate limiting. |
-| `REDIS_AUTH_URL` | Optional dedicated Redis URL for auth key blacklists/lockouts. Falls back to `REDIS_URL`. |
-| `REDIS_PROFILE_URL` | Optional dedicated Redis URL for profile/`me:*` cache. Falls back to `REDIS_URL`. |
-| `REDIS_TIMETABLE_URL` | Optional dedicated Redis URL for timetable cache. Falls back to `REDIS_URL`. |
-| `REDIS_ATTENDANCE_URL` | Optional dedicated Redis URL for attendance cache. Falls back to `REDIS_URL`. |
-| `REDIS_CALENDAR_URL` | Optional dedicated Redis URL for calendar cache. Falls back to `REDIS_URL`. |
-| `REDIS_ANNOUNCEMENT_URL` | Optional dedicated Redis URL for announcement cache. Falls back to `REDIS_URL`. |
-| `REDIS_SECTIONS_URL` | Optional dedicated Redis URL for sections cache. Falls back to `REDIS_URL`. |
-| `REDIS_THROTTLE_URL` | Optional dedicated Redis URL for shared rate limiting. Falls back to `REDIS_URL`. |
+| `REDIS_AUTH_URL` | Dedicated Redis URL for auth key blacklists/lockouts. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_PROFILE_URL` | Dedicated Redis URL for profile/`me:*` cache. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_TIMETABLE_URL` | Dedicated Redis URL for timetable cache. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_ATTENDANCE_URL` | Dedicated Redis URL for attendance cache. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_CALENDAR_URL` | Dedicated Redis URL for calendar cache. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_ANNOUNCEMENT_URL` | Dedicated Redis URL for announcement cache. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_SECTIONS_URL` | Dedicated Redis URL for sections cache. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_THROTTLE_URL` | Dedicated Redis URL for shared rate limiting. Falls back to `REDIS_URL` if omitted. |
+| `REDIS_URL` | Optional shared fallback URL, e.g. Upstash `rediss://default:...@host:port`. Use it only when not supplying every per-module URL above; each module needs either its own URL or this fallback. |
 | `FIREBASE_PRIVATE_KEY` | Firebase service-account private key, literal `\n` escapes preserved. |
 | `FIREBASE_PROJECT_ID` | Firebase project ID. |
 | `FIREBASE_CLIENT_EMAIL` | Firebase service-account email. |
@@ -86,14 +86,16 @@ Set via `--set-env-vars` in `deploy.sh`:
    # Optional: export JWT_ACCESS_EXPIRES_IN, SMTP_HOST, MAX_INSTANCES, DB_POOL_MAX,
    # SLOW_REQUEST_MS, SLOW_QUERY_MS, REDIS_<MODULE>_DB
    ```
-3. Export the required secrets (`DATABASE_URL`, `JWT_SECRET`, `REDIS_URL`,
+3. Export the required secrets (`DATABASE_URL`, `JWT_SECRET`,
+   `REDIS_AUTH_URL` … `REDIS_SECTIONS_URL`, `REDIS_THROTTLE_URL`,
    `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`,
    `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
    `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SCHEDULER_SA_EMAIL`) or enter them
-   at the hidden prompts. Optionally export `CORS_ORIGINS`, `DIRECT_URL`, any
-   `REDIS_<MODULE>_URL` / `REDIS_THROTTLE_URL` overrides, and
+   at the hidden prompts. Optionally export `CORS_ORIGINS`, `DIRECT_URL`,
+   `REDIS_URL` (shared fallback instead of per-module URLs), and
    `REDIS_<MODULE>_DB` database numbers (see `.env.example`); optional secrets
-   are skipped when unset so each module falls back to `REDIS_URL`.
+   are skipped when unset. Every module needs either its own URL or
+   `REDIS_URL`, or deployment stops with an error.
 4. Install backend dependencies locally (`cd backend && npm ci`) so
    `deploy.sh` can run `prisma migrate deploy`. Optionally export `DIRECT_URL`
    (Neon direct connection string); otherwise `deploy.sh` falls back to the

@@ -815,9 +815,9 @@ SLOW_QUERY_MS="${SLOW_QUERY_MS:-200}"
 SECRET_NAMES=(
   DATABASE_URL
   JWT_SECRET
+  # Optional shared fallback Redis URL; skipped when unset. Per-module URLs
+  # below are preferred, and each module falls back to REDIS_URL if omitted.
   REDIS_URL
-  # Optional per-module Redis URLs. Empty ones are skipped; the app falls back
-  # to REDIS_URL (and REDIS_<MODULE>_DB below) when omitted.
   REDIS_AUTH_URL
   REDIS_PROFILE_URL
   REDIS_TIMETABLE_URL
@@ -949,7 +949,7 @@ upsert_scheduler_job() {
 ACTIVE_SECRETS=()
 for secret in "${SECRET_NAMES[@]}"; do
   case "${secret}" in
-    CORS_ORIGINS|DIRECT_URL|REDIS_AUTH_URL|REDIS_PROFILE_URL|REDIS_TIMETABLE_URL|REDIS_ATTENDANCE_URL|REDIS_CALENDAR_URL|REDIS_ANNOUNCEMENT_URL|REDIS_SECTIONS_URL|REDIS_THROTTLE_URL)
+    CORS_ORIGINS|DIRECT_URL|REDIS_URL|REDIS_AUTH_URL|REDIS_PROFILE_URL|REDIS_TIMETABLE_URL|REDIS_ATTENDANCE_URL|REDIS_CALENDAR_URL|REDIS_ANNOUNCEMENT_URL|REDIS_SECTIONS_URL|REDIS_THROTTLE_URL)
       if [[ -z "${!secret:-}" ]]; then
         echo "Skipping optional ${secret} (not set)."
         continue
@@ -989,6 +989,17 @@ for redis_db_var in \
   REDIS_CALENDAR_DB REDIS_ANNOUNCEMENT_DB REDIS_SECTIONS_DB REDIS_THROTTLE_DB; do
   if [[ -n "${!redis_db_var:-}" ]] && ! [[ "${!redis_db_var}" =~ ^([0-9]|1[0-5])$ ]]; then
     echo "ERROR: ${redis_db_var} must be an integer between 0 and 15." >&2
+    exit 1
+  fi
+done
+
+# Every module client must have a URL: either its own REDIS_<MODULE>_URL or
+# the optional shared REDIS_URL fallback.
+for redis_url_var in \
+  REDIS_AUTH_URL REDIS_PROFILE_URL REDIS_TIMETABLE_URL REDIS_ATTENDANCE_URL \
+  REDIS_CALENDAR_URL REDIS_ANNOUNCEMENT_URL REDIS_SECTIONS_URL REDIS_THROTTLE_URL; do
+  if [[ -z "${!redis_url_var:-}" && -z "${REDIS_URL:-}" ]]; then
+    echo "ERROR: ${redis_url_var} or REDIS_URL must be set." >&2
     exit 1
   fi
 done

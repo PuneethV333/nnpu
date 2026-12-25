@@ -12,7 +12,14 @@
 # #                               IAM Service Account Admin, Project IAM Admin
 # #   DATABASE_URL            - Neon pooled connection string
 # #   JWT_SECRET              - 32+ char random string
-# #   REDIS_URL               - Upstash/Redis URL (rediss://...)
+# #   REDIS_AUTH_URL          - Upstash/Redis URL for auth (rediss://...)
+# #   REDIS_PROFILE_URL       - Upstash/Redis URL for profile cache
+# #   REDIS_TIMETABLE_URL     - Upstash/Redis URL for timetable cache
+# #   REDIS_ATTENDANCE_URL    - Upstash/Redis URL for attendance cache
+# #   REDIS_CALENDAR_URL      - Upstash/Redis URL for calendar cache
+# #   REDIS_ANNOUNCEMENT_URL  - Upstash/Redis URL for announcement cache
+# #   REDIS_SECTIONS_URL      - Upstash/Redis URL for sections cache
+# #   REDIS_THROTTLE_URL      - Upstash/Redis URL for rate limiting
 # #   FIREBASE_PRIVATE_KEY    - Firebase service account private key (with literal \n)
 # #   RAZORPAY_KEY_SECRET     - Razorpay API key secret
 # #   RAZORPAY_WEBHOOK_SECRET - Razorpay webhook signing secret
@@ -129,7 +136,14 @@
 #           # --- Secrets (Secret Manager) ---
 #           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 #           JWT_SECRET: ${{ secrets.JWT_SECRET }}
-#           REDIS_URL: ${{ secrets.REDIS_URL }}
+#           REDIS_AUTH_URL: ${{ secrets.REDIS_AUTH_URL }}
+#           REDIS_PROFILE_URL: ${{ secrets.REDIS_PROFILE_URL }}
+#           REDIS_TIMETABLE_URL: ${{ secrets.REDIS_TIMETABLE_URL }}
+#           REDIS_ATTENDANCE_URL: ${{ secrets.REDIS_ATTENDANCE_URL }}
+#           REDIS_CALENDAR_URL: ${{ secrets.REDIS_CALENDAR_URL }}
+#           REDIS_ANNOUNCEMENT_URL: ${{ secrets.REDIS_ANNOUNCEMENT_URL }}
+#           REDIS_SECTIONS_URL: ${{ secrets.REDIS_SECTIONS_URL }}
+#           REDIS_THROTTLE_URL: ${{ secrets.REDIS_THROTTLE_URL }}
 #           FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
 #           RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
 #           RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
@@ -214,7 +228,14 @@
 #                               IAM Service Account Admin, Project IAM Admin
 #   DATABASE_URL            - Neon pooled connection string
 #   JWT_SECRET              - 32+ char random string
-#   REDIS_URL               - Upstash/Redis URL (rediss://...)
+#   REDIS_AUTH_URL          - Upstash/Redis URL for auth (rediss://...)
+#   REDIS_PROFILE_URL       - Upstash/Redis URL for profile cache
+#   REDIS_TIMETABLE_URL     - Upstash/Redis URL for timetable cache
+#   REDIS_ATTENDANCE_URL    - Upstash/Redis URL for attendance cache
+#   REDIS_CALENDAR_URL      - Upstash/Redis URL for calendar cache
+#   REDIS_ANNOUNCEMENT_URL  - Upstash/Redis URL for announcement cache
+#   REDIS_SECTIONS_URL      - Upstash/Redis URL for sections cache
+#   REDIS_THROTTLE_URL      - Upstash/Redis URL for rate limiting
 #   FIREBASE_PRIVATE_KEY    - Firebase service account private key (with literal \n)
 #   RAZORPAY_KEY_SECRET     - Razorpay API key secret
 #   RAZORPAY_WEBHOOK_SECRET - Razorpay webhook signing secret
@@ -334,7 +355,14 @@ jobs:
           # --- Stored in Secret Manager by deploy.sh ---
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          REDIS_URL: ${{ secrets.REDIS_URL }}
+          REDIS_AUTH_URL: ${{ secrets.REDIS_AUTH_URL }}
+          REDIS_PROFILE_URL: ${{ secrets.REDIS_PROFILE_URL }}
+          REDIS_TIMETABLE_URL: ${{ secrets.REDIS_TIMETABLE_URL }}
+          REDIS_ATTENDANCE_URL: ${{ secrets.REDIS_ATTENDANCE_URL }}
+          REDIS_CALENDAR_URL: ${{ secrets.REDIS_CALENDAR_URL }}
+          REDIS_ANNOUNCEMENT_URL: ${{ secrets.REDIS_ANNOUNCEMENT_URL }}
+          REDIS_SECTIONS_URL: ${{ secrets.REDIS_SECTIONS_URL }}
+          REDIS_THROTTLE_URL: ${{ secrets.REDIS_THROTTLE_URL }}
           FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
           RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
           RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}

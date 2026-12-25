@@ -56,10 +56,11 @@ import { ObservabilityModule } from './observability/observability.module';
         NODE_ENV: Joi.string()
           .valid('development', 'dev', 'test', 'production')
           .required(),
-        REDIS_URL: Joi.string().required(),
-        // Per-module Redis (optional). Each module gets its own ioredis client;
-        // these fields point it at a dedicated Redis database or instance.
-        // When omitted the module falls back to REDIS_URL and the URL's own DB.
+        // Optional shared fallback. Per-module URLs below are preferred; a
+        // module only falls back to REDIS_URL when its own URL is blank.
+        REDIS_URL: Joi.string().allow('').optional(),
+        // Per-module Redis. Each module gets its own ioredis client; these
+        // fields point it at a dedicated Redis database or instance.
         REDIS_AUTH_URL: Joi.string().allow('').optional(),
         REDIS_PROFILE_URL: Joi.string().allow('').optional(),
         REDIS_TIMETABLE_URL: Joi.string().allow('').optional(),
@@ -185,25 +186,35 @@ import { ObservabilityModule } from './observability/observability.module';
     ThrottlerModule.forRootAsync({
       imports: [LoggerModule],
       inject: [ConfigService, LoggerService],
-      useFactory: (config: ConfigService, logger: LoggerService) => ({
-        throttlers: [
-          {
-            // 100 requests/minute is deliberately generous for normal app use.
-            // Sensitive routes retain their tighter @Throttle() overrides.
-            ttl: 60_000,
-            limit: 100,
-            blockDuration: 60_000,
-          },
-        ],
-        // Shared Redis store so limits are enforced across Cloud Run
-        // instances. Redis outages fail open inside the storage wrapper.
-        storage: createRedisThrottlerStorage(
+      useFactory: (config: ConfigService, logger: LoggerService) => {
+        const redisUrl =
           config.get<string>('REDIS_THROTTLE_URL')?.trim() ||
-            (config.get<string>('REDIS_URL') as string),
-          logger,
-          config.get<number>('REDIS_THROTTLE_DB') ?? 0,
-        ),
-      }),
+          config.get<string>('REDIS_URL')?.trim();
+        if (!redisUrl) {
+          throw new Error(
+            'REDIS_THROTTLE_URL or REDIS_URL must be configured for rate limiting',
+          );
+        }
+
+        return {
+          throttlers: [
+            {
+              // 100 requests/minute is deliberately generous for normal app use.
+              // Sensitive routes retain their tighter @Throttle() overrides.
+              ttl: 60_000,
+              limit: 100,
+              blockDuration: 60_000,
+            },
+          ],
+          // Shared Redis store so limits are enforced across Cloud Run
+          // instances. Redis outages fail open inside the storage wrapper.
+          storage: createRedisThrottlerStorage(
+            redisUrl,
+            logger,
+            config.get<number>('REDIS_THROTTLE_DB') ?? 0,
+          ),
+        };
+      },
     }),
     InternalModule,
     AuthModule,
