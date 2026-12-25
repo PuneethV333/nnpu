@@ -277,7 +277,7 @@ const SingleStudentCard = () => {
 
       {!schoolId ? (
         <p className="text-xs text-warning">
-          Your account came back without a school id, so a student cannot be
+          Your account came back without a college id, so a student cannot be
           created right now.
         </p>
       ) : null}

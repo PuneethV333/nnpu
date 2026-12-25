@@ -107,7 +107,7 @@ export const CreateAdminCard = () => {
 
       {!schoolId ? (
         <p className="text-xs text-warning">
-          Your account came back without a school id, so an admin cannot be
+          Your account came back without a college id, so an admin cannot be
           created right now.
         </p>
       ) : null}

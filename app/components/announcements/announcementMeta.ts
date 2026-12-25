@@ -20,8 +20,8 @@ export const TYPE_ORDER: AnnouncementType[] = [
 ];
 
 export const AUDIENCE_COPY: Record<AnnouncementAudience, { label: string; hint: string }> = {
-  Global: { label: 'Everyone', hint: 'Visible to every school.' },
-  School: { label: 'My school', hint: 'Visible to everyone in your school.' },
+  Global: { label: 'Everyone', hint: 'Visible to every college.' },
+  School: { label: 'My college', hint: 'Visible to everyone in your college.' },
   Section: { label: 'One section', hint: 'Visible only to students and teachers of a single section.' },
 };
 

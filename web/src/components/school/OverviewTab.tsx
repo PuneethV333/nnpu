@@ -56,7 +56,7 @@ export const OverviewTab = () => {
   if (isError) {
     return (
       <ErrorState
-        title="Couldn't load school data"
+        title="Couldn't load college data"
         subtitle="Check your connection and try again."
         onRetry={() => void refetch()}
       />
@@ -117,7 +117,7 @@ export const OverviewTab = () => {
           <Card>
             <EmptyState
               title="No sections created yet"
-              subtitle="Sections appear once the school creates them."
+              subtitle="Sections appear once the college creates them."
             />
           </Card>
         ) : (

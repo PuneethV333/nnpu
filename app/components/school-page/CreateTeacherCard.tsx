@@ -246,7 +246,7 @@ const CreateTeacherCard = () => {
 
       {!schoolId ? (
         <Text className="text-xs text-amber-600 mt-2">
-          Your account came back without a school id, so a teacher cannot be
+          Your account came back without a college id, so a teacher cannot be
           created right now.
         </Text>
       ) : null}

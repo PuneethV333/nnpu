@@ -441,7 +441,7 @@ const AnnouncementForm = ({ initial = null, onClose }: Props) => {
           <Text className="text-xs text-gray-400 mt-2 mb-4">
             {AUDIENCE_COPY[audience].hint}
             {!hasSchool
-              ? ' Your account has no school assigned, so School-wide posts are unavailable.'
+              ? ' Your account has no college assigned, so College-wide posts are unavailable.'
               : ''}
           </Text>
 

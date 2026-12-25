@@ -454,7 +454,7 @@ export const AnnouncementFormModal = ({
               <p className="mt-2 text-xs text-subtle">
                 {AUDIENCE_COPY[audience].hint}
                 {!hasSchool
-                  ? ' Your account has no school assigned, so School-wide posts are unavailable.'
+                  ? ' Your account has no college assigned, so College-wide posts are unavailable.'
                   : ''}
               </p>
             </div>

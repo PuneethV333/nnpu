@@ -263,7 +263,7 @@ const Admin = () => {
 
             <Text className="px-4 mt-4 text-xs text-gray-400 leading-4">
               Marking attendance for a section is open to Teachers and Admins.
-              This screen shows school-wide coverage only.
+              This screen shows college-wide coverage only.
             </Text>
           </>
         )}

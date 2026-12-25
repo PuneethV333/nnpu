@@ -32,10 +32,10 @@ export const AUDIENCE_COPY: Record<
   'Global' | 'School' | 'Section',
   { label: string; hint: string }
 > = {
-  Global: { label: 'Everyone', hint: 'Visible to every school.' },
+  Global: { label: 'Everyone', hint: 'Visible to every college.' },
   School: {
-    label: 'My school',
-    hint: 'Visible to everyone in your school.',
+    label: 'My college',
+    hint: 'Visible to everyone in your college.',
   },
   Section: {
     label: 'One section',

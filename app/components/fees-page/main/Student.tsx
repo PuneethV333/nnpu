@@ -189,7 +189,7 @@ const FeesPage = () => {
           <EmptyState
             icon="file-text"
             title="No invoices yet"
-            subtitle="Fee invoices published by the school will appear here."
+            subtitle="Fee invoices published by the college will appear here."
           />
         ) : (
           <>

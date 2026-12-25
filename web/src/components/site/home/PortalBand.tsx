@@ -39,7 +39,7 @@ export const PortalBand = () => (
           description="Students and parents sign in with the student’s School ID to the same system teachers use in class. Attendance is marked every working day, marks appear as each test is evaluated, and fee receipts and notices arrive without a paper circular."
         />
         <Link to="/login" className={cn(buttonOnDarkClass, 'mt-8')}>
-          Open the school portal
+          Open the college portal
           <ArrowUpRight className="size-4" aria-hidden="true" />
         </Link>
       </Reveal>

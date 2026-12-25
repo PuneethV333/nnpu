@@ -39,7 +39,7 @@ const ACTIONS: Action[] = [
     color: '#4F46E5',
   },
   { to: '/fees', label: 'Manage fees', icon: Wallet, color: '#D97706' },
-  { to: '/school', label: 'Manage school', icon: Building2, color: '#16A34A' },
+  { to: '/school', label: 'Manage college', icon: Building2, color: '#16A34A' },
   { to: '/timetable', label: 'Timetable', icon: Clock, color: '#0891B2' },
   { to: '/calendar-admin', label: 'Calendar', icon: Calendar, color: '#7C3AED' },
   {

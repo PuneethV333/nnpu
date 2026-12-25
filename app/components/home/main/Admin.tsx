@@ -29,7 +29,7 @@ const QUICK_ACTIONS: QuickAction[] = [
   // pointed at a route they cannot open.
   { label: "Announcements", icon: "megaphone-outline", color: "#4F46E5", route: "/(tabs)/announcements" },
   { label: "Manage Fees", icon: "cash-outline", color: "#D97706", route: "/(tabs)/fees" },
-  { label: "Manage School", icon: "business-outline", color: "#16A34A", route: "/(tabs)/school" },
+  { label: "Manage College", icon: "business-outline", color: "#16A34A", route: "/(tabs)/school" },
   { label: "Timetable", icon: "time-outline", color: "#0891B2", route: "/(tabs)/timetable-admin" },
   { label: "Calendar", icon: "calendar-outline", color: "#7C3AED", route: "/(tabs)/calendar-admin" },
   { label: "New Year Setup", icon: "sparkles-outline", color: "#0D9488", route: "/(tabs)/year-setup" },
