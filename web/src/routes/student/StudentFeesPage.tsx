@@ -121,7 +121,7 @@ export default function StudentFeesPage() {
         amount: order.amount,
         currency: order.currency,
         order_id: order.orderId,
-        name: 'School Fees',
+        name: 'College Fees',
         description: invoice.description ?? 'Fee Payment',
         theme: { color: '#2563EB' },
       });
@@ -227,7 +227,7 @@ export default function StudentFeesPage() {
           <EmptyState
             icon={FileText}
             title="No invoices yet"
-            subtitle="Fee invoices published by the school will appear here."
+            subtitle="Fee invoices published by the college will appear here."
           />
         </Card>
       ) : (

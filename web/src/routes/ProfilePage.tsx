@@ -57,7 +57,7 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Profile" subtitle="Your account and school details" />
+      <PageHeader title="Profile" subtitle="Your account and college details" />
 
       <Card className="flex flex-col items-center px-6 py-8 text-center">
         <button

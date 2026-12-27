@@ -366,7 +366,7 @@ const FeesPage = () => {
             {formatMoney(dashboard?.fees.amountPending ?? 0)}
           </Text>
           <Text className="text-xs text-gray-400 mt-1">
-            Across all unpaid invoices in the school
+            Across all unpaid invoices in the college
           </Text>
         </View>
 

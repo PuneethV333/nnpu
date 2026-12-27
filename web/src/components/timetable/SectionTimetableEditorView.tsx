@@ -492,13 +492,13 @@ export const SectionTimetableEditorView = ({
         <EmptyState
           icon={BookOpen}
           title="No subjects assigned"
-          subtitle="Assign subjects and teachers to this section in Manage School → Staffing before building its timetable."
+          subtitle="Assign subjects and teachers to this section in Manage College → Staffing before building its timetable."
           action={
             <Link
               to="/school"
               className="inline-flex h-11 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-white transition hover:bg-accent-strong"
             >
-              Open Manage School
+              Open Manage College
             </Link>
           }
         />

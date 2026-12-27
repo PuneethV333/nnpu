@@ -110,7 +110,7 @@ export default function StudentTimetablePage() {
 
       {isSunday ? (
         <Banner tone="info" title="No classes today">
-          The school does not run on Sundays. Pick a day below to see the
+          The college does not run on Sundays. Pick a day below to see the
           week&apos;s schedule.
         </Banner>
       ) : null}
@@ -123,7 +123,7 @@ export default function StudentTimetablePage() {
             <EmptyState
               icon={CalendarOff}
               title="Timetable isn't available yet"
-              subtitle="Your section or combination may not be set up. Contact the school office if this continues."
+              subtitle="Your section or combination may not be set up. Contact the college office if this continues."
               action={
                 <Button
                   variant="secondary"

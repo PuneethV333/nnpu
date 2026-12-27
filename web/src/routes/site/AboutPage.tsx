@@ -84,7 +84,7 @@ export default function AboutPage() {
               </p>
               <p>
                 We are located on 80 Feet Road in Valagerahalli, Kengeri
-                Satellite Town, and run our own school management system — the
+                Satellite Town, and run our own college management system — the
                 NNPU Academy portal — which keeps attendance, marks and fees
                 visible to students and parents.
               </p>
@@ -128,7 +128,7 @@ export default function AboutPage() {
                 </h3>
                 <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
                   Two unit tests, a mid-term examination, pre-boards and the PU
-                  Board examinations — with the school calendar for each one.
+                  Board examinations — with the college calendar for each one.
                 </p>
               </div>
               <Link

@@ -208,7 +208,7 @@ export const SiteHeader = () => {
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-card px-4 py-3 text-sm font-semibold text-primary"
               >
                 <LogIn className="size-4" aria-hidden="true" />
-                School portal
+                College portal
               </Link>
             </div>
           </div>

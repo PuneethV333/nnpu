@@ -79,7 +79,7 @@ const Classes = () => {
           <EmptyState
             icon="book-open"
             title="No sections yet"
-            subtitle="Sections appear once the school creates them."
+            subtitle="Sections appear once the college creates them."
           />
         ) : (
           <>

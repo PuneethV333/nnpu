@@ -191,7 +191,7 @@ const CreateTeacherCard = () => {
           label="Email"
           value={email}
           onChangeText={setEmail}
-          placeholder="name@school.example"
+          placeholder="name@college.example"
           maxLength={120}
           autoCapitalize="none"
           keyboardType="email-address"

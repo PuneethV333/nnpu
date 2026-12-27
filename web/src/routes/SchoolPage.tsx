@@ -21,7 +21,7 @@ const TABS: { value: SchoolTab; label: string }[] = [
 ];
 
 export default function SchoolPage() {
-  usePageTitle('School');
+  usePageTitle('College');
   const { user } = useAuth();
   const [tab, setTab] = useState<SchoolTab>('overview');
 
@@ -29,7 +29,7 @@ export default function SchoolPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="School" subtitle={school?.name ?? 'Your school'} />
+      <PageHeader title="College" subtitle={school?.name ?? 'Your college'} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <StatCard label="Students" value={school?.noOfStudents ?? 0} />

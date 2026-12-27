@@ -296,7 +296,7 @@ const SetupConfigureStep = ({
         />
         <Text className="text-[11px] text-gray-400 leading-4 pb-2 pt-1">
           2nd PUC sections are created automatically when you promote students
-          in Manage School → Year-end.
+          in Manage College → Year-end.
         </Text>
       </Card>
 

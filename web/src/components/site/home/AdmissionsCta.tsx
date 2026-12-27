@@ -11,7 +11,7 @@ export const AdmissionsCta = () => (
       <Reveal>
         <SectionHead
           eyebrow="Admissions"
-          title="Four steps from enquiry to School ID."
+          title="Four steps from enquiry to College ID."
           description="Admissions for the 2026–27 academic year are open. Most families complete the whole process in a single visit to the campus."
           action={{ label: 'How admissions work', to: '/admissions' }}
         />

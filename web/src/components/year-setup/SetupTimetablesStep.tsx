@@ -133,7 +133,7 @@ export const SetupTimetablesStep = ({
 
       {unstaffedCount > 0 ? (
         <Banner tone="warning" title="Some sections have no subjects yet">
-          {`${unstaffedCount} section${unstaffedCount === 1 ? '' : 's'} have no subjects assigned. Assign subjects and teachers in Manage School → Staffing before building their timetable.`}
+          {`${unstaffedCount} section${unstaffedCount === 1 ? '' : 's'} have no subjects assigned. Assign subjects and teachers in Manage College → Staffing before building their timetable.`}
         </Banner>
       ) : null}
 
@@ -200,7 +200,7 @@ export const SetupTimetablesStep = ({
             onClick={() => navigate('/school')}
             className="w-full"
           >
-            Open Manage School → Staffing
+            Open Manage College → Staffing
           </Button>
         ) : null}
         <Button

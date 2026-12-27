@@ -139,7 +139,7 @@ const SetupTimetablesStep = ({
       {unstaffedCount > 0 ? (
         <View className="mx-4 mt-3">
           <Banner tone="warning" title="Some sections have no subjects yet">
-            {`${unstaffedCount} section${unstaffedCount === 1 ? '' : 's'} have no subjects assigned. Assign subjects and teachers in Manage School → Staffing before building their timetable.`}
+            {`${unstaffedCount} section${unstaffedCount === 1 ? '' : 's'} have no subjects assigned. Assign subjects and teachers in Manage College → Staffing before building their timetable.`}
           </Banner>
         </View>
       ) : null}
@@ -207,7 +207,7 @@ const SetupTimetablesStep = ({
       <View className="mx-4 mt-5" style={{ gap: 10 }}>
         {unstaffedCount > 0 ? (
           <PrimaryButton
-            label="Open Manage School → Staffing"
+            label="Open Manage College → Staffing"
             tone="neutral"
             icon="users"
             onPress={() => router.push('/(tabs)/school')}

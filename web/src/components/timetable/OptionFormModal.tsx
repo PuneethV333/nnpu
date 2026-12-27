@@ -172,7 +172,7 @@ export const OptionFormModal = ({
                 <p className="text-xs leading-5 text-[#92400E]">
                   No teacher is assigned to {subject.name} in this section. You
                   can save this option without a teacher, or assign one in
-                  School → Staffing.
+                  College → Staffing.
                 </p>
               ) : (
                 <>

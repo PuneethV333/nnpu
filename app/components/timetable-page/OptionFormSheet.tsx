@@ -165,7 +165,7 @@ const OptionFormSheet = ({
           {subject.teachers.length === 0 ? (
             <Text className="text-xs text-amber-700 leading-4 mb-4">
               No teacher is assigned to {subject.name} in this section. You can
-              save this option without a teacher, or assign one in School →
+              save this option without a teacher, or assign one in College →
               Staffing.
             </Text>
           ) : (

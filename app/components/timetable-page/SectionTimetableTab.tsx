@@ -454,9 +454,9 @@ export const SectionTimetableEditorView = ({
       <EmptyState
         icon="book-open"
         title="No subjects assigned"
-        subtitle="Assign subjects and teachers to this section in Manage School → Staffing before building its timetable."
+        subtitle="Assign subjects and teachers to this section in Manage College → Staffing before building its timetable."
         onRetry={() => router.push('/(tabs)/school')}
-        retryLabel="Open Manage School"
+        retryLabel="Open Manage College"
       />
     );
   }

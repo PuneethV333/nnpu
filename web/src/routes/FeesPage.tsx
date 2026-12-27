@@ -316,7 +316,7 @@ export default function FeesPage() {
           {formatMoney(dashboard?.fees.amountPending ?? 0)}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Across all unpaid invoices in the school
+          Across all unpaid invoices in the college
         </p>
       </Card>
 
@@ -366,7 +366,7 @@ export default function FeesPage() {
           <Card>
             <EmptyState
               title="No sections yet"
-              subtitle="Sections appear once the school creates them."
+              subtitle="Sections appear once the college creates them."
             />
           </Card>
         ) : (

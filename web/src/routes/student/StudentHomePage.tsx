@@ -162,7 +162,7 @@ export default function StudentHomePage() {
               <EmptyState
                 icon={Clock}
                 title="Timetable isn't available yet"
-                subtitle="Your section or combination may not be set up. Contact the school office if this continues."
+                subtitle="Your section or combination may not be set up. Contact the college office if this continues."
               />
             ) : (
               <ErrorState

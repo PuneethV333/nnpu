@@ -33,8 +33,8 @@ const School = () => {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: tabBarClearance }}
       >
-        <Text className="text-2xl font-bold text-gray-900 px-4 pt-4 pb-1">School</Text>
-        <Text className="text-sm text-gray-500 px-4 mb-3">{school?.name ?? 'Your school'}</Text>
+        <Text className="text-2xl font-bold text-gray-900 px-4 pt-4 pb-1">College</Text>
+        <Text className="text-sm text-gray-500 px-4 mb-3">{school?.name ?? 'Your college'}</Text>
 
         <View className="flex-row mx-3 mb-3">
           <StatCard label="Students" value={school?.noOfStudents ?? 0} />

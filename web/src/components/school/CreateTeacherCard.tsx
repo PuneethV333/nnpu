@@ -118,7 +118,7 @@ export const CreateTeacherCard = () => {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@school.example"
+            placeholder="name@college.example"
             maxLength={120}
             autoComplete="off"
             aria-invalid={trimmedEmail.length > 0 && !emailValid}

@@ -96,7 +96,7 @@ export default function LoginPage() {
     const trimmedId = authId.trim();
 
     if (!trimmedId || !password) {
-      setError('Enter both your School ID and password.');
+      setError('Enter both your College ID and password.');
       setFieldError(true);
       return;
     }
@@ -112,7 +112,7 @@ export default function LoginPage() {
           // The backend answers 401 for a wrong ID, a wrong password and a
           // deactivated account, and deliberately does not say which. Keep it
           // that way — naming which half was wrong turns this into a way to
-          // enumerate valid School IDs.
+          // enumerate valid College IDs.
           setError('Invalid ID or password.');
           setFieldError(true);
         } else if (status === 429) {
@@ -215,7 +215,7 @@ export default function LoginPage() {
                 Sign in
               </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Use the School ID and password you were given.
+                Use the College ID and password you were given.
               </p>
 
               <form className="mt-6 space-y-4" onSubmit={submit} noValidate>
@@ -224,7 +224,7 @@ export default function LoginPage() {
                     htmlFor={idInputId}
                     className="mb-1.5 block text-[13px] font-semibold text-label"
                   >
-                    School ID
+                    College ID
                   </label>
 
                   <div className="relative">

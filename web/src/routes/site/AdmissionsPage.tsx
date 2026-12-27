@@ -84,7 +84,7 @@ export default function AdmissionsPage() {
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                     Students who have completed 1st PUC. Continuing students are
-                    promoted within the same section, so their School ID and
+                    promoted within the same section, so their College ID and
                     portal access keep working without a break.
                   </p>
                 </div>
@@ -125,7 +125,7 @@ export default function AdmissionsPage() {
           <Reveal>
             <SectionHead
               eyebrow="The process"
-              title="Four steps from enquiry to School ID."
+              title="Four steps from enquiry to College ID."
               description="Most families finish everything in one visit to the campus on 80 Feet Road."
             />
           </Reveal>

@@ -58,7 +58,7 @@ export const Wordmark = ({
           tone === 'default' ? 'text-muted-foreground' : 'text-white/70',
         )}
       >
-        School management system
+        College management system
       </p>
     </div>
   );

@@ -105,7 +105,7 @@ const FeesPage = () => {
         amount: order.amount,
         currency: order.currency,
         order_id: order.orderId,
-        name: 'School Fees',
+        name: 'College Fees',
         description: invoice.description ?? 'Fee Payment',
         theme: { color: '#2563EB' },
       });

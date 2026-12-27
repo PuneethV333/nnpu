@@ -220,7 +220,7 @@ export const admissionSteps = [
   {
     step: '04',
     title: 'Confirm your seat',
-    body: 'Pay the fee at the office and receive your School ID — the key to the NNPU Academy portal for attendance, marks and fees.',
+    body: 'Pay the fee at the office and receive your College ID — the key to the NNPU Academy portal for attendance, marks and fees.',
   },
 ] as const;
 
@@ -247,7 +247,7 @@ export const admissionFaqs = [
   {
     question: 'Who can join 1st PUC? What about 2nd PUC?',
     answer:
-      '1st PUC is open to students who have passed Class 10 (SSLC or an equivalent examination). 2nd PUC is for students who have completed 1st PUC — continuing students are promoted from 1st PUC to 2nd PUC in the same section, so their School ID keeps working.',
+      '1st PUC is open to students who have passed Class 10 (SSLC or an equivalent examination). 2nd PUC is for students who have completed 1st PUC — continuing students are promoted from 1st PUC to 2nd PUC in the same section, so their College ID keeps working.',
   },
   {
     question: 'When does the academic year start?',
@@ -257,12 +257,12 @@ export const admissionFaqs = [
   {
     question: 'How do we keep track of attendance and marks?',
     answer:
-      'Students and parents sign in to the NNPU Academy portal with the student’s School ID. Attendance is marked every day, marks are published after each assessment, and notices arrive through the portal instead of paper circulars.',
+      'Students and parents sign in to the NNPU Academy portal with the student’s College ID. Attendance is marked every day, marks are published after each assessment, and notices arrive through the portal instead of paper circulars.',
   },
   {
     question: 'How long does admission take?',
     answer:
-      'Once the documents are verified and the fee is paid at the office, the School ID is generated on the spot. Most admissions are completed in a single campus visit.',
+      'Once the documents are verified and the fee is paid at the office, the College ID is generated on the spot. Most admissions are completed in a single campus visit.',
   },
 ] as const;
 

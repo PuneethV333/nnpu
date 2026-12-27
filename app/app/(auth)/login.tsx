@@ -72,7 +72,7 @@ const Login = () => {
     setError(null);
     setFieldError(false);
     if (!id.trim() || !pass) {
-      setError("Enter both School ID and password");
+      setError("Enter both College ID and password");
       setFieldError(true);
       return;
     }
@@ -86,7 +86,7 @@ const Login = () => {
           // The backend answers 401 for both a wrong authId and a wrong
           // password, and deliberately does not say which. Kept that way here
           // — telling a caller which half was wrong turns the form into a way
-          // to enumerate valid School IDs.
+          // to enumerate valid College IDs.
           setError("Invalid ID or password.");
           setFieldError(true);
         } else if (status === 429) {
@@ -166,13 +166,13 @@ const Login = () => {
               </View>
               <Text style={styles.title}>NNPU academy</Text>
               <Text style={styles.subtitle}>
-                Sign in to manage your school activities
+                Sign in to manage your college activities
               </Text>
             </View>
 
             <View style={styles.middleSection}>
               <View style={styles.card}>
-                <Text style={styles.label}>School ID</Text>
+                <Text style={styles.label}>College ID</Text>
                 <View style={[styles.inputRow, inputBorder("authId")]}>
                   <Ionicons
                     name="person-outline"
@@ -268,7 +268,7 @@ const Login = () => {
             </View>
 
             <Text style={styles.footerText}>
-              © 2026 NNPU School Management System
+              © 2026 NNPU College Management System
             </Text>
           </ScrollView>
         </KeyboardAvoidingView>

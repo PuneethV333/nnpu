@@ -19,7 +19,7 @@ export const tabs: AppTab[] = [
   },
   {
     name: "school",
-    title: "School",
+    title: "College",
     icon: "business-outline",
     roles: ["Admin"],
   },
