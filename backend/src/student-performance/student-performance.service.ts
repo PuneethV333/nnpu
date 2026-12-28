@@ -282,6 +282,7 @@ export class StudentPerformanceService {
       section !== null,
       studentAssessments,
       roster,
+      assessments,
     );
 
     const fees = this.buildFees(invoices, today);
@@ -439,6 +440,9 @@ export class StudentPerformanceService {
       marks: Array<{ studentId: string; marksObtained: number }>;
     }>,
     roster: Array<{ id: string }>,
+    rankAssessments: Array<{
+      marks: Array<{ studentId: string; marksObtained: number }>;
+    }> = assessments,
   ): StudentPerformance['marks'] {
     const sortedAssessments = [...assessments].sort((a, b) => {
       const aTime = (a.date ?? a.createdAt).getTime();
@@ -511,15 +515,23 @@ export class StudentPerformanceService {
     >();
     const rankTotals = new Map<string, number>();
 
-    for (const assessment of assessments) {
-      if (assessment.marks.length === 0) continue;
-
+    // Rank must span every assessment in the section, not just the subjects
+    // this student takes. Filtering the rank pool to one student's subjects
+    // would count a PCMB peer's missing Computer Science (or a Hindi peer's
+    // missing Kannada) as zero and silently promote them on the leaderboard.
+    for (const assessment of rankAssessments) {
       for (const mark of assessment.marks) {
         rankTotals.set(
           mark.studentId,
           (rankTotals.get(mark.studentId) ?? 0) + mark.marksObtained,
         );
+      }
+    }
 
+    for (const assessment of assessments) {
+      if (assessment.marks.length === 0) continue;
+
+      for (const mark of assessment.marks) {
         let subject = subjectData.get(assessment.subjectId);
         if (!subject) {
           subject = { name: assessment.subject.name, students: new Map() };

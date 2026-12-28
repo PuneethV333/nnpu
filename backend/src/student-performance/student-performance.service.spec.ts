@@ -410,6 +410,93 @@ describe('StudentPerformanceService', () => {
     );
   });
 
+  it("shows only the student's own subjects but ranks against the whole section", async () => {
+    prisma.assessment.findMany.mockResolvedValue([
+      {
+        id: 'a-phys',
+        name: 'Unit Test 1',
+        category: 'UnitTest',
+        subjectId: 'sub-phys',
+        maxMarks: 25,
+        date: new Date('2026-07-10'),
+        createdAt: new Date('2026-07-01'),
+        subject: { id: 'sub-phys', name: 'Physics' },
+        marks: [
+          { studentId: 'student-1', marksObtained: 25 },
+          { studentId: 'peer-1', marksObtained: 15 },
+        ],
+      },
+      {
+        id: 'a-kan',
+        name: 'Unit Test 1',
+        category: 'UnitTest',
+        subjectId: 'sub-kan',
+        maxMarks: 20,
+        date: new Date('2026-07-11'),
+        createdAt: new Date('2026-07-02'),
+        subject: { id: 'sub-kan', name: 'Kannada' },
+        marks: [
+          { studentId: 'student-1', marksObtained: 20 },
+          { studentId: 'peer-2', marksObtained: 10 },
+        ],
+      },
+      {
+        id: 'a-cs',
+        name: 'Unit Test 1',
+        category: 'UnitTest',
+        subjectId: 'sub-cs',
+        maxMarks: 30,
+        date: new Date('2026-07-12'),
+        createdAt: new Date('2026-07-03'),
+        subject: { id: 'sub-cs', name: 'Computer Science' },
+        marks: [
+          { studentId: 'peer-1', marksObtained: 30 },
+          { studentId: 'peer-2', marksObtained: 5 },
+        ],
+      },
+      {
+        id: 'a-hin',
+        name: 'Unit Test 1',
+        category: 'UnitTest',
+        subjectId: 'sub-hin',
+        maxMarks: 20,
+        date: new Date('2026-07-13'),
+        createdAt: new Date('2026-07-04'),
+        subject: { id: 'sub-hin', name: 'Hindi' },
+        marks: [
+          { studentId: 'peer-2', marksObtained: 18 },
+          { studentId: 'peer-3', marksObtained: 16 },
+        ],
+      },
+    ]);
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'student-1' },
+      { id: 'peer-1' },
+      { id: 'peer-2' },
+      { id: 'peer-3' },
+    ]);
+
+    const result = await service.getStudentPerformance('NNPU1SB26KA018');
+
+    expect(result.data.marks.subjects.map((s) => s.subjectName)).toEqual([
+      'Kannada',
+      'Physics',
+    ]);
+    expect(result.data.marks.trend.map((t) => t.subjectName)).toEqual([
+      'Physics',
+      'Kannada',
+    ]);
+    expect(result.data.marks.gradedCount).toBe(2);
+    expect(result.data.marks.averagePercentage).toBe(100);
+    // 25 (Physics) + 20 (Kannada) = 45; tied with peer-1's 15 + 30 = 45,
+    // while the Hindi and Computer Science papers still count for those peers.
+    expect(result.data.marks.sectionRank).toEqual({
+      rank: 1,
+      totalStudents: 4,
+      totalMarks: 45,
+    });
+  });
+
   it('reports On track with no concerns when metrics are healthy', async () => {
     prisma.attendance.findMany.mockResolvedValue([
       { date: new Date('2026-06-02'), status: 'Present' },
