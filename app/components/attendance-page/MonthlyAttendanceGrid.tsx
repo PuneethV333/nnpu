@@ -7,15 +7,26 @@ import {
   getMonthGrid,
 } from '@/src/libs/month';
 
-const STATUS_COLOR: Record<DayCellStatus, { bg: string; text: string }> = {
+const STATUS_COLOR: Record<
+  DayCellStatus,
+  { bg: string; text: string; border?: string }
+> = {
   Present: { bg: '#10B981', text: '#FFFFFF' },
   Absent: { bg: '#F43F5E', text: '#FFFFFF' },
   Late: { bg: '#F59E0B', text: '#FFFFFF' },
-  Holiday: { bg: '#F3F4F6', text: '#9CA3AF' },
-  Weekend: { bg: '#F3F4F6', text: '#9CA3AF' },
+  Holiday: { bg: '#FEF3C7', text: '#B45309', border: '#FDE68A' },
+  Weekend: { bg: '#FEF3C7', text: '#B45309', border: '#FDE68A' },
   Future: { bg: '#F9FAFB', text: '#D1D5DB' },
-  NoData: { bg: '#F3F4F6', text: '#9CA3AF' },
+  NoData: { bg: '#FFFFFF', text: '#9CA3AF', border: '#E5E7EB' },
 };
+
+const LEGEND: { label: string; bg: string; border?: string }[] = [
+  { label: 'Present', bg: '#10B981' },
+  { label: 'Absent', bg: '#F43F5E' },
+  { label: 'Late', bg: '#F59E0B' },
+  { label: 'Holiday/Weekend', bg: '#FEF3C7', border: '#FDE68A' },
+  { label: 'No record', bg: '#FFFFFF', border: '#E5E7EB' },
+];
 
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -106,6 +117,24 @@ const MonthlyAttendanceGrid = ({
         </Pressable>
       </View>
 
+      <View className="flex-row flex-wrap items-center justify-center gap-x-3 gap-y-1 mb-3">
+        {LEGEND.map((item) => (
+          <View key={item.label} className="flex-row items-center gap-1.5">
+            <View
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: 999,
+                backgroundColor: item.bg,
+                borderWidth: item.border ? 1 : 0,
+                borderColor: item.border,
+              }}
+            />
+            <Text className="text-[10px] text-gray-500">{item.label}</Text>
+          </View>
+        ))}
+      </View>
+
       <View
         onLayout={(e) => {
           const next = Math.round(e.nativeEvent.layout.width);
@@ -162,6 +191,8 @@ const MonthlyAttendanceGrid = ({
                         height: cellSize,
                         borderRadius: cellSize / 2,
                         backgroundColor: colors.bg,
+                        borderWidth: colors.border ? 1 : 0,
+                        borderColor: colors.border,
                       }}
                     >
                       <Text

@@ -53,6 +53,13 @@ const AttendancePage = () => {
     monthTo,
   );
 
+  // The weekly rows need the calendar too, so a holiday/weekend without an
+  // attendance row is labelled by its day type instead of "Not Marked".
+  const { data: weekCalendarDays } = useGetRange(from, to);
+  const weekCalendarByDate = new Map(
+    (weekCalendarDays ?? []).map((c) => [toISODate(c.date), c.type]),
+  );
+
   const { data: monthlyAttendance, isLoading: monthlyAttendanceLoading } =
     useGetMyAttendance(monthFrom, monthTo);
 
@@ -180,6 +187,7 @@ const AttendancePage = () => {
                     key={toISODate(day)}
                     date={day}
                     record={recordByDate.get(toISODate(day)) ?? null}
+                    dayType={weekCalendarByDate.get(toISODate(day)) ?? null}
                   />
                 ))}
               </View>

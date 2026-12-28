@@ -168,7 +168,7 @@ const NotificationsPage = () => {
               tintColor="#2563EB"
             />
           }
-          contentContainerStyle={{ paddingBottom: tabBarClearance }}
+          contentContainerStyle={{ paddingBottom: tabBarClearance + 24 }}
         />
       )}
     </SafeAreaView>

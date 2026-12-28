@@ -8,15 +8,26 @@ import {
 } from '@/lib/date';
 import { cn } from '@/lib/cn';
 
-const STATUS_COLOR: Record<DayCellStatus, { bg: string; text: string }> = {
+const STATUS_COLOR: Record<
+  DayCellStatus,
+  { bg: string; text: string; border?: string }
+> = {
   Present: { bg: '#10B981', text: '#FFFFFF' },
   Absent: { bg: '#F43F5E', text: '#FFFFFF' },
   Late: { bg: '#F59E0B', text: '#FFFFFF' },
-  Holiday: { bg: '#F3F4F6', text: '#9CA3AF' },
-  Weekend: { bg: '#F3F4F6', text: '#9CA3AF' },
+  Holiday: { bg: '#FEF3C7', text: '#B45309', border: '#FDE68A' },
+  Weekend: { bg: '#FEF3C7', text: '#B45309', border: '#FDE68A' },
   Future: { bg: '#F9FAFB', text: '#D1D5DB' },
-  NoData: { bg: '#F3F4F6', text: '#9CA3AF' },
+  NoData: { bg: '#FFFFFF', text: '#9CA3AF', border: '#E5E7EB' },
 };
+
+const LEGEND: { label: string; bg: string; border?: string }[] = [
+  { label: 'Present', bg: '#10B981' },
+  { label: 'Absent', bg: '#F43F5E' },
+  { label: 'Late', bg: '#F59E0B' },
+  { label: 'Holiday / Weekend', bg: '#FEF3C7', border: '#FDE68A' },
+  { label: 'No record', bg: '#FFFFFF', border: '#E5E7EB' },
+];
 
 const STATUS_LABEL: Record<DayCellStatus, string> = {
   Present: 'Present',
@@ -141,6 +152,9 @@ export const MonthlyAttendanceGrid = ({
                     style={{
                       backgroundColor: colors.bg,
                       color: colors.text,
+                      border: colors.border
+                        ? `1px solid ${colors.border}`
+                        : undefined,
                     }}
                   >
                     {cell.day}
@@ -153,21 +167,17 @@ export const MonthlyAttendanceGrid = ({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-muted pt-3 text-[11px] text-muted-foreground">
-        {(
-          [
-            ['Present', '#10B981'],
-            ['Absent', '#F43F5E'],
-            ['Holiday / Weekend', '#F3F4F6'],
-            ['No record', '#F3F4F6'],
-          ] as const
-        ).map(([label, color]) => (
-          <span key={label} className="inline-flex items-center gap-1.5">
+        {LEGEND.map((item) => (
+          <span key={item.label} className="inline-flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="size-2.5 rounded-full border border-border"
-              style={{ backgroundColor: color }}
+              className="size-2.5 rounded-full"
+              style={{
+                backgroundColor: item.bg,
+                border: `1px solid ${item.border ?? item.bg}`,
+              }}
             />
-            {label}
+            {item.label}
           </span>
         ))}
       </div>

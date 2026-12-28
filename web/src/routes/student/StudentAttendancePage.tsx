@@ -24,23 +24,59 @@ import {
 } from '@/lib/date';
 import { errorMessage } from '@/lib/errorMessage';
 import type { AttendanceStatus, MyAttendanceRecord } from '@/types/attendance';
+import type { DayType } from '@/types/calendar';
+
+type BadgeStatus = AttendanceStatus | Exclude<DayType, 'Working'>;
 
 const STATUS_STYLE: Record<
-  AttendanceStatus,
-  { bg: string; text: string; label: string }
+  BadgeStatus,
+  { bg: string; text: string; label: string; border?: string }
 > = {
   Present: { bg: '#DCFCE7', text: '#16A34A', label: 'Present' },
   Late: { bg: '#FEF3C7', text: '#D97706', label: 'Late' },
   Absent: { bg: '#FEE2E2', text: '#DC2626', label: 'Absent' },
-  NotMarked: { bg: '#F3F4F6', text: '#6B7280', label: 'Not Marked' },
+  NotMarked: {
+    bg: '#FFFFFF',
+    text: '#6B7280',
+    label: 'Not Marked',
+    border: '#E5E7EB',
+  },
+  Holiday: {
+    bg: '#FEF3C7',
+    text: '#B45309',
+    label: 'Holiday',
+    border: '#FDE68A',
+  },
+  Weekend: {
+    bg: '#FEF3C7',
+    text: '#B45309',
+    label: 'Weekend',
+    border: '#FDE68A',
+  },
+  Exam: {
+    bg: '#EEF2FF',
+    text: '#4338CA',
+    label: 'Exam',
+    border: '#C7D2FE',
+  },
+  Event: {
+    bg: '#E0F2FE',
+    text: '#0369A1',
+    label: 'Event',
+    border: '#BAE6FD',
+  },
 };
 
-const StatusBadge = ({ status }: { status: AttendanceStatus }) => {
+const StatusBadge = ({ status }: { status: BadgeStatus }) => {
   const s = STATUS_STYLE[status];
   return (
     <span
       className="inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold"
-      style={{ backgroundColor: s.bg, color: s.text }}
+      style={{
+        backgroundColor: s.bg,
+        color: s.text,
+        border: s.border ? `1px solid ${s.border}` : undefined,
+      }}
     >
       {s.label}
     </span>
@@ -50,15 +86,24 @@ const StatusBadge = ({ status }: { status: AttendanceStatus }) => {
 const AttendanceRow = ({
   date,
   record,
+  dayType,
 }: {
   date: Date;
   record: MyAttendanceRecord | null;
-}) => (
-  <div className="flex items-center justify-between gap-3 border-b border-muted px-4 py-3 last:border-b-0">
-    <p className="text-sm text-label">{formatDayLabel(date)}</p>
-    <StatusBadge status={record?.status ?? 'NotMarked'} />
-  </div>
-);
+  /** Calendar type for this date. A non-Working day without a record is shown
+   *  as Holiday/Weekend/Exam/Event, not as "Not Marked". */
+  dayType?: DayType | null;
+}) => {
+  const nonWorkingType = dayType && dayType !== 'Working' ? dayType : null;
+  const status = record?.status ?? nonWorkingType ?? 'NotMarked';
+
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-muted px-4 py-3 last:border-b-0">
+      <p className="text-sm text-label">{formatDayLabel(date)}</p>
+      <StatusBadge status={status} />
+    </div>
+  );
+};
 
 export default function StudentAttendancePage() {
   usePageTitle('Attendance');
@@ -77,6 +122,9 @@ export default function StudentAttendancePage() {
   const weekDays = getWeekDays(monday);
 
   const weekQuery = useGetMyAttendance(weekFrom, weekTo);
+  // The weekly rows need the calendar too, so a holiday/weekend without an
+  // attendance row is labelled by its day type instead of "Not Marked".
+  const weekCalendarQuery = useGetCalendarRange(weekFrom, weekTo);
 
   const { from: monthFrom, to: monthTo } = getMonthRange(monthYear, month);
   const calendarQuery = useGetCalendarRange(monthFrom, monthTo);
@@ -89,6 +137,14 @@ export default function StudentAttendancePage() {
   const weekRecordByDate = useMemo(
     () => new Map((weekQuery.data ?? []).map((a) => [utcDayKey(a.date), a])),
     [weekQuery.data],
+  );
+
+  const weekCalendarByDate = useMemo(
+    () =>
+      new Map(
+        (weekCalendarQuery.data ?? []).map((c) => [utcDayKey(c.date), c.type]),
+      ),
+    [weekCalendarQuery.data],
   );
 
   const weekCounts = useMemo(() => {
@@ -306,6 +362,7 @@ export default function StudentAttendancePage() {
                       key={key}
                       date={day}
                       record={weekRecordByDate.get(key) ?? null}
+                      dayType={weekCalendarByDate.get(key) ?? null}
                     />
                   );
                 })}
