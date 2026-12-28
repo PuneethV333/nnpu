@@ -69,6 +69,7 @@ export class NotificationService {
     type: NotificationType,
     title: string,
     body: string,
+    data?: Record<string, string>,
   ): Promise<void> {
     const uniqueUserIds = Array.from(new Set(userIds.filter(Boolean)));
     if (uniqueUserIds.length === 0) return;
@@ -97,9 +98,14 @@ export class NotificationService {
       if (deviceTokens.length === 0) return;
 
       const tokens = deviceTokens.map((d) => d.token);
-      const result = await this.firebase.sendPush(tokens, title, body);
+      const result = data
+        ? await this.firebase.sendPush(tokens, title, body, data)
+        : await this.firebase.sendPush(tokens, title, body);
 
       if (result && result.invalidTokens.length > 0) {
+        this.logger.warn(
+          `[notifyUsers] removing ${result.invalidTokens.length} unregistered device token(s) type=${type}`,
+        );
         await this.prisma.deviceToken.deleteMany({
           where: { token: { in: result.invalidTokens } },
         });

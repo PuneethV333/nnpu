@@ -112,7 +112,7 @@ Set via `--set-env-vars` in `deploy.sh`:
      `--timeout=600`, `--min-instances=0`, `--max-instances=3` since rate
      limiting is Redis-backed);
    - reads the service URL and updates `CRON_AUDIENCE` to it;
-   - creates or updates the four Cloud Scheduler jobs:
+   - creates or updates the six Cloud Scheduler jobs (all `--time-zone=Asia/Kolkata`):
      - `<service>-attendance-seed`: `0 6 * * *` Asia/Kolkata →
        `POST $URL/v1/internal/attendance/seed`
      - `<service>-attendance-remind`: `30 9 * * 1-6` Asia/Kolkata →
@@ -121,6 +121,10 @@ Set via `--set-env-vars` in `deploy.sh`:
        `POST $URL/v1/internal/announcements/unpin-expired`
      - `<service>-fees-expire-pending`: `0 * * * *` Asia/Kolkata →
        `POST $URL/v1/internal/fees/expire-pending`
+     - `<service>-library-expire-holds`: `10 0 * * *` Asia/Kolkata →
+       `POST $URL/v1/internal/library/expire-holds`
+     - `<service>-library-due-reminders`: `0 8 * * *` Asia/Kolkata →
+       `POST $URL/v1/internal/library/due-reminders`
 6. Verify: `curl https://<service-url>/v1/health` returns
    `{ "status": "ok", ... }`, and both Scheduler jobs show the expected target.
    Note that during the very first deploy `CRON_AUDIENCE` is not yet set until

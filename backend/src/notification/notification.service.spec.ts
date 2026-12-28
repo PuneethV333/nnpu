@@ -218,5 +218,39 @@ describe('NotificationService', () => {
 
       expect(firebase.sendPush).not.toHaveBeenCalled();
     });
+
+    it('sends optional data through to FCM and deletes unregistered tokens', async () => {
+      (prisma.notification.createMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+      (prisma.deviceToken.findMany as jest.Mock).mockResolvedValue([
+        { token: 'dead-token' },
+      ]);
+      firebase.sendPush.mockResolvedValue({
+        successCount: 0,
+        invalidTokens: ['dead-token'],
+      });
+      (prisma.deviceToken.deleteMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+
+      await service.notifyUsers(
+        ['user-1'],
+        NotificationType.BookIssued,
+        'Book issued',
+        'Due on 2026-01-10.',
+        { loanId: 'loan-1' },
+      );
+
+      expect(firebase.sendPush).toHaveBeenCalledWith(
+        ['dead-token'],
+        'Book issued',
+        'Due on 2026-01-10.',
+        { loanId: 'loan-1' },
+      );
+      expect(prisma.deviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { token: { in: ['dead-token'] } },
+      });
+    });
   });
 });

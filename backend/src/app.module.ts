@@ -34,6 +34,7 @@ import { SubjectsModule } from './subjects/subjects.module';
 import { SentryModule } from './sentry/sentry.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { StudentPerformanceModule } from './student-performance/student-performance.module';
+import { LibraryModule } from './library/library.module';
 
 @Module({
   imports: [
@@ -244,6 +245,7 @@ import { StudentPerformanceModule } from './student-performance/student-performa
     SentryModule,
     ObservabilityModule,
     StudentPerformanceModule,
+    LibraryModule,
   ],
   controllers: [AppController],
   providers: [

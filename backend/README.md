@@ -222,9 +222,18 @@ Scheduler calls the versioned internal routes with a Google OIDC bearer token
   (09:30 Asia/Kolkata, Mon–Sat).
 - `POST /v1/internal/announcements/unpin-expired` — unpins `Exam`
   announcements whose `examEndsAt` has passed (hourly).
+- `POST /v1/internal/fees/expire-pending` — expires stale pending Razorpay
+  payments (hourly).
+- `POST /v1/internal/library/expire-holds` — expires `Ready` library holds past
+  their end-of-day expiry, assigns the freed copy to the next waiting borrower
+  or makes it `Available` (00:10 Asia/Kolkata).
+- `POST /v1/internal/library/due-reminders` — sends `BookDueSoon` reminders two
+  days before and on the due date, and a one-day-late `BookOverdue` reminder,
+  claiming each loan by `lastReminderOn` so reruns do not duplicate
+  (08:00 Asia/Kolkata).
 
 Because the app uses URI versioning with default version `1`, the real deployed
-paths are `/v1/internal/...` (the controller path is `internal`). Both routes
+paths are `/v1/internal/...` (the controller path is `internal`). All routes
 are excluded from throttling and Swagger, and are protected by
 `SchedulerAuthGuard` (`CRON_AUDIENCE` + `SCHEDULER_SA_EMAIL`) instead of
 `JwtAuthGuard`. They return `{ "ok": true }` on success.

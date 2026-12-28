@@ -56,7 +56,12 @@ export class FirebaseService implements OnModuleInit {
     }
   }
 
-  async sendPush(tokens: string[], title: string, body: string) {
+  async sendPush(
+    tokens: string[],
+    title: string,
+    body: string,
+    data?: Record<string, string>,
+  ) {
     if (tokens.length === 0) return;
 
     // FCM caps a multicast at 500 tokens, and a whole batch of teachers can
@@ -72,6 +77,7 @@ export class FirebaseService implements OnModuleInit {
         const response = await getMessaging().sendEachForMulticast({
           tokens: batch,
           notification: { title, body },
+          ...(data ? { data } : {}),
         });
 
         successCount += response.successCount;
