@@ -81,6 +81,10 @@ export class AuthController {
     @Query() query: StudentsDetailsQueryDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.authService.getAllStudents(query.sectionId, user);
+    return this.authService.getAllStudents(
+      query.sectionId,
+      user,
+      query.subjectId,
+    );
   }
 }

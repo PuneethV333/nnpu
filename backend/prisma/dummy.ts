@@ -150,7 +150,9 @@ const COMMERCE_SUBJECTS = [
   'Statistics',
   'English',
 ];
-const ALL_SUBJECTS = [...new Set([...SCIENCE_SUBJECTS, ...COMMERCE_SUBJECTS])];
+const ALL_SUBJECTS = [
+  ...new Set([...SCIENCE_SUBJECTS, ...COMMERCE_SUBJECTS, ...LANGUAGES]),
+];
 
 // Teacher names (20)
 const TEACHER_NAMES = [
@@ -576,25 +578,25 @@ async function main() {
   }> = [
     {
       sectionKey: '1-A',
-      subjects: SCIENCE_SUBJECTS,
+      subjects: [...SCIENCE_SUBJECTS, ...LANGUAGES],
       teacherOffset: 0,
       classTeacherIdx: 0,
     },
     {
       sectionKey: '1-B',
-      subjects: COMMERCE_SUBJECTS,
+      subjects: [...COMMERCE_SUBJECTS, ...LANGUAGES],
       teacherOffset: 5,
       classTeacherIdx: 5,
     },
     {
       sectionKey: '2-A',
-      subjects: SCIENCE_SUBJECTS,
+      subjects: [...SCIENCE_SUBJECTS, ...LANGUAGES],
       teacherOffset: 10,
       classTeacherIdx: 10,
     },
     {
       sectionKey: '2-B',
-      subjects: COMMERCE_SUBJECTS,
+      subjects: [...COMMERCE_SUBJECTS, ...LANGUAGES],
       teacherOffset: 15,
       classTeacherIdx: 15,
     },

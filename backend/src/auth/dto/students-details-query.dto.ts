@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsBoundedId } from '@/common/decorators/is-bounded-id.decorator';
 
 /**
  * Query for `GET /auth/students-details`.
@@ -15,4 +16,13 @@ export class StudentsDetailsQueryDto {
   @IsString()
   @IsNotEmpty()
   readonly sectionId!: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'When set, only active students enrolled in this subject are returned',
+  })
+  @IsOptional()
+  @IsBoundedId()
+  readonly subjectId?: string;
 }

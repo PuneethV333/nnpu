@@ -3,6 +3,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { LoggerService } from '@/logger/logger.service';
 import { AttendanceRedisService } from '@/redis/redis.service';
 import { studentPerformanceCacheKey } from '@/common/utils/cache-keys';
+import { studentSubjectNames } from '@/common/utils/student-subjects.util';
 import { toDayKey, zonedToday } from '@/common/utils/date.util';
 import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
 import {
@@ -162,7 +163,13 @@ export class StudentPerformanceService {
             language: true,
             details: { select: { name: true, profilePic: true } },
             combination: {
-              select: { id: true, code: true, name: true, stream: true },
+              select: {
+                id: true,
+                code: true,
+                idCode: true,
+                name: true,
+                stream: true,
+              },
             },
             section: {
               select: {
@@ -256,10 +263,24 @@ export class StudentPerformanceService {
       today,
     );
 
+    // Only the student's own six subjects belong on their performance page.
+    // A section hosts multiple combinations and second languages, so using
+    // every assessment in the section showed e.g. Computer Science marks to a
+    // PCMB student instead of their language.
+    const allowedSubjects = studentSubjectNames(
+      user.combination?.code ?? user.combination?.idCode,
+      user.language,
+    );
+    const studentAssessments = allowedSubjects
+      ? assessments.filter((assessment) =>
+          allowedSubjects.has(assessment.subject.name),
+        )
+      : assessments;
+
     const marks = this.buildMarks(
       user.id,
       section !== null,
-      assessments,
+      studentAssessments,
       roster,
     );
 

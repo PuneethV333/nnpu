@@ -38,9 +38,10 @@ export async function changePassword(
 
 export const getStudents = async (
   sectionId: string,
+  subjectId?: string,
 ): Promise<StudentSummary[]> => {
   const res = await api.get('/auth/students-details', {
-    params: { sectionId },
+    params: { sectionId, ...(subjectId ? { subjectId } : {}) },
   });
   return studentSummaryArraySchema.parse(res.data);
 };

@@ -31,6 +31,15 @@ export async function changePassword(
   return LoginResponseSchema.parse(res.data);
 }
 
-export const getStudents = async (sectionId: string): Promise<StudentArray> => {
-  return studentArraySchema.parse((await api.get('/auth/students-details', { params: { sectionId } })).data);
+export const getStudents = async (
+  sectionId: string,
+  subjectId?: string,
+): Promise<StudentArray> => {
+  return studentArraySchema.parse(
+    (
+      await api.get('/auth/students-details', {
+        params: { sectionId, ...(subjectId ? { subjectId } : {}) },
+      })
+    ).data,
+  );
 };

@@ -139,7 +139,12 @@ export default function MarksPage() {
     sectionsQuery.data ? sectionId : '',
     subjectId,
   );
-  const studentsQuery = useGetStudents(sectionsQuery.data ? sectionId : '');
+  // Scoped to the chosen subject: a section mixes combinations and second
+  // languages, and marks can only be entered for students who take it.
+  const studentsQuery = useGetStudents(
+    sectionsQuery.data ? sectionId : '',
+    subjectId || undefined,
+  );
   const savedMarksQuery = useGetAssessmentMarks(assessmentId);
 
   const enterMarks = useEnterMarks();

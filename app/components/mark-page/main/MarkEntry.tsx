@@ -121,8 +121,10 @@ const MarkEntry = ({ heading }: { heading: string }) => {
   // subject briefly claimed the teacher had created no assessments.
   const { data: assessments, isLoading: assessmentsLoading } =
     useGetAssessments(subjectId ? sectionId : "", subjectId || undefined);
+  // Scoped to the chosen subject: a section mixes combinations and second
+  // languages, and marks can only be entered for students who take it.
   const { data: students, isLoading: studentsLoading } =
-    useGetStudents(sectionId);
+    useGetStudents(sectionId, subjectId || undefined);
   const { mutate: enterMarks, isPending: isSaving } = useEnterMarks();
 
   // Saved marks for the chosen assessment, keyed by studentId. Empty until an

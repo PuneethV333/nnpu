@@ -26,6 +26,7 @@ import {
 } from '@/common/utils/auth-identity.util';
 import type { UserRef } from './types/auth-user.type';
 import { resolveCurrentAcademicYearId } from '@/common/utils/academic-year.util';
+import { studentSubjectNames } from '@/common/utils/student-subjects.util';
 
 /**
  * A real bcrypt hash of a value nobody knows. Compared against on the
@@ -662,7 +663,11 @@ export class AuthService {
     };
   }
 
-  async getAllStudents(sectionId: string, userRef: UserRef) {
+  async getAllStudents(
+    sectionId: string,
+    userRef: UserRef,
+    subjectId?: string,
+  ) {
     // `allowAnyTeacher` on purpose: reading a section's roster is no more
     // sensitive than marking its attendance, and attendance was relaxed to any
     // teacher for the same reason - the staff cover each other's sections, so
@@ -677,6 +682,17 @@ export class AuthService {
       allowAnyTeacher: true,
     });
 
+    const subject = subjectId
+      ? await this.prisma.subject.findUnique({
+          where: { id: subjectId },
+          select: { name: true },
+        })
+      : null;
+
+    if (subjectId && !subject) {
+      throw new BadRequestException('Subject not found');
+    }
+
     const res = await this.prisma.user.findMany({
       where: {
         role: 'Student',
@@ -685,6 +701,8 @@ export class AuthService {
       },
       select: {
         id: true,
+        language: true,
+        combination: { select: { code: true, idCode: true } },
         details: {
           select: {
             name: true,
@@ -693,11 +711,20 @@ export class AuthService {
       },
     });
 
-    return res.map((x) => {
-      return {
-        name: x.details?.name,
-        id: x.id,
-      };
-    });
+    return res
+      .filter((x) => {
+        if (!subject) return true;
+        const allowed = studentSubjectNames(
+          x.combination?.code ?? x.combination?.idCode,
+          x.language,
+        );
+        return allowed === null || allowed.has(subject.name);
+      })
+      .map((x) => {
+        return {
+          name: x.details?.name,
+          id: x.id,
+        };
+      });
   }
 }

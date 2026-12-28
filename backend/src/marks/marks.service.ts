@@ -18,7 +18,8 @@ import { AttendanceRedisService } from '@/redis/redis.service';
 import { STUDENT_PERFORMANCE_CACHE_PREFIX } from '@/common/utils/cache-keys';
 import { NotificationType } from '@/generated/prisma';
 import { resolveAuthIdentity } from '@/common/utils/auth-identity.util';
-import type { UserRef } from '@/auth/types/auth-user.type';
+import { studentSubjectNames } from '@/common/utils/student-subjects.util';
+import type { AuthenticatedUser, UserRef } from '@/auth/types/auth-user.type';
 import type { LeaderboardScope } from './dto/leaderboard-query.dto';
 
 @Injectable()
@@ -72,6 +73,23 @@ export class MarksService {
     if (!assignment) {
       throw new ForbiddenException('You are not assigned to this section');
     }
+  }
+
+  private async allowedSubjectsForStudent(
+    identity: AuthenticatedUser,
+  ): Promise<Set<string> | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: identity.userId },
+      select: {
+        language: true,
+        combination: { select: { code: true, idCode: true } },
+      },
+    });
+
+    return studentSubjectNames(
+      user?.combination?.code ?? user?.combination?.idCode,
+      user?.language ?? identity.language,
+    );
   }
 
   async createAssessment(dto: CreateAssessmentDto, userRef: UserRef) {
@@ -151,6 +169,7 @@ export class MarksService {
 
     const assessment = await this.prisma.assessment.findUnique({
       where: { id: dto.assessmentId },
+      include: { subject: { select: { name: true } } },
     });
 
     if (!assessment) {
@@ -186,6 +205,49 @@ export class MarksService {
       assessment.sectionId,
       dto.entries.map((e) => e.studentId),
     );
+
+    // Marks belong to a subject a student actually takes. A section mixes
+    // combinations and second languages, so membership of the section alone
+    // is not enough — e.g. a PCMB student must not receive Computer Science
+    // marks, and only Kannada students get Kannada marks.
+    if (assessment.subject?.name) {
+      const subjectName = assessment.subject.name;
+      const students = await this.prisma.user.findMany({
+        where: {
+          sectionId: assessment.sectionId,
+          role: 'Student',
+          isActive: true,
+          id: { in: dto.entries.map((e) => e.studentId) },
+        },
+        select: {
+          id: true,
+          language: true,
+          combination: { select: { code: true, idCode: true } },
+        },
+      });
+      const allowedByStudent = new Map(
+        students.map((student) => [
+          student.id,
+          studentSubjectNames(
+            student.combination?.code ?? student.combination?.idCode,
+            student.language,
+          ),
+        ]),
+      );
+      const ineligible = dto.entries.filter((entry) => {
+        const allowed = allowedByStudent.get(entry.studentId);
+        return (
+          allowed !== null && allowed !== undefined && !allowed.has(subjectName)
+        );
+      });
+      if (ineligible.length > 0) {
+        throw new BadRequestException(
+          `These students are not enrolled in ${subjectName}: ${ineligible
+            .map((e) => e.studentId)
+            .join(', ')}`,
+        );
+      }
+    }
 
     await this.prisma.$transaction(
       dto.entries.map((entry) =>
@@ -472,13 +534,15 @@ export class MarksService {
 
   async getMyMarks(userRef: UserRef, subjectId?: string) {
     this.logger.log('[my-marks]');
-    const { userId: studentId } = await resolveAuthIdentity(
+    const identity = await resolveAuthIdentity(
       this.prisma,
       userRef,
       'user not found',
     );
+    const studentId = identity.userId;
+    const allowedSubjects = await this.allowedSubjectsForStudent(identity);
 
-    return this.prisma.mark.findMany({
+    const marks = await this.prisma.mark.findMany({
       where: {
         studentId,
         ...(subjectId ? { assessment: { subjectId } } : {}),
@@ -487,6 +551,12 @@ export class MarksService {
       include: { assessment: { include: { subject: true } } },
       orderBy: { assessment: { createdAt: 'desc' } },
     });
+
+    return allowedSubjects
+      ? marks.filter((mark) =>
+          allowedSubjects.has(mark.assessment.subject.name),
+        )
+      : marks;
   }
 
   async getFinalReport(studentId: string, subjectId: string, userRef: UserRef) {
@@ -568,11 +638,12 @@ export class MarksService {
 
   async getPendingAssessments(userRef: UserRef) {
     this.logger.log('[pending-assessments]');
-    const { userId, role, sectionId } = await resolveAuthIdentity(
+    const identity = await resolveAuthIdentity(
       this.prisma,
       userRef,
       'user not found',
     );
+    const { userId, role, sectionId } = identity;
 
     if (role !== 'Student') {
       throw new ForbiddenException(
@@ -584,8 +655,15 @@ export class MarksService {
       return [];
     }
 
+    const allowedSubjects = await this.allowedSubjectsForStudent(identity);
+
     const assessments = await this.prisma.assessment.findMany({
-      where: { sectionId },
+      where: {
+        sectionId,
+        ...(allowedSubjects
+          ? { subject: { name: { in: [...allowedSubjects] } } }
+          : {}),
+      },
       relationLoadStrategy: 'join',
       include: { subject: { select: { name: true } } },
     });
