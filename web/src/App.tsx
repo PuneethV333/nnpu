@@ -37,6 +37,35 @@ const StudentPerformancePage = lazy(
 );
 const ProfilePage = lazy(() => import('@/routes/ProfilePage'));
 const ChangePasswordPage = lazy(() => import('@/routes/ChangePasswordPage'));
+const RequireLibraryStaff = lazy(() =>
+  import('@/components/library/RequireLibraryStaff').then((module) => ({
+    default: module.RequireLibraryStaff,
+  })),
+);
+const LibraryLayout = lazy(() => import('@/routes/library/LibraryLayout'));
+const LibraryCataloguePage = lazy(
+  () => import('@/routes/library/LibraryCataloguePage'),
+);
+const LibraryBookPage = lazy(
+  () => import('@/routes/library/LibraryBookPage'),
+);
+const MyBooksPage = lazy(() => import('@/routes/library/MyBooksPage'));
+const MyReservationsPage = lazy(
+  () => import('@/routes/library/MyReservationsPage'),
+);
+const MyFinesPage = lazy(() => import('@/routes/library/MyFinesPage'));
+const LibraryDeskHomePage = lazy(
+  () => import('@/routes/library/LibraryDeskHomePage'),
+);
+const DeskIssuePage = lazy(() => import('@/routes/library/DeskIssuePage'));
+const DeskLoansPage = lazy(() => import('@/routes/library/DeskLoansPage'));
+const DeskFinesPage = lazy(() => import('@/routes/library/DeskFinesPage'));
+const DeskCataloguePage = lazy(
+  () => import('@/routes/library/DeskCataloguePage'),
+);
+const DeskPoliciesPage = lazy(
+  () => import('@/routes/library/DeskPoliciesPage'),
+);
 
 const StudentHomePage = lazy(() => import('@/routes/student/StudentHomePage'));
 const StudentAttendancePage = lazy(
@@ -132,6 +161,34 @@ export default function App() {
                     path="/change-password"
                     element={<ChangePasswordPage />}
                   />
+
+                  <Route path="/library" element={<LibraryLayout />}>
+                    <Route index element={<LibraryCataloguePage />} />
+                    <Route
+                      path="books/:bookId"
+                      element={<LibraryBookPage />}
+                    />
+                    <Route path="my-books" element={<MyBooksPage />} />
+                    <Route
+                      path="reservations"
+                      element={<MyReservationsPage />}
+                    />
+                    <Route path="fines" element={<MyFinesPage />} />
+                    <Route element={<RequireLibraryStaff />}>
+                      <Route path="desk" element={<LibraryDeskHomePage />} />
+                      <Route path="desk/issue" element={<DeskIssuePage />} />
+                      <Route path="desk/loans" element={<DeskLoansPage />} />
+                      <Route path="desk/fines" element={<DeskFinesPage />} />
+                      <Route
+                        path="desk/catalogue"
+                        element={<DeskCataloguePage />}
+                      />
+                      <Route
+                        path="desk/policies"
+                        element={<DeskPoliciesPage />}
+                      />
+                    </Route>
+                  </Route>
 
                   <Route
                     element={<RequireRole roles={['Teacher', 'Student']} />}

@@ -4,12 +4,13 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { CurrentUser, Role } from "$/types/auth";
 import { tokenStore } from "$/store/tokenStore";
 import * as authApi from "$/api/auth";
-import { onSessionExpired } from "$/api/client";
+import { onForbidden, onSessionExpired } from "$/api/client";
 import { router } from "expo-router";
 
 type AuthState = {
@@ -103,6 +104,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       void clearSession();
     });
   }, [clearSession]);
+
+  // A 403 usually means permissions changed (e.g. librarian access revoked).
+  // Refresh `/auth/me` so `isLibrarian` and the staff screens update at once.
+  const refreshingUser = useRef(false);
+  useEffect(() => {
+    return onForbidden(() => {
+      if (refreshingUser.current) return;
+      refreshingUser.current = true;
+      void loadCurrentUser()
+        .catch(() => undefined)
+        .finally(() => {
+          refreshingUser.current = false;
+        });
+    });
+  }, [loadCurrentUser]);
 
   const login = useCallback(
     async (authId: string, password: string) => {

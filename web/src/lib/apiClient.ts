@@ -22,6 +22,21 @@ export function onSessionExpired(listener: SessionExpiredListener): () => void {
   };
 }
 
+/**
+ * Fired when the server answers 403. Library staff access is derived from
+ * `User.isLibrarian`, so a revoked librarian must refetch `/auth/me` at once
+ * rather than keep a stale staff UI until the next reload.
+ */
+type ForbiddenListener = () => void;
+let forbiddenListener: ForbiddenListener | null = null;
+
+export function onForbidden(listener: ForbiddenListener): () => void {
+  forbiddenListener = listener;
+  return () => {
+    if (forbiddenListener === listener) forbiddenListener = null;
+  };
+}
+
 export const api = create({
   baseURL: apiBaseUrl ?? '',
   timeout: 15000,
@@ -91,6 +106,7 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as
       (InternalAxiosRequestConfig & { _retried?: boolean }) | null;
+    if (error.response?.status === 403) forbiddenListener?.();
     const is401 = error.response?.status === 401;
 
     // Same exemptions as the app's client, for the same reasons:

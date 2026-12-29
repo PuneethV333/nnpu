@@ -27,7 +27,9 @@ interface TabIconProps {
 }
 
 const TabIcon = ({ focused, icon, title }: TabIconProps) => (
-  <View className="items-center justify-center" style={{ width: 64 }}>
+  // 6 tabs on student/admin now — 54px leaves 6 x 54 = 324px inside the bar's
+  // 40px side insets on a 360px-wide phone without overflowing the neighbours.
+  <View className="items-center justify-center" style={{ width: 54 }}>
     <View
       className={clsx(
         "items-center justify-center rounded-full",
@@ -53,7 +55,7 @@ const TabIcon = ({ focused, icon, title }: TabIconProps) => (
     <Text
       numberOfLines={1}
       className={clsx(
-        "mt-1 text-[10px] font-medium",
+        "mt-1 text-[9px] font-medium",
         focused ? "text-white" : "text-white/60",
       )}
     >
@@ -181,6 +183,86 @@ export default function TabsLayout() {
           tabBarItemStyle: { display: "none" },
           tabBarStyle: { display: "none" },
           title: "New Year Setup",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-book"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Book details",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-my-books"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "My books",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-reservations"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Reservations",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-fines"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Library fines",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-desk"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Library desk",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-desk-issue"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Issue a book",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-desk-loans"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Loans",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-desk-fines"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Fines desk",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-desk-catalogue"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Catalogue management",
+        }}
+      />
+
+      <Tabs.Screen
+        name="library-desk-policies"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Policies & access",
         }}
       />
     </Tabs>

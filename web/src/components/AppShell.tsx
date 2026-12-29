@@ -29,6 +29,7 @@ const ADMIN_NAV = [
   { to: '/attendance', label: 'Attendance' },
   { to: '/announcements', label: 'Announcements' },
   { to: '/fees', label: 'Fees' },
+  { to: '/library', label: 'Library' },
   { to: '/school', label: 'College' },
   { to: '/timetable', label: 'Timetable' },
   { to: '/calendar-admin', label: 'Calendar' },
@@ -41,6 +42,7 @@ const TEACHER_NAV = [
   { to: '/attendance', label: 'Attendance' },
   { to: '/classes', label: 'Classes' },
   { to: '/marks', label: 'Marks' },
+  { to: '/library', label: 'Library' },
   { to: '/announcements', label: 'Announcements' },
 ];
 
@@ -50,6 +52,7 @@ const STUDENT_NAV = [
   { to: '/marks', label: 'Marks' },
   { to: '/fees', label: 'Fees' },
   { to: '/timetable', label: 'Timetable' },
+  { to: '/library', label: 'Library' },
   { to: '/announcements', label: 'Announcements' },
 ];
 

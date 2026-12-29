@@ -5,8 +5,10 @@ import { router } from "expo-router";
 import { useAuth } from "$/hooks/useAuth";
 
 const SettingsSection = () => {
-  const { logout } = useAuth();
+  const { logout, user, role } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const canManageLibrary =
+    role === 'Admin' || (role === 'Teacher' && user?.isLibrarian === true);
 
   const handleLogout = () => {
     Alert.alert(
@@ -32,12 +34,47 @@ const SettingsSection = () => {
   };
 
   const items: {
-    icon: "lock" | "bell" | "log-out";
+    icon:
+      | "lock"
+      | "bell"
+      | "log-out"
+      | "briefcase"
+      | "book-open"
+      | "bookmark"
+      | "credit-card";
     label: string;
     onPress: () => void;
     danger?: boolean;
     showChevron?: boolean;
   }[] = [
+    ...(canManageLibrary
+      ? [
+          {
+            icon: "briefcase" as const,
+            label: "Manage Library",
+            onPress: () => router.push("/library-desk"),
+            showChevron: true,
+          },
+        ]
+      : []),
+    {
+      icon: "book-open",
+      label: "My borrowed books",
+      onPress: () => router.push("/library-my-books"),
+      showChevron: true,
+    },
+    {
+      icon: "bookmark",
+      label: "Reservations",
+      onPress: () => router.push("/library-reservations"),
+      showChevron: true,
+    },
+    {
+      icon: "credit-card",
+      label: "Library fines",
+      onPress: () => router.push("/library-fines"),
+      showChevron: true,
+    },
     {
       icon: "lock",
       label: "Change Password",

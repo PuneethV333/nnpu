@@ -36,6 +36,12 @@ export const tabs: AppTab[] = [
     roles: ["Student", "Admin"],
   },
   {
+    name: "library",
+    title: "Library",
+    icon: "library-outline",
+    roles: ["Student", "Teacher", "Admin"],
+  },
+  {
     name: "profile",
     title: "Profile",
     icon: "person-circle-outline",
