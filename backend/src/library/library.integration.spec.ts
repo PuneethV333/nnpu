@@ -346,6 +346,10 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
       (call) => call[1] === 'BookReservationReady',
     );
     expect(readyCalls).toHaveLength(1);
+    expect(readyCalls[0][4]).toEqual({
+      reservationId: reservation.id,
+      bookId: book.id,
+    });
   });
 
   it('lets only one of two simultaneous payments settle a fine', async () => {
@@ -916,9 +920,13 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('prevents a librarian from issuing to or settling a fine for themselves', async () => {
+  it('prevents any actor from issuing to or settling a fine for themselves', async () => {
     const admin = await seedUser({ role: 'Admin' });
     const librarian = await seedUser({
+      role: 'Teacher',
+      isLibrarian: true,
+    });
+    const otherLibrarian = await seedUser({
       role: 'Teacher',
       isLibrarian: true,
     });
@@ -931,6 +939,7 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
     });
     const { copy } = await createBookWithCopy('IT-ACC-018');
 
+    // Self-issue is forbidden regardless of role.
     await expect(
       service.issueLoan(
         { accessionNumber: copy.accessionNumber, borrowerId: librarian.id },
@@ -938,15 +947,23 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
         new Date('2026-10-01T04:30:00.000Z'),
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.issueLoan(
+        { accessionNumber: copy.accessionNumber, borrowerId: admin.id },
+        admin.authId,
+        new Date('2026-10-01T04:30:00.000Z'),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
 
-    // Admin may issue to a librarian, and a librarian cannot settle their own fine.
+    // Another librarian may issue to this librarian, but the borrower still
+    // cannot settle their own fine; a second librarian has to do it.
     const loan = await service.issueLoan(
       { accessionNumber: copy.accessionNumber, borrowerId: librarian.id },
-      admin.authId,
+      otherLibrarian.authId,
       new Date('2026-10-01T04:30:00.000Z'),
     );
     const fineDue = new Date('2026-10-10T04:30:00.000Z');
-    await service.returnLoan(loan.id, {}, admin.authId, fineDue);
+    await service.returnLoan(loan.id, {}, otherLibrarian.authId, fineDue);
     const fine = await prisma.libraryFine.findFirstOrThrow({
       where: { loanId: loan.id, reason: 'Overdue' },
     });
@@ -958,8 +975,94 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
       service.waiveFine(fine.id, 'self waiver', librarian.authId),
     ).rejects.toBeInstanceOf(ForbiddenException);
 
-    const paid = await service.payFine(fine.id, undefined, admin.authId);
+    const paid = await service.payFine(
+      fine.id,
+      undefined,
+      otherLibrarian.authId,
+    );
     expect(paid.status).toBe('Paid');
+    expect(paid.settledById).toBe(otherLibrarian.id);
+  });
+
+  it('runs the full circulation flow: issue, renew, late return, fine, pay, zero due', async () => {
+    const librarian = await seedUser({
+      role: 'Teacher',
+      isLibrarian: true,
+    });
+    const payer = await seedUser({
+      role: 'Teacher',
+      isLibrarian: true,
+    });
+    const student = await seedUser({ role: 'Student' });
+    await createStudentPolicy({
+      maxBooks: 2,
+      loanDays: 7,
+      maxRenewals: 1,
+      finePerDay: 5,
+      holdDays: 2,
+    });
+    const { book, copy } = await createBookWithCopy('IT-ACC-020');
+
+    // 2026-01-01 10:00 IST -> due 2026-01-08.
+    const issuedAt = new Date('2026-01-01T04:30:00.000Z');
+    const loan = await service.issueLoan(
+      { accessionNumber: copy.accessionNumber, borrowerId: student.id },
+      librarian.authId,
+      issuedAt,
+    );
+    expect(formatLibraryDate(loan.dueDate)).toBe('2026-01-08');
+    expect(notifications.notifyUsers).toHaveBeenCalledWith(
+      [student.id],
+      'BookIssued',
+      `Book issued: ${book.title}`,
+      'Due on 2026-01-08.',
+      { loanId: loan.id },
+    );
+
+    // Renew on 2026-01-03 -> due 2026-01-10.
+    const renewed = await service.renewLoan(
+      loan.id,
+      new Date('2026-01-03T04:30:00.000Z'),
+    );
+    expect(renewed.renewCount).toBe(1);
+    expect(formatLibraryDate(renewed.dueDate)).toBe('2026-01-10');
+
+    // Return on 2026-01-12 -> 2 days overdue -> Rs 10 fine.
+    const returned = await service.returnLoan(
+      loan.id,
+      {},
+      librarian.authId,
+      new Date('2026-01-12T04:30:00.000Z'),
+    );
+    expect(returned.returnedAt).not.toBeNull();
+
+    const fine = await prisma.libraryFine.findFirstOrThrow({
+      where: { loanId: loan.id, reason: 'Overdue' },
+    });
+    expect(fine.amount).toBe(10);
+    expect(fine.status).toBe('Pending');
+    expect(notifications.notifyUsers).toHaveBeenCalledWith(
+      [student.id],
+      'LibraryFineAdded',
+      'Library fine added',
+      'A library fine of ₹10 was added (overdue).',
+      { loanId: loan.id },
+    );
+
+    const beforePay = await service.listMyFines(student.authId, {});
+    expect(beforePay.totalDue).toBe(10);
+    expect(beforePay.items).toHaveLength(1);
+    expect(beforePay.items[0]?.status).toBe('Pending');
+
+    // The borrower cannot pay their own fine in person; another librarian records it.
+    const paid = await service.payFine(fine.id, 'cash', payer.authId);
+    expect(paid.status).toBe('Paid');
+    expect(paid.settledById).toBe(payer.id);
+
+    const afterPay = await service.listMyFines(student.authId, {});
+    expect(afterPay.totalDue).toBe(0);
+    expect(afterPay.items).toHaveLength(1);
+    expect(afterPay.items[0]?.status).toBe('Paid');
   });
 
   it('notifies BookIssued after commit with title, due date and loanId data', async () => {
@@ -1203,6 +1306,20 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
         role: 'Student',
       };
       await request(server()).get('/library/borrowers').expect(403);
+
+      currentActor = {
+        userId: admin.id,
+        authId: admin.authId,
+        role: 'Admin',
+      };
+      await request(server()).get('/library/borrowers').expect(403);
+      await request(server())
+        .post('/library/loans')
+        .send({
+          accessionNumber: 'IT-ACC-007',
+          borrowerId: farStudent.id,
+        })
+        .expect(403);
     } finally {
       await app.close();
     }

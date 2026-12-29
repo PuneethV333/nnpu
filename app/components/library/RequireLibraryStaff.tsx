@@ -8,7 +8,7 @@ import { PrimaryButton } from '@/components/ui/Primitives';
 
 /**
  * Gate for library-desk screens. Mirrors the backend `LibraryGuard` rule:
- * Admin, or a Teacher whose `/auth/me` says `isLibrarian`. The AuthProvider
+ * only a Teacher whose `/auth/me` says `isLibrarian`. The AuthProvider
  * refreshes `/auth/me` on a 403, so losing the flag removes this UI without a
  * restart.
  */
@@ -34,7 +34,7 @@ export default function RequireLibraryStaff({
       <View className="flex-1 bg-gray-50 justify-center px-6">
         <ErrorState
           title="Library desk access required"
-          subtitle="Only an Admin or a teacher granted librarian access can use the library desk."
+          subtitle="Only a teacher granted librarian access can use the library desk."
         />
         <View className="mt-4">
           <PrimaryButton

@@ -266,10 +266,10 @@ export default function TabsLayout() {
       />
 
       <Tabs.Screen
-        name="library-desk-policies"
+        name="library-policies"
         options={{
           tabBarItemStyle: { display: "none" },
-          title: "Policies & access",
+          title: "Library policies & access",
         }}
       />
     </Tabs>

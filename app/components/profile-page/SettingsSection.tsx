@@ -7,8 +7,9 @@ import { useAuth } from "$/hooks/useAuth";
 const SettingsSection = () => {
   const { logout, user, role } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const isAdmin = role === 'Admin';
   const canManageLibrary =
-    role === 'Admin' || (role === 'Teacher' && user?.isLibrarian === true);
+    role === 'Teacher' && user?.isLibrarian === true;
   const canBorrow = role === 'Student';
 
   const handleLogout = () => {
@@ -48,16 +49,25 @@ const SettingsSection = () => {
     danger?: boolean;
     showChevron?: boolean;
   }[] = [
-    ...(canManageLibrary
+    ...(isAdmin
       ? [
           {
             icon: "briefcase" as const,
-            label: "Manage Library",
-            onPress: () => router.push("/library-desk"),
+            label: "Library policies & access",
+            onPress: () => router.push("/library-policies"),
             showChevron: true,
           },
         ]
-      : []),
+      : canManageLibrary
+        ? [
+            {
+              icon: "briefcase" as const,
+              label: "Manage Library",
+              onPress: () => router.push("/library-desk"),
+              showChevron: true,
+            },
+          ]
+        : []),
     ...(canBorrow
       ? [
           {

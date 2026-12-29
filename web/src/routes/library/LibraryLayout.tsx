@@ -37,7 +37,6 @@ export default function LibraryLayout() {
     { to: '/library/desk/loans', label: 'Loans' },
     { to: '/library/desk/fines', label: 'Fines desk' },
     { to: '/library/desk/catalogue', label: 'Catalogue admin' },
-    { to: '/library/desk/policies', label: 'Policies & access' },
   ];
 
   return (

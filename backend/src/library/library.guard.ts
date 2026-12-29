@@ -15,7 +15,8 @@ import { PrismaService } from '@/prisma/prisma.service';
  * `User.isLibrarian` flag an Admin has set, and they keep all normal teacher
  * access. `isLibrarian` is read from the database on every request rather than
  * trusted from the JWT, so turning it off takes effect immediately without
- * waiting for an access token to expire. Admins are always allowed.
+ * waiting for an access token to expire. Admins are deliberately NOT allowed:
+ * they manage policies and librarian assignment, not the circulation desk.
  */
 @Injectable()
 export class LibraryGuard implements CanActivate {
@@ -39,7 +40,6 @@ export class LibraryGuard implements CanActivate {
       throw new ForbiddenException('Library staff access required');
     }
 
-    if (row.role === 'Admin') return true;
     if (row.role === 'Teacher' && row.isLibrarian) return true;
 
     throw new ForbiddenException('Library staff access required');

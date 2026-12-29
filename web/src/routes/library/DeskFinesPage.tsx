@@ -37,8 +37,7 @@ const PAGE_SIZE = 20;
 
 export default function DeskFinesPage() {
   usePageTitle('Fines desk');
-  const { user, role } = useAuth();
-  const isAdmin = role === 'Admin';
+  const { user } = useAuth();
   const [status, setStatus] = useState<StatusFilter>('Pending');
   const [reason, setReason] = useState<FineReason | ''>('');
   const [page, setPage] = useState(1);
@@ -71,8 +70,7 @@ export default function DeskFinesPage() {
   const payMutation = usePayFine();
   const waiveMutation = useWaiveFine();
 
-  const isOwnFine = (fine: LibraryFine) =>
-    fine.user.id === user?.id && !isAdmin;
+  const isOwnFine = (fine: LibraryFine) => fine.user.id === user?.id;
 
   const submitPay = () => {
     if (!paying) return;
@@ -276,7 +274,7 @@ export default function DeskFinesPage() {
                                   disabled={blocked}
                                   title={
                                     blocked
-                                      ? 'Librarians cannot settle their own fines; an Admin must do it.'
+                                      ? 'Librarians cannot settle their own fines; another librarian must do it.'
                                       : undefined
                                   }
                                   onClick={() => setPaying(fine)}
@@ -290,7 +288,7 @@ export default function DeskFinesPage() {
                                   disabled={blocked}
                                   title={
                                     blocked
-                                      ? 'Librarians cannot settle their own fines; an Admin must do it.'
+                                      ? 'Librarians cannot settle their own fines; another librarian must do it.'
                                       : undefined
                                   }
                                   onClick={() => {
@@ -304,8 +302,8 @@ export default function DeskFinesPage() {
                               </div>
                               {blocked ? (
                                 <p className="text-right text-xs text-muted-foreground">
-                                  You cannot settle your own fine; an Admin must
-                                  do it.
+                                  You cannot settle your own fine; another
+                                  librarian must do it.
                                 </p>
                               ) : null}
                             </div>

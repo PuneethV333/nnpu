@@ -66,8 +66,7 @@ const PagerButton = ({
 
 export default function DeskIssueScreen() {
   const back = useLibraryBack();
-  const { user, role } = useAuth();
-  const isAdmin = role === 'Admin';
+  const { user } = useAuth();
 
   const issue = useIssueLoan();
 
@@ -105,8 +104,7 @@ export default function DeskIssueScreen() {
   );
   const totalPages = borrowersQuery.data?.totalPages ?? 0;
 
-  const selfSelected =
-    !!user && selectedBorrower?.userId === user.id && !isAdmin;
+  const selfSelected = !!user && selectedBorrower?.userId === user.id;
 
   const handleSubmit = () => {
     setError(null);
@@ -241,7 +239,7 @@ export default function DeskIssueScreen() {
               <View className="mb-3">
                 <Banner tone="warning" title="Self-issue is not allowed">
                   Librarians cannot issue books to themselves. Choose another
-                  borrower or ask an Admin.
+                  borrower.
                 </Banner>
               </View>
             ) : null}
@@ -310,7 +308,7 @@ export default function DeskIssueScreen() {
             ) : (
               <View style={{ gap: 8 }}>
                 {borrowers.map((borrower) => {
-                  const blocked = borrower.userId === user?.id && !isAdmin;
+                  const blocked = borrower.userId === user?.id;
                   const selected =
                     borrower.userId === selectedBorrower?.userId;
                   return (

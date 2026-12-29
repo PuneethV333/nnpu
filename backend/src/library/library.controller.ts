@@ -198,13 +198,18 @@ export class LibraryController {
 
   // ────────────────────────────── policies ──────────────────────────────
 
-  @UseGuards(JwtAuthGuard, LibraryGuard)
+  // Policy reads and writes are Admin-only: the Admin screen edits these
+  // rules, while a librarian only runs the counter and sees the policy that
+  // applies at issue time.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin')
   @Get('policies')
   listPolicies() {
     return this.libraryService.listPolicies();
   }
 
-  @UseGuards(JwtAuthGuard, LibraryGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin')
   @Get('policies/:id')
   getPolicy(@Param() params: IdParamDto) {
     return this.libraryService.getPolicy(params.id);

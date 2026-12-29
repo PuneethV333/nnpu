@@ -9,7 +9,6 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAuth } from '@/src/hooks/useAuth';
 import { useGetTeachers } from '@/src/hooks/useUsers';
 import {
   useCreatePolicy,
@@ -33,7 +32,7 @@ import {
   EmptyState,
   ErrorState,
 } from '@/components/ui/Feedback';
-import RequireLibraryStaff from '@/components/library/RequireLibraryStaff';
+import { AdminGate } from '@/components/ui/AdminGate';
 import {
   LibraryHeader,
   useLibraryBack,
@@ -149,11 +148,9 @@ const SmallButton = ({
   </Pressable>
 );
 
-export default function DeskPoliciesScreen() {
+export default function LibraryPoliciesScreen() {
   const back = useLibraryBack();
   const tabBarClearance = useTabBarClearance();
-  const { role } = useAuth();
-  const isAdmin = role === 'Admin';
 
   const policiesQuery = usePolicies(true);
   const policies = useMemo(
@@ -291,15 +288,11 @@ export default function DeskPoliciesScreen() {
   const saving = createPolicy.isPending || updatePolicy.isPending;
 
   return (
-    <RequireLibraryStaff>
+    <AdminGate>
       <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
         <LibraryHeader
-          title="Policies & access"
-          subtitle={
-            isAdmin
-              ? 'Borrowing rules per role and which teachers can work the library desk.'
-              : 'Borrowing rules configured by the school. Only an Admin can change them.'
-          }
+          title="Library policies & access"
+          subtitle="Borrowing rules per role and which teachers can work the library desk."
           onBack={back}
         />
         <ScrollView
@@ -328,22 +321,11 @@ export default function DeskPoliciesScreen() {
               </Banner>
             </View>
           ) : null}
-          {!isAdmin ? (
-            <View className="mx-4 mb-3">
-              <Banner tone="info" title="Read-only for librarians">
-                Loan limits, due dates and fines are set by an Admin. Librarian
-                assignment is also managed by an Admin.
-              </Banner>
-            </View>
-          ) : null}
-
           <View className="px-4 flex-row items-center justify-between mb-2">
             <Text className="text-base font-semibold text-gray-900">
               Borrowing policies
             </Text>
-            {isAdmin ? (
-              <SmallButton label="Add policy" onPress={openCreate} />
-            ) : null}
+            <SmallButton label="Add policy" onPress={openCreate} />
           </View>
 
           {policiesQuery.isLoading ? (
@@ -358,11 +340,7 @@ export default function DeskPoliciesScreen() {
             <EmptyState
               icon="file-text"
               title="No borrowing policies configured"
-              subtitle={
-                isAdmin
-                  ? 'Add a policy for each role so loans and renewals can be issued.'
-                  : 'Ask an Admin to configure borrowing policies.'
-              }
+              subtitle="Add a policy for each role so loans and renewals can be issued."
             />
           ) : (
             <View style={{ gap: 10 }}>
@@ -380,19 +358,17 @@ export default function DeskPoliciesScreen() {
                 >
                   <View className="flex-row items-center justify-between">
                     <Pill label={policy.role} color="#2563EB" />
-                    {isAdmin ? (
-                      <View className="flex-row" style={{ gap: 8 }}>
-                        <SmallButton
-                          label="Edit"
-                          onPress={() => openEdit(policy)}
-                        />
-                        <SmallButton
-                          label="Delete"
-                          tone="danger"
-                          onPress={() => confirmDelete(policy)}
-                        />
-                      </View>
-                    ) : null}
+                    <View className="flex-row" style={{ gap: 8 }}>
+                      <SmallButton
+                        label="Edit"
+                        onPress={() => openEdit(policy)}
+                      />
+                      <SmallButton
+                        label="Delete"
+                        tone="danger"
+                        onPress={() => confirmDelete(policy)}
+                      />
+                    </View>
                   </View>
                   <View className="flex-row flex-wrap mt-3" style={{ gap: 16 }}>
                     {[
@@ -417,9 +393,7 @@ export default function DeskPoliciesScreen() {
             </View>
           )}
 
-          {isAdmin ? (
-            <LibrarianAccessSection />
-          ) : null}
+          <LibrarianAccessSection />
         </ScrollView>
 
         {form ? (
@@ -515,7 +489,7 @@ export default function DeskPoliciesScreen() {
           </BottomSheet>
         ) : null}
       </SafeAreaView>
-    </RequireLibraryStaff>
+    </AdminGate>
   );
 }
 
@@ -664,9 +638,9 @@ function LibrarianAccessSection() {
         </Text>
         <Text className="text-xs text-gray-500 mt-1 leading-5">
           Librarians cannot issue books to themselves and cannot settle their
-          own fines — an Admin must do either. Access is derived from the
-          teacher&apos;s account, so revoking it takes effect as soon as their next
-          request is checked.
+          own fines — another librarian must do either. Access is derived from
+          the teacher&apos;s account, so revoking it takes effect as soon as
+          their next request is checked.
         </Text>
       </View>
     </View>

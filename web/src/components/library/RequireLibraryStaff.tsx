@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { CenteredLoader } from '@/components/ui/Feedback';
 
 /**
- * Desk screens are for Admin and Teacher accounts with `isLibrarian=true`.
+ * Desk screens are for Teacher accounts with `isLibrarian=true` only.
  * `isLibrarian` comes from `/auth/me`; a 403 anywhere refreshes that response,
  * so revoking a librarian removes access without waiting for a reload.
  */

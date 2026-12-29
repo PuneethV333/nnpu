@@ -50,10 +50,10 @@ import type {
   UpdatePolicyBody,
 } from '@/types/library';
 
-/** Admin, or a Teacher whose `isLibrarian` flag is set (from `/auth/me`). */
+/** A Teacher whose `isLibrarian` flag is set (from `/auth/me`). */
 export const useIsLibraryStaff = () => {
   const { user, role } = useAuth();
-  return role === 'Admin' || (role === 'Teacher' && user?.isLibrarian === true);
+  return role === 'Teacher' && user?.isLibrarian === true;
 };
 
 /**

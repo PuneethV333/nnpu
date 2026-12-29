@@ -1032,7 +1032,7 @@ export class LibraryService {
 
   async issueLoan(dto: CreateLoanDto, userRef: UserRef, now = new Date()) {
     const actor = await this.resolveActingUser(userRef);
-    if (actor.role !== 'Admin' && actor.userId === dto.borrowerId) {
+    if (actor.userId === dto.borrowerId) {
       throw new ForbiddenException(
         'Librarians cannot issue books to themselves',
       );
@@ -1803,9 +1803,9 @@ export class LibraryService {
   }
 
   private assertCanSettleFine(actor: ActingUser, fine: { userId: string }) {
-    if (actor.userId === fine.userId && actor.role !== 'Admin') {
+    if (actor.userId === fine.userId) {
       throw new ForbiddenException(
-        'Librarians cannot settle their own fines; an Admin must do it',
+        'Librarians cannot settle their own fines; another librarian must do it',
       );
     }
   }

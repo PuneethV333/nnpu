@@ -63,8 +63,8 @@ const DeskFinesPage = lazy(() => import('@/routes/library/DeskFinesPage'));
 const DeskCataloguePage = lazy(
   () => import('@/routes/library/DeskCataloguePage'),
 );
-const DeskPoliciesPage = lazy(
-  () => import('@/routes/library/DeskPoliciesPage'),
+const LibraryPoliciesPage = lazy(
+  () => import('@/routes/library/LibraryPoliciesPage'),
 );
 
 const StudentHomePage = lazy(() => import('@/routes/student/StudentHomePage'));
@@ -174,6 +174,9 @@ export default function App() {
                       element={<MyReservationsPage />}
                     />
                     <Route path="fines" element={<MyFinesPage />} />
+                    <Route element={<RequireRole roles={['Admin']} />}>
+                      <Route path="policies" element={<LibraryPoliciesPage />} />
+                    </Route>
                     <Route element={<RequireLibraryStaff />}>
                       <Route path="desk" element={<LibraryDeskHomePage />} />
                       <Route path="desk/issue" element={<DeskIssuePage />} />
@@ -182,10 +185,6 @@ export default function App() {
                       <Route
                         path="desk/catalogue"
                         element={<DeskCataloguePage />}
-                      />
-                      <Route
-                        path="desk/policies"
-                        element={<DeskPoliciesPage />}
                       />
                     </Route>
                   </Route>

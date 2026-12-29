@@ -91,7 +91,7 @@ export const usePushRegistration = () => {
   const router = useRouter();
 
   const canManageLibrary =
-    role === 'Admin' || (role === 'Teacher' && user?.isLibrarian === true);
+    role === 'Teacher' && user?.isLibrarian === true;
 
   // Guards against a second in-flight registration while one is still running
   // (React 18 strict mode double-invokes effects in dev).

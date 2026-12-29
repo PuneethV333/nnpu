@@ -3,7 +3,6 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useAuth } from '@/src/hooks/useAuth';
 import RequireLibraryStaff from '@/components/library/RequireLibraryStaff';
 import {
   LibraryHeader,
@@ -40,30 +39,18 @@ const LINKS = [
     icon: 'layers' as const,
     color: '#16A34A',
   },
-  {
-    route: '/library-desk-policies' as const,
-    label: 'Policies & access',
-    description: 'Borrowing rules and librarian assignment.',
-    icon: 'file-text' as const,
-    color: '#0891B2',
-  },
 ];
 
 export default function LibraryDeskScreen() {
   const router = useRouter();
   const back = useLibraryBack();
-  const { role } = useAuth();
 
   return (
     <RequireLibraryStaff>
       <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
         <LibraryHeader
           title="Library desk"
-          subtitle={
-            role === 'Admin'
-              ? 'Issue and return books, manage the catalogue, policies and librarian access.'
-              : 'Issue and return books, record cash fines and manage the catalogue.'
-          }
+          subtitle="Issue and return books, record cash fines and manage the catalogue."
           onBack={back}
         />
         <ScrollView
@@ -109,7 +96,7 @@ export default function LibraryDeskScreen() {
           <Card className="mt-5 py-3">
             <Text className="text-xs text-gray-500 px-4 leading-5">
               Librarians cannot issue books to themselves, and cannot mark their
-              own fines paid or waived — an Admin must do that.
+              own fines paid or waived — another librarian must do that.
             </Text>
           </Card>
         </ScrollView>

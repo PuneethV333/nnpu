@@ -5,11 +5,9 @@ import {
   ChevronRight,
   IndianRupee,
   Library,
-  ScrollText,
   type LucideIcon,
 } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
-import { useAuth } from '@/hooks/useAuth';
 import { Card, PageHeader } from '@/components/ui/Primitives';
 
 const LINKS: {
@@ -47,28 +45,16 @@ const LINKS: {
     icon: Library,
     color: '#16A34A',
   },
-  {
-    to: '/library/desk/policies',
-    label: 'Policies & access',
-    description: 'Borrowing rules and librarian assignment.',
-    icon: ScrollText,
-    color: '#0891B2',
-  },
 ];
 
 export default function LibraryDeskHomePage() {
   usePageTitle('Library desk');
-  const { role } = useAuth();
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Library desk"
-        subtitle={
-          role === 'Admin'
-            ? 'Issue and return books, manage the catalogue, policies and librarian access.'
-            : 'Issue and return books, record cash fines and manage the catalogue.'
-        }
+        subtitle="Issue and return books, record cash fines and manage the catalogue."
       />
       <div className="grid gap-3 sm:grid-cols-2">
         {LINKS.map(({ to, label, description, icon: Icon, color }) => (
@@ -101,7 +87,7 @@ export default function LibraryDeskHomePage() {
       <Card>
         <p className="text-xs text-muted-foreground">
           Librarians cannot issue books to themselves, and cannot mark their own
-          fines paid or waived — an Admin must do that.
+          fines paid or waived — another librarian must do that.
         </p>
       </Card>
     </div>

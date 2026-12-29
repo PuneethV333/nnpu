@@ -18,16 +18,16 @@ describe('LibraryGuard', () => {
     guard = new LibraryGuard(prisma as unknown as PrismaService);
   });
 
-  it('allows an active Admin', async () => {
+  it('rejects an active Admin: admins manage policies, not the desk', async () => {
     prisma.user.findUnique.mockResolvedValue({
       role: 'Admin',
       isActive: true,
-      isLibrarian: false,
+      isLibrarian: true,
     });
 
     await expect(
-      guard.canActivate(contextFor({ userId: 'admin-1' })),
-    ).resolves.toBe(true);
+      guard.canActivate(contextFor({ userId: 'admin-1', role: 'Admin' })),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'admin-1' },
       select: { role: true, isActive: true, isLibrarian: true },

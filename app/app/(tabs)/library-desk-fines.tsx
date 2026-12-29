@@ -47,8 +47,7 @@ const REASONS: FineReason[] = ['Overdue', 'Damage', 'Lost'];
 export default function DeskFinesScreen() {
   const back = useLibraryBack();
   const tabBarClearance = useTabBarClearance();
-  const { user, role } = useAuth();
-  const isAdmin = role === 'Admin';
+  const { user } = useAuth();
 
   const [status, setStatus] = useState<StatusFilter>('Pending');
   const [reason, setReason] = useState<ReasonFilter>('All');
@@ -75,8 +74,7 @@ export default function DeskFinesScreen() {
   const payMutation = usePayFine();
   const waiveMutation = useWaiveFine();
 
-  const isOwnFine = (fine: LibraryFine) =>
-    fine.user.id === user?.id && !isAdmin;
+  const isOwnFine = (fine: LibraryFine) => fine.user.id === user?.id;
 
   const confirmPay = (fine: LibraryFine) => {
     setActionError(null);
@@ -330,8 +328,8 @@ export default function DeskFinesScreen() {
                               tone="warning"
                               title="You cannot settle your own fine"
                             >
-                              Librarians cannot settle their own fines; an Admin
-                              must do it.
+                              Librarians cannot settle their own fines; another
+                              librarian must do it.
                             </Banner>
                           ) : (
                             <View className="flex-row" style={{ gap: 8 }}>

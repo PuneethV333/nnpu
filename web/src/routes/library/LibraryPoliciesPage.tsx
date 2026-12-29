@@ -9,7 +9,6 @@ import {
   UserCog,
 } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
-import { useAuth } from '@/hooks/useAuth';
 import { useGetTeachers } from '@/hooks/useUsers';
 import {
   useCreatePolicy,
@@ -65,10 +64,8 @@ const parseNonNegInt = (text: string): number | null => {
   return Number.isSafeInteger(value) ? value : null;
 };
 
-export default function DeskPoliciesPage() {
-  usePageTitle('Policies & access');
-  const { role } = useAuth();
-  const isAdmin = role === 'Admin';
+export default function LibraryPoliciesPage() {
+  usePageTitle('Library policies & access');
 
   const policiesQuery = usePolicies(true);
   const policies = useMemo(
@@ -184,24 +181,13 @@ export default function DeskPoliciesPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Policies & access"
-        subtitle={
-          isAdmin
-            ? 'Borrowing rules per role and which teachers can work the library desk.'
-            : 'Borrowing rules currently configured by the school. Only an Admin can change them.'
-        }
+        title="Library policies & access"
+        subtitle="Borrowing rules per role and which teachers can work the library desk."
       />
 
       {notice ? (
         <Banner tone="success" title="Done">
           {notice}
-        </Banner>
-      ) : null}
-
-      {!isAdmin ? (
-        <Banner tone="info" title="Read-only for librarians">
-          Loan limits, due dates and fines are set by an Admin. Librarian
-          assignment is also managed on this page by an Admin.
         </Banner>
       ) : null}
 
@@ -213,11 +199,9 @@ export default function DeskPoliciesPage() {
           >
             Borrowing policies
           </h2>
-          {isAdmin ? (
-            <Button icon={Plus} size="sm" onClick={openCreate}>
-              Add policy
-            </Button>
-          ) : null}
+          <Button icon={Plus} size="sm" onClick={openCreate}>
+            Add policy
+          </Button>
         </div>
 
         {policiesQuery.isLoading ? (
@@ -235,17 +219,11 @@ export default function DeskPoliciesPage() {
             <EmptyState
               icon={ScrollText}
               title="No borrowing policies configured"
-              subtitle={
-                isAdmin
-                  ? 'Add a policy for each role so loans and renewals can be issued.'
-                  : 'Ask an Admin to configure borrowing policies.'
-              }
+              subtitle="Add a policy for each role so loans and renewals can be issued."
               action={
-                isAdmin ? (
-                  <Button icon={Plus} onClick={openCreate}>
-                    Add policy
-                  </Button>
-                ) : undefined
+                <Button icon={Plus} onClick={openCreate}>
+                  Add policy
+                </Button>
               }
             />
           </Card>
@@ -261,9 +239,7 @@ export default function DeskPoliciesPage() {
                     <th className="px-4 py-3">Max renewals</th>
                     <th className="px-4 py-3">Fine per day</th>
                     <th className="px-4 py-3">Hold days</th>
-                    {isAdmin ? (
-                      <th className="px-4 py-3 text-right">Actions</th>
-                    ) : null}
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -290,31 +266,29 @@ export default function DeskPoliciesPage() {
                       <td className="px-4 py-3 text-label">
                         {policy.holdDays}
                       </td>
-                      {isAdmin ? (
-                        <td className="px-4 py-3">
-                          <div className="flex justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              icon={Edit3}
-                              onClick={() => openEdit(policy)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              icon={Trash2}
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeleteTarget(policy);
-                              }}
-                            >
-                              Delete
-                            </Button>
-                          </div>
-                        </td>
-                      ) : null}
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={Edit3}
+                            onClick={() => openEdit(policy)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Trash2}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget(policy);
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -324,7 +298,7 @@ export default function DeskPoliciesPage() {
         )}
       </section>
 
-      {isAdmin ? <LibrarianAccessSection /> : null}
+      <LibrarianAccessSection />
 
       <Modal
         open={!!form}
@@ -531,7 +505,7 @@ function LibrarianAccessSection() {
         </h2>
         <p className="mt-0.5 text-sm text-muted-foreground">
           Grant active teachers the library desk: issue and return books, record
-          cash fines and manage the catalogue. Only an Admin can change this.
+          cash fines and manage the catalogue.
         </p>
       </div>
 
@@ -663,9 +637,9 @@ function LibrarianAccessSection() {
         <SectionTitle title="How access works" />
         <p className="text-xs text-muted-foreground">
           Librarians cannot issue books to themselves and cannot settle their
-          own fines — an Admin must do either. Access is derived from the
-          teacher’s account, so revoking it takes effect as soon as their next
-          request is checked.
+          own fines — another librarian must do either. Access is derived from
+          the teacher’s account, so revoking it takes effect as soon as their
+          next request is checked.
         </p>
       </Card>
     </section>

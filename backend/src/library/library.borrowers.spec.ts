@@ -173,8 +173,16 @@ describe('GET /library/borrowers', () => {
     });
   });
 
-  it('rejects a normal teacher and a student with 403', async () => {
+  it('rejects Admin, a normal teacher and a student with 403', async () => {
     const deniedActors: Array<{ actor: Actor; row: object }> = [
+      {
+        actor: {
+          userId: 'admin-1',
+          authId: 'admin-auth-1',
+          role: 'Admin',
+        },
+        row: { role: 'Admin', isActive: true, isLibrarian: false },
+      },
       {
         actor: {
           userId: 'teacher-2',
@@ -202,16 +210,16 @@ describe('GET /library/borrowers', () => {
     expect(prisma.user.findMany).not.toHaveBeenCalled();
   });
 
-  it('rejects an invalid page number', async () => {
+  it('rejects an invalid page number for a librarian', async () => {
     currentActor = {
-      userId: 'admin-1',
-      authId: 'admin-auth-1',
-      role: 'Admin',
+      userId: 'librarian-1',
+      authId: 'lib-auth-1',
+      role: 'Teacher',
     };
     prisma.user.findUnique.mockResolvedValue({
-      role: 'Admin',
+      role: 'Teacher',
       isActive: true,
-      isLibrarian: false,
+      isLibrarian: true,
     });
 
     await request(server())

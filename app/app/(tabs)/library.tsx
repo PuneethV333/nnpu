@@ -184,7 +184,7 @@ function LibraryScreenContent() {
                 Manage Library
               </Text>
               <Text className="text-xs text-gray-500 mt-0.5">
-                Issue, return, fines desk, catalogue and policies
+                Issue, return, fines desk and catalogue
               </Text>
             </View>
             <Feather name="chevron-right" size={18} color="#9CA3AF" />

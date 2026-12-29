@@ -29,8 +29,7 @@ const borrowerMeta = (borrower: Borrower): string => {
 
 export default function DeskIssuePage() {
   usePageTitle('Issue a book');
-  const { user, role } = useAuth();
-  const isAdmin = role === 'Admin';
+  const { user } = useAuth();
 
   const issue = useIssueLoan();
 
@@ -69,7 +68,7 @@ export default function DeskIssuePage() {
   const totalPages = borrowersQuery.data?.totalPages ?? 0;
 
   const selfSelected =
-    !!user && selectedBorrower?.userId === user.id && !isAdmin;
+    !!user && selectedBorrower?.userId === user.id;
 
   useEffect(() => {
     focusAccession();
@@ -198,7 +197,7 @@ export default function DeskIssuePage() {
               ) : (
                 <div className="max-h-64 divide-y divide-border overflow-y-auto">
                   {borrowers.map((borrower) => {
-                    const blocked = borrower.userId === user?.id && !isAdmin;
+                    const blocked = borrower.userId === user?.id;
                     const selected =
                       borrower.userId === selectedBorrower?.userId;
                     return (
@@ -276,7 +275,7 @@ export default function DeskIssuePage() {
           {selfSelected ? (
             <Banner tone="warning" title="Self-issue is not allowed">
               Librarians cannot issue books to themselves. Choose another
-              borrower or ask an Admin.
+              borrower.
             </Banner>
           ) : null}
 
