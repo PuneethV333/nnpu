@@ -10,6 +10,7 @@ NestJS backend for NNPU (Education Platform) - handles student enrollment, fee m
 - **Auth**: JWT + Passport + Firebase Admin
 - **Payments**: Razorpay
 - **Email**: Nodemailer
+- **SMS**: VimaSMS (self-hosted HTTP server + Android sender phone)
 - **PDF**: pdfkit, pdfmake
 - **Validation**: class-validator + class-transformer + Zod
 - **Rate Limiting**: @nestjs/throttler
@@ -29,13 +30,13 @@ backend/
 │   ├── report-card/            # PDF generation via BullMQ queue
 │   ├── calendar/               # Academic calendar generation
 │   ├── announcement/           # Announcements CRUD
-│   ├── enrollment/             # Student enrollment via Google Forms
-│   ├── attendance/             # Attendance marking & summaries
+│   ├── enrollment/             # CSV student import & 1st → 2nd PUC promotion
+│   ├── attendance/             # Attendance marking, summaries & VimaSMS dispatch
+│   ├── internal/               # Cloud Scheduler-authenticated jobs
 │   ├── marks/                  # Marks entry & reports
 │   ├── time-table/             # Timetable management
 │   ├── mail/                   # Nodemailer service
 │   ├── firebase/               # Firebase Admin SDK
-│   ├── google/                 # Google Forms & Drive integration
 │   ├── redis/                  # Redis service & module
 │   ├── logger/                 # Pino logger wrapper
 │   ├── prisma/                 # Prisma service & module
@@ -63,13 +64,13 @@ backend/
 | **report-card** | PDF report card generation (queued via BullMQ) |
 | **calendar** | Academic calendar (holidays, events, working days) |
 | **announcement** | CRUD for school/section announcements |
-| **enrollment** | Google Forms-based student enrollment drives |
-| **attendance** | Daily attendance marking, summaries |
+| **enrollment** | CSV student import per section and 1st → 2nd PUC promotion |
+| **attendance** | Daily attendance marking, summaries, VimaSMS absentee dispatch & sender alerts |
+| **internal** | Cloud Scheduler-triggered endpoints protected by `SchedulerAuthGuard` |
 | **marks** | Marks entry, report cards, assessment management |
 | **time-table** | Timetable creation & retrieval |
 | **mail** | Transactional emails via Nodemailer |
 | **firebase** | Firebase Admin SDK initialization |
-| **google** | Google Forms creation & response fetching |
 | **redis** | Caching & session storage |
 | **prisma** | Database client wrapper |
 | **logger** | Structured logging with Pino |
@@ -134,11 +135,6 @@ RAZORPAY_KEY_ID=rzp_test_xxx
 RAZORPAY_KEY_SECRET=xxx
 RAZORPAY_WEBHOOK_SECRET=xxx
 
-# Google OAuth (for Forms/Drive)
-CLIENT_ID=xxx
-CLIENT_SECRET=xxx
-REFRESH_TOKEN=xxx
-
 # Email (Nodemailer)
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
@@ -160,6 +156,15 @@ DB_POOL_MAX=15
 # Cloud Run scheduler OIDC auth (optional locally; required for /v1/internal/*)
 CRON_AUDIENCE=https://your-service-url
 SCHEDULER_SA_EMAIL=scheduler-invoker@your-project.iam.gserviceaccount.com
+
+# VimaSMS (absentee SMS trigger)
+SMS_SERVER_URL=https://sms.example.in
+# Must match NNPU_API_KEY on the VimaSMS server (min 16 chars).
+SMS_NNPU_API_KEY=
+# Minutes without a claimed sender group before admins are alerted; default 15.
+SMS_ALERT_AFTER_MINUTES=15
+# Optional Cloud Scheduler cron override (Asia/Kolkata), used by deploy.sh.
+# SMS_CRON_SCHEDULE=0 10 * * 1-6
 ```
 
 ## Database
@@ -189,10 +194,13 @@ npx prisma studio
 - **Guards**: `JwtAuthGuard` + `RolesGuard` (@Roles('Admin', 'Teacher', 'Student'))
 
 ### Enrollment Flow
-1. Admin creates drive → generates Google Form with sessions/combinations
-2. Students submit form
-3. **Close cron** (hourly): fetches responses before deadline, creates `EnrollmentSubmission` records
-4. **Promote cron** (hourly): promotes `Pending` submissions → creates `User` + `Auth` + sends credentials email
+- **CSV import** (`POST /enrollment/students/import`): Admin uploads a CSV for
+  one section; valid rows create `User` + `Auth` accounts and send credential
+  emails. The section, class, stream, and academic year come from the target
+  section; rows may include an optional `phone` / `parentPhone` column.
+- **Promotion** (`POST /enrollment/promote-2nd-puc`): Admin promotes selected
+  1st PUC sections (optionally `dryRun`) to 2nd PUC in the next academic year.
+  authIds stay frozen across promotion.
 
 ### Fees & Payments
 - Fee structures per section/academic year
@@ -209,6 +217,22 @@ npx prisma studio
 
 Swagger UI available at `/api` when running in development mode.
 
+## VimaSMS absentee SMS
+
+On working days, the `attendance` module posts absentees with a valid
+`PersonalDetails.parentPhone` to the self-hosted VimaSMS server
+(`POST /api/absentees`). Only sections whose attendance is fully submitted
+are included; sections with unsubmitted attendance are logged and left out.
+Holidays/non-working days are skipped. The sender phone claims batches from
+VimaSMS; if a batch is not claimed within `SMS_ALERT_AFTER_MINUTES` (default
+15), admins receive an in-app/push `SmsSenderAlert` notification, deduped
+once per admin per day.
+
+Configuration: `SMS_SERVER_URL` (HTTPS), `SMS_NNPU_API_KEY` (min 16 chars,
+matching VimaSMS's `NNPU_API_KEY`), `SMS_ALERT_AFTER_MINUTES`, and optional
+`SMS_CRON_SCHEDULE` for `deploy.sh`. Locally/CI, VimaSMS config is optional;
+the scheduler endpoints fail closed with a 503 if it is missing.
+
 ## Internal scheduler endpoints
 
 In production the attendance jobs are not run inside the process. Cloud
@@ -220,6 +244,12 @@ Scheduler calls the versioned internal routes with a Google OIDC bearer token
 - `POST /v1/internal/attendance/remind` — creates `AttendancePending`
   notifications and sends FCM pushes for sections not yet marked, idempotently
   (09:30 Asia/Kolkata, Mon–Sat).
+- `POST /v1/internal/attendance/sms-dispatch` — posts today's absentees for
+  fully submitted sections to VimaSMS (`10:00 Asia/Kolkata`, Mon–Sat by
+  default; override with `SMS_CRON_SCHEDULE`).
+- `POST /v1/internal/attendance/sms-alert-check` — checks VimaSMS's today
+  batch summary and alerts admins if the sender phone has not claimed the
+  batch after `SMS_ALERT_AFTER_MINUTES` (every 5 minutes).
 - `POST /v1/internal/announcements/unpin-expired` — unpins `Exam`
   announcements whose `examEndsAt` has passed (hourly).
 - `POST /v1/internal/fees/expire-pending` — expires stale pending Razorpay
@@ -245,7 +275,7 @@ Scheduler jobs, and the `prisma migrate deploy` step run before release) is
 scripted in `deploy/deploy.sh`; see `deploy/README.md` for environment
 variables, first-deploy order, manual Scheduler testing, and startup probe.
 
-**Requirements**: PostgreSQL, Redis, Firebase credentials, Razorpay keys, SMTP server.
+**Requirements**: PostgreSQL, Redis, Firebase credentials, Razorpay keys, SMTP server, and (for absentee SMS) a VimaSMS server + sender phone.
 
 ## Git Hooks
 

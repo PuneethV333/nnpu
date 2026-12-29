@@ -30,7 +30,8 @@ file.
   announcement/exam-timetable images — the client uploads directly and
   sends the resulting URL to the backend.
 - **Third-party integrations:** Firebase FCM (push), Razorpay (payments),
-  Cloudinary (media) and Sentry (backend monitoring). Google Forms/Drive was
+  Cloudinary (media), Sentry (backend monitoring), and VimaSMS (self-hosted
+  absentee SMS server + Android sender phone). Google Forms/Drive was
   removed along with the enrollment drive pipeline; `src/google/` no
   longer exists.
 
@@ -194,8 +195,9 @@ mint a whole cohort of accounts.
 - **The Section is the unit of truth, not the CSV row.** Class (PU-year
   digit in authId), stream (`SCI-`/`COM-` prefix) and academic year
   (join-year digits) all come from the section. The CSV supplies only
-  `name,email,stream,combination,language`. A row naming its own class or
-  year could scatter a cohort.
+  `name,email,stream,combination,language`, plus an optional parent phone
+  column (`phone`, `parentPhone` or `parent_phone`) used for VimaSMS
+  absentee SMS. A row naming its own class or year could scatter a cohort.
 - `year` is an **assertion, not a filter** — the service re-derives it
   from the section's `AcademicYear` and rejects a mismatch. `Section` is
   unique on `[classId, session, academicYearId]`, so "session A" recurs
@@ -310,6 +312,30 @@ mint a whole cohort of accounts.
 - Render's free tier blocks outbound SMTP, so mail only actually leaves
   from a real host. A send failure is reported to the caller.
 
+## VimaSMS absentee SMS
+
+`SmsDispatchService` (`backend/src/attendance/sms-dispatch.service.ts`)
+integrates with the self-hosted VimaSMS server and its Android sender phone:
+
+- `POST /v1/internal/attendance/sms-dispatch` runs at 10:00 Asia/Kolkata
+  Mon–Sat by default (`SMS_CRON_SCHEDULE` overrides it in `deploy.sh`). It
+  skips non-working days, takes only sections whose attendance is fully
+  submitted, logs sections still pending, drops active absentees with no
+  valid `PersonalDetails.parentPhone`, and posts the rest to VimaSMS
+  `POST /api/absentees` with retries. The POST is idempotent on the VimaSMS
+  side.
+- `POST /v1/internal/attendance/sms-alert-check` runs every 5 minutes. It
+  reads VimaSMS's today-batch summary and, if the batch exists and has not
+  been claimed after `SMS_ALERT_AFTER_MINUTES` (default 15), sends active
+  admins an in-app/push `SmsSenderAlert` notification — at most once per
+  admin per day.
+- Config: `SMS_SERVER_URL` (HTTPS), `SMS_NNPU_API_KEY` (min 16 chars, matches
+  VimaSMS's `NNPU_API_KEY`), `SMS_ALERT_AFTER_MINUTES`. All are optional at
+  boot so local/CI boots without VimaSMS still work; the endpoints return 503
+  if called without them.
+- Parent phone is stored on `PersonalDetails.parentPhone` (nullable) and can
+  be set during manual student creation or CSV import.
+
 ## Frontend (React Native / Expo)
 
 - **File split:** `src/api/` = raw axios calls + Zod parse; `src/hooks/`
@@ -378,7 +404,9 @@ mint a whole cohort of accounts.
   (Sunday) case explicitly.
 - Cloud Scheduler invokes the internal endpoints on fixed schedules
   (attendance seed daily at 06:00, attendance reminder 09:30 Mon–Sat,
-  announcement unpin hourly, pending-fee expiry hourly). Handlers
+  VimaSMS absentee dispatch 10:00 Mon–Sat, VimaSMS alert check every 5
+  minutes, announcement unpin hourly, pending-fee expiry hourly, library
+  hold expiry daily at 00:10, library due reminders daily at 08:00). Handlers
   re-check state and are idempotent, so they survive restarts/retries
   without missing a window at the cost of imprecise-to-the-minute timing.
 - `SCHOOL_TIMEZONE` is Joi-validated against `Intl.DateTimeFormat`. A bad
@@ -494,8 +522,9 @@ mint a whole cohort of accounts.
 - Cloud Scheduler jobs call `/v1/internal/*` endpoints authenticated with
   OIDC via `SchedulerAuthGuard` (`CRON_AUDIENCE` + `SCHEDULER_SA_EMAIL`);
   they fail closed (503) if misconfigured. Scheduled jobs:
-  attendance-seed, attendance-remind, announcements-unpin-expired,
-  fees-expire-pending.
+  attendance-seed, attendance-remind, attendance-sms-dispatch,
+  attendance-sms-alert-check, announcements-unpin-expired,
+  fees-expire-pending, library-expire-holds, library-due-reminders.
 - Mail only actually leaves from a real host (Render's free tier blocks
   outbound SMTP); a send failure is reported to the caller, not swallowed.
 - Push (FCM) needs a dev client build; does not work in Expo Go.
