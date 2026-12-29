@@ -6,6 +6,11 @@ export class CreateStudentDto {
   @IsNotEmpty()
   name!: string;
 
+  /** Parent/guardian phone for VimaSMS absentee alerts. */
+  @IsOptional()
+  @IsString()
+  parentPhone?: string;
+
   @IsOptional()
   @IsString()
   profilePic?: string;

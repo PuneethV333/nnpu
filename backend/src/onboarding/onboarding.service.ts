@@ -217,6 +217,7 @@ export class OnboardingService {
         data: {
           userId: user.id,
           name: dto.name,
+          parentPhone: dto.parentPhone?.trim() || null,
           profilePic: dto.profilePic ?? null,
           // `null`, not `''`: the column is not @unique but an empty string is a
           // real value that wastes space; `null` is the correct "no image" value.

@@ -2,6 +2,7 @@ import { InternalController } from './internal.controller';
 import type { AnnouncementService } from '@/announcement/announcement.service';
 import type { AttendanceService } from '@/attendance/attendance.service';
 import type { AttendanceReminderService } from '@/attendance/attendance-reminder.service';
+import type { SmsDispatchService } from '@/attendance/sms-dispatch.service';
 import type { FeesService } from '@/fees/fees.service';
 import type { LibraryService } from '@/library/library.service';
 
@@ -9,6 +10,10 @@ describe('InternalController', () => {
   let controller: InternalController;
   let attendanceService: { seedDailyAttendance: jest.Mock };
   let attendanceReminderService: { remindPendingAttendance: jest.Mock };
+  let smsDispatchService: {
+    dispatchDailyAbsentees: jest.Mock;
+    checkSenderClaimAlert: jest.Mock;
+  };
   let feesService: { expireStalePendingPayments: jest.Mock };
   let announcementService: { unpinExpiredExams: jest.Mock };
   let libraryService: {
@@ -19,6 +24,10 @@ describe('InternalController', () => {
   beforeEach(() => {
     attendanceService = { seedDailyAttendance: jest.fn() };
     attendanceReminderService = { remindPendingAttendance: jest.fn() };
+    smsDispatchService = {
+      dispatchDailyAbsentees: jest.fn(),
+      checkSenderClaimAlert: jest.fn(),
+    };
     feesService = { expireStalePendingPayments: jest.fn() };
     announcementService = { unpinExpiredExams: jest.fn() };
     libraryService = {
@@ -28,6 +37,7 @@ describe('InternalController', () => {
     controller = new InternalController(
       attendanceService as unknown as AttendanceService,
       attendanceReminderService as unknown as AttendanceReminderService,
+      smsDispatchService as unknown as SmsDispatchService,
       feesService as unknown as FeesService,
       announcementService as unknown as AnnouncementService,
       libraryService as unknown as LibraryService,
@@ -74,6 +84,49 @@ describe('InternalController', () => {
     attendanceReminderService.remindPendingAttendance.mockRejectedValue(error);
 
     await expect(controller.remindAttendance()).rejects.toBe(error);
+  });
+
+  it('POST /internal/attendance/sms-dispatch posts absentees', async () => {
+    smsDispatchService.dispatchDailyAbsentees.mockResolvedValue({
+      date: '2026-12-29',
+      posted: 3,
+      sectionsSubmitted: 2,
+      sectionsPending: [],
+      skippedMissingPhone: 0,
+    });
+
+    await expect(controller.dispatchSmsAbsentees()).resolves.toEqual({
+      ok: true,
+      date: '2026-12-29',
+      posted: 3,
+      sectionsSubmitted: 2,
+      sectionsPending: [],
+      skippedMissingPhone: 0,
+    });
+    expect(smsDispatchService.dispatchDailyAbsentees).toHaveBeenCalledTimes(1);
+  });
+
+  it('POST /internal/attendance/sms-alert-check alerts when unclaimed', async () => {
+    smsDispatchService.checkSenderClaimAlert.mockResolvedValue({
+      date: '2026-12-29',
+      alerted: true,
+      adminsAlerted: 1,
+    });
+
+    await expect(controller.checkSmsAlert()).resolves.toEqual({
+      ok: true,
+      date: '2026-12-29',
+      alerted: true,
+      adminsAlerted: 1,
+    });
+    expect(smsDispatchService.checkSenderClaimAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates sms-dispatch errors so Scheduler retries', async () => {
+    const error = new Error('sms server down');
+    smsDispatchService.dispatchDailyAbsentees.mockRejectedValue(error);
+
+    await expect(controller.dispatchSmsAbsentees()).rejects.toBe(error);
   });
 
   it('POST /internal/fees/expire-pending expires stale pending payments', async () => {

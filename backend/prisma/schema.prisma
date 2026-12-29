@@ -65,8 +65,10 @@ model PersonalDetails {
   profilePic String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
-  email      String?  @unique
-  user       User     @relation(fields: [userId], references: [id])
+  email       String?  @unique
+  /// Parent/guardian phone for VimaSMS absentee alerts (E.164 or 10-digit).
+  parentPhone String?
+  user        User     @relation(fields: [userId], references: [id])
 }
 
 model School {
@@ -502,6 +504,7 @@ enum NotificationType {
   BookOverdue
   BookReservationReady
   LibraryFineAdded
+  SmsSenderAlert
 }
 
 enum Platform {

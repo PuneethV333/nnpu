@@ -3,6 +3,7 @@ import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AttendanceService } from '@/attendance/attendance.service';
 import { AttendanceReminderService } from '@/attendance/attendance-reminder.service';
+import { SmsDispatchService } from '@/attendance/sms-dispatch.service';
 import { FeesService } from '@/fees/fees.service';
 import { AnnouncementService } from '@/announcement/announcement.service';
 import { LibraryService } from '@/library/library.service';
@@ -18,6 +19,7 @@ export class InternalController {
   constructor(
     private readonly attendanceService: AttendanceService,
     private readonly attendanceReminderService: AttendanceReminderService,
+    private readonly smsDispatchService: SmsDispatchService,
     private readonly feesService: FeesService,
     private readonly announcementService: AnnouncementService,
     private readonly libraryService: LibraryService,
@@ -37,6 +39,22 @@ export class InternalController {
   async remindAttendance() {
     await this.attendanceReminderService.remindPendingAttendance();
     return { ok: true };
+  }
+
+  @Post('attendance/sms-dispatch')
+  @SkipThrottle()
+  @ApiExcludeEndpoint()
+  async dispatchSmsAbsentees() {
+    const result = await this.smsDispatchService.dispatchDailyAbsentees();
+    return { ok: true, ...result };
+  }
+
+  @Post('attendance/sms-alert-check')
+  @SkipThrottle()
+  @ApiExcludeEndpoint()
+  async checkSmsAlert() {
+    const result = await this.smsDispatchService.checkSenderClaimAlert();
+    return { ok: true, ...result };
   }
 
   @Post('fees/expire-pending')

@@ -838,6 +838,7 @@ SECRET_NAMES=(
   CORS_ORIGINS
   DIRECT_URL
   SCHEDULER_SA_EMAIL
+  SMS_NNPU_API_KEY
 )
 
 # Non-secret runtime values. Override by exporting them before running.
@@ -852,6 +853,9 @@ FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-}"
 FIREBASE_CLIENT_EMAIL="${FIREBASE_CLIENT_EMAIL:-}"
 RAZORPAY_KEY_ID="${RAZORPAY_KEY_ID:-}"
 SCHEDULER_SA_EMAIL="${SCHEDULER_SA_EMAIL:-}"
+SMS_SERVER_URL="${SMS_SERVER_URL:-}"
+SMS_CRON_SCHEDULE="${SMS_CRON_SCHEDULE:-0 10 * * 1-6}"
+SMS_ALERT_AFTER_MINUTES="${SMS_ALERT_AFTER_MINUTES:-15}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -976,6 +980,15 @@ for var in FIREBASE_PROJECT_ID FIREBASE_CLIENT_EMAIL RAZORPAY_KEY_ID SMTP_USER S
     exit 1
   fi
 done
+
+if [[ -z "${SMS_SERVER_URL:-}" || ! "${SMS_SERVER_URL}" =~ ^https:// ]]; then
+  echo "ERROR: SMS_SERVER_URL must be set to the VimaSMS server HTTPS URL (e.g. https://vimasms.example.com)." >&2
+  exit 1
+fi
+if ! [[ "${SMS_ALERT_AFTER_MINUTES}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ERROR: SMS_ALERT_AFTER_MINUTES must be a positive integer." >&2
+  exit 1
+fi
 
 for var in MAX_INSTANCES DB_POOL_MAX SLOW_REQUEST_MS SLOW_QUERY_MS; do
   if ! [[ "${!var}" =~ ^[1-9][0-9]*$ ]]; then
@@ -1147,6 +1160,8 @@ ENV_VARS=(
   "DB_POOL_MAX=${DB_POOL_MAX}"
   "SLOW_REQUEST_MS=${SLOW_REQUEST_MS}"
   "SLOW_QUERY_MS=${SLOW_QUERY_MS}"
+  "SMS_SERVER_URL=${SMS_SERVER_URL}"
+  "SMS_ALERT_AFTER_MINUTES=${SMS_ALERT_AFTER_MINUTES}"
 )
 for redis_db_var in \
   REDIS_AUTH_DB REDIS_PROFILE_DB REDIS_TIMETABLE_DB REDIS_ATTENDANCE_DB \
@@ -1226,6 +1241,16 @@ upsert_scheduler_job \
   "${SERVICE}-attendance-remind" \
   "30 9 * * 1-6" \
   "/v1/internal/attendance/remind"
+
+upsert_scheduler_job \
+  "${SERVICE}-attendance-sms-dispatch" \
+  "${SMS_CRON_SCHEDULE}" \
+  "/v1/internal/attendance/sms-dispatch"
+
+upsert_scheduler_job \
+  "${SERVICE}-attendance-sms-alert" \
+  "*/5 * * * *" \
+  "/v1/internal/attendance/sms-alert-check"
 
 upsert_scheduler_job \
   "${SERVICE}-announcements-unpin-expired" \

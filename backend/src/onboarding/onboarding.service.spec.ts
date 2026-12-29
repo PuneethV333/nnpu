@@ -458,6 +458,7 @@ describe('OnboardingService', () => {
         data: {
           userId: 'user-1',
           name: dto.name,
+          parentPhone: null,
           profilePic: '',
           // Must be null, not ''. The column is @unique and an empty string is
           // a value, so the second manually-created account collided with the

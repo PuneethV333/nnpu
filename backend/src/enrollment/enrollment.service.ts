@@ -330,6 +330,7 @@ export class EnrollmentService {
                     name: row.name,
                     email: row.email,
                     profilePic: '',
+                    parentPhone: row.parentPhone?.trim() || null,
                   },
                 },
                 auth: {

@@ -147,6 +147,30 @@ import { LibraryModule } from './library/library.module';
         // endpoint into a runtime 500 — dashboard, attendance roster, calendar,
         // crons — while the app booted and looked perfectly healthy. Failing at
         // boot is the only place this is cheap to notice.
+        // VimaSMS integration. Optional in Joi so local/CI boots without the
+        // VimaSMS server still work; the dispatch endpoints fail closed with a
+        // clear 503 if these are missing when the Scheduler job runs.
+        SMS_SERVER_URL: Joi.string()
+          .allow('')
+          .custom((value: string, helpers) => {
+            if (!value) return value;
+            try {
+              const url = new URL(value);
+              if (url.protocol !== 'https:') {
+                return helpers.message({
+                  custom: 'SMS_SERVER_URL must use https://',
+                });
+              }
+              return value;
+            } catch {
+              return helpers.message({
+                custom: 'SMS_SERVER_URL must be a valid URL',
+              });
+            }
+          }, 'https-url')
+          .optional(),
+        SMS_NNPU_API_KEY: Joi.string().min(16).allow('').optional(),
+        SMS_ALERT_AFTER_MINUTES: Joi.number().integer().min(1).default(15),
         SCHOOL_TIMEZONE: Joi.string().custom((value: string, helpers) => {
           try {
             new Intl.DateTimeFormat('en-CA', { timeZone: value }).format(
