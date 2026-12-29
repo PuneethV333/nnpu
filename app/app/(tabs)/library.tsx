@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useAuth } from '@/src/hooks/useAuth';
 import {
   useIsLibraryStaff,
   useSearchBooks,
@@ -46,7 +47,9 @@ const SHORTCUTS = [
 export default function LibraryScreen() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
+  const { role } = useAuth();
   const isStaff = useIsLibraryStaff();
+  const canBorrow = role === 'Student';
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -86,7 +89,11 @@ export default function LibraryScreen() {
       >
         <LibraryHeader
           title="Library"
-          subtitle="Search the catalogue, reserve a title, and track your books."
+          subtitle={
+            canBorrow
+              ? 'Search the catalogue, reserve a title, and track your books.'
+              : 'Search the library catalogue.'
+          }
         />
 
         <View className="mx-4 flex-row items-center rounded-xl border border-gray-200 bg-white px-3">
@@ -112,35 +119,37 @@ export default function LibraryScreen() {
           ) : null}
         </View>
 
-        <View className="flex-row flex-wrap px-4 mt-3" style={{ gap: 10 }}>
-          {SHORTCUTS.map((item) => (
-            <Pressable
-              key={item.route}
-              onPress={() => router.push(item.route)}
-              accessibilityRole="button"
-              style={({ pressed }) => ({
-                flex: 1,
-                minWidth: 100,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: '#F3F4F6',
-                backgroundColor: pressed ? '#F3F4F6' : '#FFFFFF',
-                padding: 12,
-                alignItems: 'center',
-              })}
-            >
-              <View
-                className="w-9 h-9 rounded-full items-center justify-center"
-                style={{ backgroundColor: item.color + '1A' }}
+        {canBorrow ? (
+          <View className="flex-row flex-wrap px-4 mt-3" style={{ gap: 10 }}>
+            {SHORTCUTS.map((item) => (
+              <Pressable
+                key={item.route}
+                onPress={() => router.push(item.route)}
+                accessibilityRole="button"
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minWidth: 100,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: '#F3F4F6',
+                  backgroundColor: pressed ? '#F3F4F6' : '#FFFFFF',
+                  padding: 12,
+                  alignItems: 'center',
+                })}
               >
-                <Feather name={item.icon} size={16} color={item.color} />
-              </View>
-              <Text className="text-xs font-semibold text-gray-800 mt-1.5 text-center">
-                {item.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+                <View
+                  className="w-9 h-9 rounded-full items-center justify-center"
+                  style={{ backgroundColor: item.color + '1A' }}
+                >
+                  <Feather name={item.icon} size={16} color={item.color} />
+                </View>
+                <Text className="text-xs font-semibold text-gray-800 mt-1.5 text-center">
+                  {item.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
 
         {isStaff ? (
           <Pressable
@@ -283,12 +292,14 @@ export default function LibraryScreen() {
           </View>
         ) : null}
 
-        <Card className="mt-5 py-3">
-          <Text className="text-xs text-gray-500 px-4">
-            Books are issued at the library counter. Reserve a title only when
-            every copy is currently out.
-          </Text>
-        </Card>
+        {canBorrow ? (
+          <Card className="mt-5 py-3">
+            <Text className="text-xs text-gray-500 px-4">
+              Books are issued at the library counter. Reserve a title only when
+              every copy is currently out.
+            </Text>
+          </Card>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
 import { useIsLibraryStaff } from '@/hooks/useLibrary';
 import { cn } from '@/lib/cn';
 
@@ -11,13 +12,19 @@ const LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
   );
 
 export default function LibraryLayout() {
+  const { role } = useAuth();
   const isStaff = useIsLibraryStaff();
+  const canBorrow = role === 'Student';
 
   const borrowerLinks = [
     { to: '/library', label: 'Catalogue', end: true },
-    { to: '/library/my-books', label: 'My books' },
-    { to: '/library/reservations', label: 'Reservations' },
-    { to: '/library/fines', label: 'My fines' },
+    ...(canBorrow
+      ? [
+          { to: '/library/my-books', label: 'My books' },
+          { to: '/library/reservations', label: 'Reservations' },
+          { to: '/library/fines', label: 'My fines' },
+        ]
+      : []),
   ];
 
   const staffLinks = [

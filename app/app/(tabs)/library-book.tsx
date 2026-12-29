@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAuth } from '@/src/hooks/useAuth';
 import {
   useBook,
   useCreateReservation,
@@ -36,26 +37,34 @@ export default function LibraryBookScreen() {
   const tabBarClearance = useTabBarClearance();
   const params = useLocalSearchParams<{ bookId?: string }>();
   const bookId = typeof params.bookId === 'string' ? params.bookId : '';
+  const { role } = useAuth();
+  const canBorrow = role === 'Student';
 
   const query = useBook(bookId);
-  const myLoans = useMyLoans({ active: true });
-  const myReservations = useMyReservations();
+  const myLoans = useMyLoans({ active: true }, canBorrow);
+  const myReservations = useMyReservations(canBorrow);
   const reserve = useCreateReservation();
   const [error, setError] = useState<string | null>(null);
   const [reserved, setReserved] = useState(false);
 
   const activeLoan = useMemo(
-    () => (myLoans.data ?? []).find((loan) => loan.copy.book.id === bookId),
-    [myLoans.data, bookId],
+    () =>
+      canBorrow
+        ? (myLoans.data ?? []).find((loan) => loan.copy.book.id === bookId)
+        : undefined,
+    [canBorrow, myLoans.data, bookId],
   );
   const openReservation = useMemo(
     () =>
-      (myReservations.data ?? []).find(
-        (reservation) =>
-          reservation.bookId === bookId &&
-          (reservation.status === 'Waiting' || reservation.status === 'Ready'),
-      ),
-    [myReservations.data, bookId],
+      canBorrow
+        ? (myReservations.data ?? []).find(
+            (reservation) =>
+              reservation.bookId === bookId &&
+              (reservation.status === 'Waiting' ||
+                reservation.status === 'Ready'),
+          )
+        : undefined,
+    [canBorrow, myReservations.data, bookId],
   );
 
   const book = query.data;
@@ -148,7 +157,7 @@ export default function LibraryBookScreen() {
                     )}.`
                   : 'You already have a reservation for this title.'}
               </Banner>
-            ) : (book.availableCopies ?? 0) > 0 ? (
+            ) : canBorrow && (book.availableCopies ?? 0) > 0 ? (
               <Banner tone="info" title="Copies available">
                 Reserve is only needed when no copy is available. Visit the
                 library counter to borrow a copy.
@@ -167,7 +176,8 @@ export default function LibraryBookScreen() {
               </Banner>
             ) : null}
 
-            {!reserved &&
+            {canBorrow &&
+            !reserved &&
             !activeLoan &&
             !openReservation &&
             (book.availableCopies ?? 0) === 0 ? (
@@ -180,7 +190,7 @@ export default function LibraryBookScreen() {
               />
             ) : null}
 
-            {reserved ? (
+            {canBorrow && reserved ? (
               <PrimaryButton
                 label="View my reservations"
                 icon="bookmark"
@@ -188,16 +198,18 @@ export default function LibraryBookScreen() {
               />
             ) : null}
 
-            <Pressable
-              onPress={() => router.push('/library-my-books')}
-              accessibilityRole="button"
-              className="flex-row items-center justify-center py-2"
-            >
-              <Feather name="book-open" size={15} color="#2563EB" />
-              <Text className="text-sm font-semibold text-blue-600 ml-2">
-                View my books
-              </Text>
-            </Pressable>
+            {canBorrow ? (
+              <Pressable
+                onPress={() => router.push('/library-my-books')}
+                accessibilityRole="button"
+                className="flex-row items-center justify-center py-2"
+              >
+                <Feather name="book-open" size={15} color="#2563EB" />
+                <Text className="text-sm font-semibold text-blue-600 ml-2">
+                  View my books
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </ScrollView>
       )}

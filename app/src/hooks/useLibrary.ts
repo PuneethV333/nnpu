@@ -113,12 +113,12 @@ export const usePolicies = (enabled = true) => {
   });
 };
 
-export const useMyLoans = (params: MyLoanQuery = {}) => {
+export const useMyLoans = (params: MyLoanQuery = {}, enabled = true) => {
   const { isAuthenticated } = useAuth();
   return useQuery({
     queryKey: ['library', 'my-loans', params],
     queryFn: () => listMyLoans(params),
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && enabled,
   });
 };
 
@@ -131,12 +131,12 @@ export const useLoans = (params: LoanQuery = {}, enabled = true) => {
   });
 };
 
-export const useMyReservations = () => {
+export const useMyReservations = (enabled = true) => {
   const { isAuthenticated } = useAuth();
   return useQuery({
     queryKey: ['library', 'my-reservations'],
     queryFn: listMyReservations,
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && enabled,
   });
 };
 

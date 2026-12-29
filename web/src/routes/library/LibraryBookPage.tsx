@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, BookOpen, BookmarkPlus, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import {
   useBook,
@@ -22,9 +23,11 @@ import { formatCalendarDate } from '@/lib/library';
 
 export default function LibraryBookPage() {
   const { bookId = '' } = useParams();
+  const { role } = useAuth();
+  const canBorrow = role === 'Student';
   const query = useBook(bookId);
-  const myLoans = useMyLoans({ active: true });
-  const myReservations = useMyReservations();
+  const myLoans = useMyLoans({ active: true }, canBorrow);
+  const myReservations = useMyReservations(canBorrow);
   const reserve = useCreateReservation();
   const [reserveError, setReserveError] = useState<string | null>(null);
   const [justReserved, setJustReserved] = useState(false);
@@ -32,14 +35,17 @@ export default function LibraryBookPage() {
   const book = query.data;
   usePageTitle(book?.title ?? 'Book');
 
-  const activeLoan = (myLoans.data ?? []).find(
-    (loan) => loan.copy.book.id === bookId,
-  );
-  const openReservation = (myReservations.data ?? []).find(
-    (reservation) =>
-      reservation.bookId === bookId &&
-      (reservation.status === 'Waiting' || reservation.status === 'Ready'),
-  );
+  const activeLoan = canBorrow
+    ? (myLoans.data ?? []).find((loan) => loan.copy.book.id === bookId)
+    : undefined;
+  const openReservation = canBorrow
+    ? (myReservations.data ?? []).find(
+        (reservation) =>
+          reservation.bookId === bookId &&
+          (reservation.status === 'Waiting' ||
+            reservation.status === 'Ready'),
+      )
+    : undefined;
 
   const handleReserve = () => {
     setReserveError(null);
@@ -80,6 +86,7 @@ export default function LibraryBookPage() {
   const available = book.availableCopies ?? 0;
   const total = book.totalCopies ?? 0;
   const canReserve =
+    canBorrow &&
     available === 0 &&
     !activeLoan &&
     !openReservation &&
@@ -204,7 +211,7 @@ export default function LibraryBookPage() {
                 ? 'A copy is being held for you. Collect it from the library before the pickup deadline.'
                 : 'You already have a reservation for this title.'}
             </Banner>
-          ) : available > 0 ? (
+          ) : canBorrow && available > 0 ? (
             <Banner tone="info" title="Copies available">
               Reserve is only needed when no copy is available. Visit the library
               counter to borrow a copy.
@@ -238,12 +245,14 @@ export default function LibraryBookPage() {
             </Button>
           ) : null}
 
-          <Link
-            to="/library/my-books"
-            className="block text-center text-sm font-semibold text-accent hover:underline"
-          >
-            View my books
-          </Link>
+          {canBorrow ? (
+            <Link
+              to="/library/my-books"
+              className="block text-center text-sm font-semibold text-accent hover:underline"
+            >
+              View my books
+            </Link>
+          ) : null}
         </Card>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, ChevronLeft, ChevronRight, Library, Search } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useCategories, useIsLibraryStaff, useSearchBooks } from '@/hooks/useLibrary';
 import {
@@ -23,7 +24,9 @@ const PAGE_SIZE = 20;
 
 export default function LibraryCataloguePage() {
   usePageTitle('Library');
+  const { role } = useAuth();
   const isStaff = useIsLibraryStaff();
+  const canBorrow = role === 'Student';
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -57,7 +60,11 @@ export default function LibraryCataloguePage() {
     <div className="space-y-5">
       <PageHeader
         title="Library catalogue"
-        subtitle="Search by title, author or ISBN and reserve a title when no copy is available."
+        subtitle={
+          canBorrow
+            ? 'Search by title, author or ISBN and reserve a title when no copy is available.'
+            : 'Search the library catalogue by title, author or ISBN.'
+        }
       />
 
       <Card className="space-y-3">

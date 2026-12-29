@@ -9,6 +9,7 @@ const SettingsSection = () => {
   const [loggingOut, setLoggingOut] = useState(false);
   const canManageLibrary =
     role === 'Admin' || (role === 'Teacher' && user?.isLibrarian === true);
+  const canBorrow = role === 'Student';
 
   const handleLogout = () => {
     Alert.alert(
@@ -57,24 +58,28 @@ const SettingsSection = () => {
           },
         ]
       : []),
-    {
-      icon: "book-open",
-      label: "My borrowed books",
-      onPress: () => router.push("/library-my-books"),
-      showChevron: true,
-    },
-    {
-      icon: "bookmark",
-      label: "Reservations",
-      onPress: () => router.push("/library-reservations"),
-      showChevron: true,
-    },
-    {
-      icon: "credit-card",
-      label: "Library fines",
-      onPress: () => router.push("/library-fines"),
-      showChevron: true,
-    },
+    ...(canBorrow
+      ? [
+          {
+            icon: "book-open" as const,
+            label: "My borrowed books",
+            onPress: () => router.push("/library-my-books"),
+            showChevron: true,
+          },
+          {
+            icon: "bookmark" as const,
+            label: "Reservations",
+            onPress: () => router.push("/library-reservations"),
+            showChevron: true,
+          },
+          {
+            icon: "credit-card" as const,
+            label: "Library fines",
+            onPress: () => router.push("/library-fines"),
+            showChevron: true,
+          },
+        ]
+      : []),
     {
       icon: "lock",
       label: "Change Password",
