@@ -67,7 +67,11 @@ const TabIcon = ({ focused, icon, title }: TabIconProps) => (
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
 
-  const { role } = useAuth();
+  const { role, user } = useAuth();
+  const canOpenLibrary =
+    role === "Student" ||
+    role === "Admin" ||
+    (role === "Teacher" && user?.isLibrarian === true);
 
   if (!role) {
     return null;
@@ -105,8 +109,13 @@ export default function TabsLayout() {
             title: tab.title,
             // Hide the tab (and its route from the tab bar) when the
             // current role isn't allowed to see it, without unmounting
-            // the screen definition itself.
-            href: tab.roles.includes(role) ? undefined : null,
+            // the screen definition itself. Non-librarian teachers have no
+            // library access, so the Library tab is hidden for them.
+            href:
+              tab.roles.includes(role) &&
+              (tab.name !== "library" || canOpenLibrary)
+                ? undefined
+                : null,
             tabBarIcon: ({ focused }) => (
               <TabIcon focused={focused} icon={tab.icon} title={tab.title} />
             ),

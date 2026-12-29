@@ -89,7 +89,11 @@ export const AppShell = () => {
   const { user, role, logout } = useAuth();
   const notifications = useNotifications();
   const activeRequests = useIsFetching() + useIsMutating();
-  const navItems =
+  const canOpenLibrary =
+    role === 'Student' ||
+    role === 'Admin' ||
+    (role === 'Teacher' && user?.isLibrarian === true);
+  const baseNavItems =
     role === 'Admin'
       ? ADMIN_NAV
       : role === 'Teacher'
@@ -97,6 +101,10 @@ export const AppShell = () => {
         : role === 'Student'
           ? STUDENT_NAV
           : null;
+  const navItems =
+    baseNavItems?.filter(
+      (item) => item.to !== '/library' || canOpenLibrary,
+    ) ?? null;
 
   const unread = (notifications.data ?? []).filter((n) => !n.isRead).length;
   const name = user?.details?.name ?? '';
