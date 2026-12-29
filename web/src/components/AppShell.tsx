@@ -43,7 +43,6 @@ const TEACHER_NAV = [
   { to: '/attendance', label: 'Attendance' },
   { to: '/classes', label: 'Classes' },
   { to: '/marks', label: 'Marks' },
-  { to: '/library', label: 'Library' },
   { to: '/announcements', label: 'Announcements' },
 ];
 

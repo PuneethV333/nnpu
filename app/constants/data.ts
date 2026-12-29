@@ -39,7 +39,9 @@ export const tabs: AppTab[] = [
     name: "library",
     title: "Library",
     icon: "library-outline",
-    roles: ["Student", "Teacher", "Admin"],
+    // Teachers reach the library desk from their Profile page instead of
+    // taking a bottom-tab slot; students keep the borrower tab.
+    roles: ["Student", "Admin"],
   },
   {
     name: "profile",

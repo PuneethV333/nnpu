@@ -107,8 +107,8 @@ export default function TabsLayout() {
             title: tab.title,
             // Hide the tab (and its route from the tab bar) when the
             // current role isn't allowed to see it, without unmounting
-            // the screen definition itself. Non-librarian teachers have no
-            // library access, so the Library tab is hidden for them.
+            // the screen definition itself. Teachers open the library desk
+            // from their Profile page, so the Library tab is hidden for them.
             href:
               tab.roles.includes(role) &&
               (tab.name !== "library" || canOpenLibrary)
