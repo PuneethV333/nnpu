@@ -283,6 +283,78 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
     expect(activeLoans).toBe(1);
   });
 
+  it('rejects unavailable copies, the active-loan limit and borrowers with pending fines', async () => {
+    const librarian = await seedUser({
+      role: 'Teacher',
+      isLibrarian: true,
+    });
+    const borrower = await seedUser();
+    const otherBorrower = await seedUser();
+    await createStudentPolicy({
+      maxBooks: 1,
+      loanDays: 1,
+      finePerDay: 5,
+    });
+    const first = await createBookWithCopy('IT-ACC-LIMIT-1');
+    const second = await createBookWithCopy('IT-ACC-LIMIT-2');
+
+    const issuedAt = new Date('2026-02-10T04:30:00.000Z'); // 2026-02-10 10:00 IST
+    await service.issueLoan(
+      {
+        accessionNumber: first.copy.accessionNumber,
+        borrowerId: borrower.id,
+      },
+      librarian.authId,
+      issuedAt,
+    );
+
+    await expect(
+      service.issueLoan(
+        {
+          accessionNumber: first.copy.accessionNumber,
+          borrowerId: otherBorrower.id,
+        },
+        librarian.authId,
+        issuedAt,
+      ),
+    ).rejects.toThrow(/Copy is not available \(Issued\)/);
+
+    await expect(
+      service.issueLoan(
+        {
+          accessionNumber: second.copy.accessionNumber,
+          borrowerId: borrower.id,
+        },
+        librarian.authId,
+        issuedAt,
+      ),
+    ).rejects.toThrow(/limit of 1 active loans/);
+
+    // Return two days late (due 2026-02-11, returned 2026-02-13) => Rs 10 pending fine.
+    await service.returnLoan(
+      (await prisma.bookLoan.findFirstOrThrow({ where: { borrowerId: borrower.id } }))
+        .id,
+      {},
+      librarian.authId,
+      new Date('2026-02-13T04:30:00.000Z'),
+    );
+    const fine = await prisma.libraryFine.findFirstOrThrow({
+      where: { userId: borrower.id, status: 'Pending' },
+    });
+    expect(fine.amount).toBe(10);
+
+    await expect(
+      service.issueLoan(
+        {
+          accessionNumber: second.copy.accessionNumber,
+          borrowerId: borrower.id,
+        },
+        librarian.authId,
+        new Date('2026-02-13T04:30:00.000Z'),
+      ),
+    ).rejects.toThrow(/unpaid library fines/);
+  });
+
   it('assigns a single freed copy to only one of two competing returns', async () => {
     const admin = await seedUser({ role: 'Admin' });
     const borrowerA = await seedUser();
