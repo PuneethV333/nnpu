@@ -6,6 +6,7 @@ import { LoggerModule } from '@/logger/logger.module';
 import { RedisModule } from '@/redis/redis.module';
 import { AuthModule } from '@/auth/auth.module';
 import { AttendanceReminderService } from './attendance-reminder.service';
+import { SmsDispatchService } from './sms-dispatch.service';
 import { FirebaseModule } from '@/firebase/firebase.module';
 import { NotificationModule } from '@/notification/notification.module';
 import { ConstantsModule } from '@/common/constants/constants.module';
@@ -21,7 +22,7 @@ import { ConstantsModule } from '@/common/constants/constants.module';
     ConstantsModule,
   ],
   controllers: [AttendanceController],
-  providers: [AttendanceService, AttendanceReminderService],
-  exports: [AttendanceService, AttendanceReminderService],
+  providers: [AttendanceService, AttendanceReminderService, SmsDispatchService],
+  exports: [AttendanceService, AttendanceReminderService, SmsDispatchService],
 })
 export class AttendanceModule {}

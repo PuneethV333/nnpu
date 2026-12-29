@@ -41,6 +41,7 @@ written to disk) and mounted into Cloud Run with `--set-secrets`.
 | `SMTP_PASS` | SMTP password/app-password. |
 | `SMTP_FROM` | From header, e.g. `"NNPU <noreply@example.com>"`. |
 | `SCHEDULER_SA_EMAIL` | `scheduler-invoker@<project>.iam.gserviceaccount.com`. |
+| `SMS_NNPU_API_KEY` | Shared key for the VimaSMS `nnpu` role (same value as the VimaSMS server's `NNPU_API_KEY`). |
 | `CORS_ORIGINS` | Optional comma-separated allowed browser origins; skipped when unset. |
 | `DIRECT_URL` | Optional Neon direct connection string; skipped when unset. Stored in Secret Manager but deliberately **not** mounted into Cloud Run; used only by local migrations. |
 
@@ -63,6 +64,8 @@ Set via `--set-env-vars` in `deploy.sh`:
 | `REDIS_AUTH_DB` … `REDIS_SECTIONS_DB`, `REDIS_THROTTLE_DB` | Optional logical Redis database numbers (0–15) for each module client. Omitted when unset; each client then falls back to `REDIS_URL`'s database. |
 | `SLOW_REQUEST_MS` | Slow-request warning threshold in milliseconds; defaults to `1000`. |
 | `SLOW_QUERY_MS` | Slow-SQL warning threshold in milliseconds; defaults to `200`. |
+| `SMS_SERVER_URL` | HTTPS URL of the VimaSMS server, e.g. `https://vimasms.example.com`. |
+| `SMS_ALERT_AFTER_MINUTES` | Minutes without a claimed group before admins are alerted; defaults to `15`. |
 | `CRON_AUDIENCE` | Cloud Run service URL (placeholder on first deploy), updated to the real URL after deploy by `deploy.sh`. |
 
 ### Variables not set on Cloud Run
@@ -90,7 +93,8 @@ Set via `--set-env-vars` in `deploy.sh`:
    `REDIS_AUTH_URL` … `REDIS_SECTIONS_URL`, `REDIS_THROTTLE_URL`,
    `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`,
    `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
-   `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SCHEDULER_SA_EMAIL`) or enter them
+   `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SCHEDULER_SA_EMAIL`,
+   `SMS_NNPU_API_KEY`; also export `SMS_SERVER_URL`) or enter them
    at the hidden prompts. Optionally export `CORS_ORIGINS`, `DIRECT_URL`,
    `REDIS_URL` (shared fallback instead of per-module URLs), and
    `REDIS_<MODULE>_DB` database numbers (see `.env.example`); optional secrets
@@ -117,6 +121,11 @@ Set via `--set-env-vars` in `deploy.sh`:
        `POST $URL/v1/internal/attendance/seed`
      - `<service>-attendance-remind`: `30 9 * * 1-6` Asia/Kolkata →
        `POST $URL/v1/internal/attendance/remind`
+     - `<service>-attendance-sms-dispatch`: `0 10 * * 1-6` Asia/Kolkata
+       (override with `SMS_CRON_SCHEDULE`) →
+       `POST $URL/v1/internal/attendance/sms-dispatch`
+     - `<service>-attendance-sms-alert`: `*/5 * * * *` Asia/Kolkata →
+       `POST $URL/v1/internal/attendance/sms-alert-check`
      - `<service>-announcements-unpin-expired`: `0 * * * *` Asia/Kolkata →
        `POST $URL/v1/internal/announcements/unpin-expired`
      - `<service>-fees-expire-pending`: `0 * * * *` Asia/Kolkata →

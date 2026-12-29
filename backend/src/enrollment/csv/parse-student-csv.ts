@@ -11,6 +11,8 @@ export interface StudentCsvRow {
   /** The `Combination.idCode` as written in the CSV (e.g. "PCMB"). */
   combinationCode: string;
   language: SecondLanguage;
+  /** Optional parent phone (column `phone`, `parentPhone` or `parent_phone`). */
+  parentPhone?: string;
 }
 
 /** A row that could not be used, kept so the operator can fix the file. */
@@ -137,6 +139,17 @@ export const parseStudentCsv = (content: string): ParsedStudentCsv => {
     REQUIRED_HEADERS.map((h) => [h, header.indexOf(h)]),
   ) as Record<(typeof REQUIRED_HEADERS)[number], number>;
 
+  // Parent phone is optional: existing CSV files without it keep working, and
+  // students imported without a number are skipped (and logged) by the SMS job.
+  const phoneHeaderIndex = ['phone', 'parentphone', 'parent_phone']
+    .map((h) => header.indexOf(h))
+    .find((i) => i >= 0);
+  const phoneCell = (cells: string[]): string | undefined => {
+    if (phoneHeaderIndex === undefined) return undefined;
+    const value = (cells[phoneHeaderIndex] ?? '').trim();
+    return value || undefined;
+  };
+
   const rows: StudentCsvRow[] = [];
   const errors: StudentCsvRowError[] = [];
   const seenEmails = new Map<string, number>();
@@ -203,6 +216,7 @@ export const parseStudentCsv = (content: string): ParsedStudentCsv => {
     }
 
     seenEmails.set(email, line);
+    const parentPhone = phoneCell(cells);
     rows.push({
       line,
       name,
@@ -210,6 +224,7 @@ export const parseStudentCsv = (content: string): ParsedStudentCsv => {
       stream,
       combinationCode,
       language,
+      ...(parentPhone ? { parentPhone } : {}),
     });
   }
 
