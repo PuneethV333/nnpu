@@ -109,6 +109,26 @@ describe('FirebaseService', () => {
       expect(result).toEqual({ successCount: 2, invalidTokens: [] });
     });
 
+    it('includes optional data payload only when provided', async () => {
+      const mockSendEachForMulticast = jest.fn().mockResolvedValue({
+        successCount: 1,
+        responses: [{ success: true }],
+      });
+      (getMessaging as jest.Mock).mockReturnValue({
+        sendEachForMulticast: mockSendEachForMulticast,
+      });
+
+      await service.sendPush(['token1'], 'Book issued', 'Due soon', {
+        loanId: 'loan-1',
+      });
+
+      expect(mockSendEachForMulticast).toHaveBeenCalledWith({
+        tokens: ['token1'],
+        notification: { title: 'Book issued', body: 'Due soon' },
+        data: { loanId: 'loan-1' },
+      });
+    });
+
     it('collects tokens FCM reports as unregistered', async () => {
       const mockSendEachForMulticast = jest.fn().mockResolvedValue({
         successCount: 1,

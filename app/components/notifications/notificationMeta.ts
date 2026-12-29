@@ -12,4 +12,9 @@ export const NOTIFICATION_TYPE_META: Record<
   TimetableUpdated: { label: 'Timetable updated', icon: 'calendar', color: '#0891B2' },
   FeeDue: { label: 'Fee due', icon: 'credit-card', color: '#D97706' },
   PaymentSuccessful: { label: 'Payment successful', icon: 'check-circle', color: '#16A34A' },
+  BookIssued: { label: 'Book issued', icon: 'book-open', color: '#2563EB' },
+  BookDueSoon: { label: 'Book due soon', icon: 'clock', color: '#D97706' },
+  BookOverdue: { label: 'Book overdue', icon: 'alert-circle', color: '#DC2626' },
+  BookReservationReady: { label: 'Book ready for pickup', icon: 'bookmark', color: '#16A34A' },
+  LibraryFineAdded: { label: 'Library fine added', icon: 'credit-card', color: '#D97706' },
 };

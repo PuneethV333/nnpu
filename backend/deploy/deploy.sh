@@ -1236,3 +1236,13 @@ upsert_scheduler_job \
   "${SERVICE}-fees-expire-pending" \
   "0 * * * *" \
   "/v1/internal/fees/expire-pending"
+
+upsert_scheduler_job \
+  "${SERVICE}-library-expire-holds" \
+  "10 0 * * *" \
+  "/v1/internal/library/expire-holds"
+
+upsert_scheduler_job \
+  "${SERVICE}-library-due-reminders" \
+  "0 8 * * *" \
+  "/v1/internal/library/due-reminders"

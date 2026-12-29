@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, ChevronRight, Lock, LogOut } from 'lucide-react';
+import {
+  BookOpen,
+  Bookmark,
+  Camera,
+  ChevronRight,
+  Lock,
+  LogOut,
+  ReceiptText,
+} from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { ProfilePicModal } from '@/components/profile/ProfilePicModal';
@@ -118,6 +126,36 @@ export default function StudentProfilePage() {
       </section>
 
       <Card className="overflow-hidden p-0">
+        <Link
+          to="/library/my-books"
+          className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"
+        >
+          <BookOpen className="size-[18px] text-label" aria-hidden="true" />
+          <span className="flex-1 text-[15px] font-medium text-label">
+            My borrowed books
+          </span>
+          <ChevronRight className="size-[18px] text-subtle" aria-hidden="true" />
+        </Link>
+        <Link
+          to="/library/fines"
+          className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"
+        >
+          <ReceiptText className="size-[18px] text-label" aria-hidden="true" />
+          <span className="flex-1 text-[15px] font-medium text-label">
+            Library fines
+          </span>
+          <ChevronRight className="size-[18px] text-subtle" aria-hidden="true" />
+        </Link>
+        <Link
+          to="/library/reservations"
+          className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"
+        >
+          <Bookmark className="size-[18px] text-label" aria-hidden="true" />
+          <span className="flex-1 text-[15px] font-medium text-label">
+            Reservations
+          </span>
+          <ChevronRight className="size-[18px] text-subtle" aria-hidden="true" />
+        </Link>
         <Link
           to="/change-password"
           className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"

@@ -487,6 +487,17 @@ async function main() {
   }
   console.log(`✅ Teachers created: ${TEACHER_NAMES.length}`);
 
+  // The first seeded teacher is the default librarian so local/staging builds
+  // have someone who can open the library counter without an extra Admin step.
+  // Idempotent: re-running simply leaves the flag set.
+  if (teacherIds[0]) {
+    await prisma.user.update({
+      where: { id: teacherIds[0] },
+      data: { isLibrarian: true },
+    });
+  }
+  console.log(`✅ Librarian flag set on nnpuT${JOIN_YEAR2}001`);
+
   const adminIds: string[] = [];
   for (let i = 0; i < ADMIN_NAMES.length; i++) {
     const serial = pad(i + 1);
@@ -1248,7 +1259,7 @@ async function main() {
   console.log('Admin 1   : nnpuA26001  / nnpu123');
   console.log('Admin 2   : nnpuA26002  / nnpu123');
   console.log(`Admin 3   : ${FIXED_ADMIN.authId}   / ${FIXED_ADMIN.password}`);
-  console.log('Teacher 1 : nnpuT26001  / nnpu123');
+  console.log('Teacher 1 : nnpuT26001  / nnpu123  (librarian)');
   console.log('Teacher 20: nnpuT26020  / nnpu123');
   console.log('Student (1-A, PCMB, Kannada) : nnpu1SB26KA001  / nnpu123');
   console.log('Student (1-A, PCMC, Hindi)   : nnpu1SC26HA002  / nnpu123');

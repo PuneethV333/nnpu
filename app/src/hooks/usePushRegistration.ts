@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useAuth } from './useAuth';
 import { useRegisterDevice } from './useNotifications';
 import { pushConfig } from '$/config/env';
@@ -9,6 +9,68 @@ import {
   ensureAndroidChannel,
   resolvePermission,
 } from '$/config/notifications';
+
+const LIBRARY_PUSH_TYPES = [
+  'BookIssued',
+  'BookDueSoon',
+  'BookOverdue',
+  'BookReservationReady',
+  'LibraryFineAdded',
+] as const;
+
+type LibraryPushType = (typeof LIBRARY_PUSH_TYPES)[number];
+
+const isLibraryPushType = (value: string): value is LibraryPushType =>
+  (LIBRARY_PUSH_TYPES as readonly string[]).includes(value);
+
+const pickString = (value: unknown): string =>
+  typeof value === 'string' && value.trim() ? value.trim() : '';
+
+type PushPayload = {
+  data: Record<string, unknown> | undefined;
+  canManageLibrary: boolean;
+};
+
+/**
+ * Maps a push payload onto a route using only the explicit `NotificationType`
+ * the backend places in FCM `data.type`. Unknown or missing types fall back to
+ * the notification list; known library types fall back to the Library home
+ * when their required id is missing.
+ */
+export const resolvePushRoute = ({
+  data,
+  canManageLibrary,
+}: PushPayload): Href => {
+  const type = pickString(data?.type);
+  if (!isLibraryPushType(type)) return '/notification';
+
+  if (type === 'BookReservationReady') {
+    const reservationId = pickString(data?.reservationId);
+    if (!reservationId) return '/library';
+    return {
+      pathname: '/library-reservations',
+      params: { reservationId },
+    };
+  }
+
+  if (type === 'LibraryFineAdded') {
+    const loanId = pickString(data?.loanId);
+    if (!loanId) return '/library';
+    return {
+      pathname: '/library-fines',
+      params: { loanId },
+    };
+  }
+
+  // BookIssued / BookDueSoon / BookOverdue all open the loan identified by
+  // `loanId`. Staff land on the desk loan list (which highlights the loan);
+  // borrowers land on their own books.
+  const loanId = pickString(data?.loanId);
+  if (!loanId) return '/library';
+  return canManageLibrary
+    ? { pathname: '/library-desk-loans', params: { loanId } }
+    : { pathname: '/library-my-books', params: { loanId } };
+};
 
 /**
  * Registers this device's NATIVE push token with the backend.
@@ -24,9 +86,12 @@ import {
 export const usePushRegistration = () => {
   // null in Expo Go, where expo-notifications cannot even be imported.
   const Notifications = getNotifications();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, role, user } = useAuth();
   const { mutate: registerDevice } = useRegisterDevice();
   const router = useRouter();
+
+  const canManageLibrary =
+    role === 'Teacher' && user?.isLibrarian === true;
 
   // Guards against a second in-flight registration while one is still running
   // (React 18 strict mode double-invokes effects in dev).
@@ -86,30 +151,58 @@ export const usePushRegistration = () => {
     void register();
   }, [isAuthenticated, register]);
 
-  // Route a tap on a delivered notification to the notification list. Scoped to
-  // this hook so the listener is torn down with it.
+  // A cold start can surface the same tap through both the response listener
+  // and `getLastNotificationResponseAsync`, so remember what has been handled.
+  const handledResponseKeys = useRef<Set<string>>(new Set());
+
+  const handleResponse = useCallback(
+    (response: import('expo-notifications').NotificationResponse) => {
+      const request = response.notification.request;
+      const key =
+        request.identifier ||
+        `${response.notification.date}:${request.content.title ?? ''}`;
+      if (handledResponseKeys.current.has(key)) return;
+      handledResponseKeys.current.add(key);
+
+      router.push(
+        resolvePushRoute({
+          data: request.content.data,
+          canManageLibrary,
+        }),
+      );
+    },
+    [router, canManageLibrary],
+  );
+
+  // Tap while the app is running (foreground or backgrounded). Scoped to this
+  // hook so the listener is torn down with it.
   useEffect(() => {
     if (!isAuthenticated || !Notifications) return;
 
     const subscription = Notifications.addNotificationResponseReceivedListener(
-      () => router.push('/notification'),
+      handleResponse,
     );
 
     return () => subscription.remove();
-  }, [Notifications, isAuthenticated, router]);
+  }, [Notifications, isAuthenticated, handleResponse]);
 
-  // Cold start: the app was launched by tapping a notification.
+  // Cold start: the app was launched by tapping a notification. Runs once auth
+  // has restored so the role-dependent routing decision is available.
   useEffect(() => {
     if (!isAuthenticated || !Notifications) return;
 
     let cancelled = false;
 
-    Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (!cancelled && response) router.push('/notification');
-    });
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (!cancelled && response) handleResponse(response);
+      })
+      .catch((err) => {
+        console.warn('[push] failed to read last notification response', err);
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [Notifications, isAuthenticated, router]);
+  }, [Notifications, isAuthenticated, handleResponse]);
 };

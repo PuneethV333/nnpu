@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, ChevronRight, Lock, LogOut } from 'lucide-react';
+import {
+  Camera,
+  ChevronRight,
+  Library,
+  Lock,
+  LogOut,
+} from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { ProfilePicModal } from '@/components/profile/ProfilePicModal';
@@ -155,6 +161,21 @@ export default function ProfilePage() {
       ) : null}
 
       <Card className="overflow-hidden p-0">
+        {isAdmin || (isTeacher && user.isLibrarian) ? (
+          <Link
+            to={isAdmin ? '/library/policies' : '/library/desk'}
+            className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"
+          >
+            <Library className="size-[18px] text-accent" aria-hidden="true" />
+            <span className="flex-1 text-[15px] font-semibold text-accent">
+              {isAdmin ? 'Library policies & access' : 'Manage Library'}
+            </span>
+            <ChevronRight
+              className="size-[18px] text-subtle"
+              aria-hidden="true"
+            />
+          </Link>
+        ) : null}
         <Link
           to="/change-password"
           className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"

@@ -2,12 +2,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { tokenStore } from '@/lib/tokenStore';
 import * as authApi from '@/api/auth';
-import { onSessionExpired } from '@/lib/apiClient';
+import { onForbidden, onSessionExpired } from '@/lib/apiClient';
 import { AuthContext, type AuthState } from '@/context/AuthContext';
 
 /**
@@ -87,6 +88,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         clearSession();
       }),
     [clearSession],
+  );
+
+  // A 403 usually means the caller's permissions changed (e.g. librarian
+  // access revoked). Refresh `/auth/me` so token-derived role flags are right.
+  const refreshingUser = useRef(false);
+  useEffect(
+    () =>
+      onForbidden(() => {
+        if (refreshingUser.current) return;
+        refreshingUser.current = true;
+        void loadCurrentUser()
+          .catch(() => undefined)
+          .finally(() => {
+            refreshingUser.current = false;
+          });
+      }),
+    [loadCurrentUser],
   );
 
   const login = useCallback(

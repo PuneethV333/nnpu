@@ -34,15 +34,15 @@ export class UsersController {
    * though there is no collision — the others all have a second segment.
    *
    * Admin-only, matching the staffing screens that consume it. It is not a
-   * directory: an id, a display name and the subject ids recorded against the
-   * teacher, and nothing else.
+   * directory: an id, a display name, the subject ids recorded against the
+   * teacher, whether they are library staff, and nothing else.
    */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('Admin')
   @Get('teachers')
   @ApiOperation({
     summary:
-      'Active teachers (id + name) for the staffing pickers (admin only)',
+      'Active teachers (id, name, subject ids and librarian flag) for the staffing and library access screens (admin only)',
   })
   getTeachers() {
     return this.usersService.getTeachers();

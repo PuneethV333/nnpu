@@ -17,6 +17,22 @@ export function onSessionExpired(listener: SessionExpiredListener) {
   };
 }
 
+/**
+ * Fired when the server answers 403. Library staff access is derived from
+ * `User.isLibrarian`, so a revoked librarian must refetch `/auth/me` at once
+ * rather than keep a stale staff UI until the next cold start.
+ */
+type ForbiddenListener = () => void;
+let forbiddenListener: ForbiddenListener | null = null;
+export function onForbidden(listener: ForbiddenListener) {
+  forbiddenListener = listener;
+  return () => {
+    if (forbiddenListener === listener) {
+      forbiddenListener = null;
+    }
+  };
+}
+
 // The backend enables URI versioning with defaultVersion '1' and no
 // controller declares an explicit @Version(), so every route is served
 // under /v1. Without this prefix every request 404s.
@@ -53,6 +69,7 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as | (InternalAxiosRequestConfig & { _retried?: boolean }) | null;
+    if (error.response?.status === 403) forbiddenListener?.();
     const is401 = error.response?.status === 401;
 
     // Only the credential endpoints are exempt from the refresh path.

@@ -5,6 +5,7 @@ import { AttendanceService } from '@/attendance/attendance.service';
 import { AttendanceReminderService } from '@/attendance/attendance-reminder.service';
 import { FeesService } from '@/fees/fees.service';
 import { AnnouncementService } from '@/announcement/announcement.service';
+import { LibraryService } from '@/library/library.service';
 import { SchedulerAuthGuard } from './scheduler-auth.guard';
 
 /**
@@ -19,6 +20,7 @@ export class InternalController {
     private readonly attendanceReminderService: AttendanceReminderService,
     private readonly feesService: FeesService,
     private readonly announcementService: AnnouncementService,
+    private readonly libraryService: LibraryService,
   ) {}
 
   @Post('attendance/seed')
@@ -50,6 +52,22 @@ export class InternalController {
   @ApiExcludeEndpoint()
   async unpinExpiredExams() {
     const result = await this.announcementService.unpinExpiredExams();
+    return { ok: true, ...result };
+  }
+
+  @Post('library/expire-holds')
+  @SkipThrottle()
+  @ApiExcludeEndpoint()
+  async expireLibraryHolds() {
+    const result = await this.libraryService.expireReadyHolds();
+    return { ok: true, ...result };
+  }
+
+  @Post('library/due-reminders')
+  @SkipThrottle()
+  @ApiExcludeEndpoint()
+  async remindLibraryDueDates() {
+    const result = await this.libraryService.sendDueReminders();
     return { ok: true, ...result };
   }
 }

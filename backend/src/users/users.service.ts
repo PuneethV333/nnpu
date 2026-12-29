@@ -92,6 +92,7 @@ export class UsersService {
       where: { role: 'Teacher', isActive: true },
       select: {
         id: true,
+        isLibrarian: true,
         details: { select: { name: true } },
         subjectsTaught: { select: { subjectId: true } },
       },
@@ -101,6 +102,7 @@ export class UsersService {
       .map((t) => ({
         id: t.id,
         name: t.details?.name ?? null,
+        isLibrarian: t.isLibrarian,
         // Carried so the picker can mark the teachers who were recorded as
         // teaching the subject being staffed. Without this the subjects captured
         // when a teacher is created would be write-only.

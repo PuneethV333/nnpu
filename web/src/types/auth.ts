@@ -80,6 +80,7 @@ export const MeResponseSchema = z.object({
     id: z.string(),
     role: RoleSchema,
     isActive: z.boolean(),
+    isLibrarian: z.boolean().optional(),
     details: ProfileDetailsSchema.nullable(),
     school: ProfileSchoolSchema.nullable(),
     section: ProfileSectionSchema.nullable(),

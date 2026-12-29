@@ -12,6 +12,8 @@ model User {
   id                  String                  @id @default(uuid())
   role                Role                    @default(Student)
   isActive            Boolean                 @default(true)
+  /// A teacher who runs the library. Set by an Admin.
+  isLibrarian         Boolean                 @default(false)
   schoolId            String?
   sectionId           String?
   combinationId       String?
@@ -36,6 +38,12 @@ model User {
   combination         Combination?            @relation(fields: [combinationId], references: [id])
   school              School?                 @relation(fields: [schoolId], references: [id])
   section             Section?                @relation("StudentSection", fields: [sectionId], references: [id])
+  bookLoans           BookLoan[]              @relation("LoanBorrower")
+  booksIssued         BookLoan[]              @relation("LoanIssuedBy")
+  booksReceived       BookLoan[]              @relation("LoanReturnedTo")
+  bookReservations    BookReservation[]
+  libraryFines        LibraryFine[]           @relation("FineOwner")
+  finesSettled        LibraryFine[]           @relation("FineSettledBy")
 }
 
 model Auth {
@@ -62,14 +70,14 @@ model PersonalDetails {
 }
 
 model School {
-  id            String         @id @default(cuid())
+  id            String          @id @default(cuid())
   name          String
-  noOfStudents  Int            @default(0)
-  noOfGirls     Int            @default(0)
-  noOfBoys      Int            @default(0)
-  noOfTeacher   Int            @default(0)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  noOfStudents  Int             @default(0)
+  noOfGirls     Int             @default(0)
+  noOfBoys      Int             @default(0)
+  noOfTeacher   Int             @default(0)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
   announcements Announcement[]
   users         User[]
 }
@@ -489,6 +497,11 @@ enum NotificationType {
   TimetableUpdated
   FeeDue
   PaymentSuccessful
+  BookIssued
+  BookDueSoon
+  BookOverdue
+  BookReservationReady
+  LibraryFineAdded
 }
 
 enum Platform {
@@ -523,4 +536,169 @@ enum PaymentMethod {
   UPI
   CHEQUE
   BANK_TRANSFER
+}
+
+// ───────────── Library ─────────────
+
+model BookCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  books     Book[]
+}
+
+/// A title. The physical books on the shelf are `BookCopy` rows.
+model Book {
+  id           String            @id @default(cuid())
+  categoryId   String?
+  title        String
+  authors      String[]
+  isbn         String?           @unique
+  publisher    String?
+  edition      String?
+  language     String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  category     BookCategory?     @relation(fields: [categoryId], references: [id])
+  copies       BookCopy[]
+  reservations BookReservation[]
+
+  @@index([title])
+  @@index([categoryId])
+}
+
+model BookCopy {
+  id              String            @id @default(cuid())
+  bookId          String
+  /// The number written in the library's accession register.
+  accessionNumber String            @unique
+  status          BookCopyStatus    @default(Available)
+  shelf           String?
+  /// Whole rupees.
+  price           Int?
+  acquiredAt      DateTime?         @db.Date
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  book            Book              @relation(fields: [bookId], references: [id])
+  loans           BookLoan[]
+  holds           BookReservation[]
+
+  @@index([bookId, status])
+}
+
+/// Active while `returnedAt` is null. Overdue is derived from `dueDate`, not stored.
+model BookLoan {
+  id           String        @id @default(cuid())
+  copyId       String
+  borrowerId   String
+  issuedById   String
+  returnedToId String?
+  issuedAt     DateTime      @default(now())
+  /// Calendar date in Asia/Kolkata.
+  dueDate      DateTime      @db.Date
+  returnedAt   DateTime?
+  renewCount   Int           @default(0)
+  /// IST date of the last reminder, so a job rerun does not send it twice.
+  lastReminderOn DateTime?   @db.Date
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  copy         BookCopy      @relation(fields: [copyId], references: [id])
+  borrower     User          @relation("LoanBorrower", fields: [borrowerId], references: [id])
+  issuedBy     User          @relation("LoanIssuedBy", fields: [issuedById], references: [id])
+  returnedTo   User?         @relation("LoanReturnedTo", fields: [returnedToId], references: [id])
+  fines        LibraryFine[]
+
+  /// A copy can be out to only one person at a time.
+  @@unique([copyId], map: "BookLoan_one_active_per_copy", where: raw("(\"returnedAt\" IS NULL)"))
+  @@index([copyId])
+  @@index([borrowerId, returnedAt])
+  @@index([returnedAt, dueDate])
+}
+
+model BookReservation {
+  id        String            @id @default(cuid())
+  bookId    String
+  userId    String
+  /// Set when a returned copy is held for this user.
+  copyId    String?
+  status    ReservationStatus @default(Waiting)
+  expiresAt DateTime?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  book      Book              @relation(fields: [bookId], references: [id])
+  user      User              @relation(fields: [userId], references: [id])
+  copy      BookCopy?         @relation(fields: [copyId], references: [id])
+
+  @@unique([bookId, userId], map: "BookReservation_one_open_per_user", where: raw("(status IN ('Waiting'::\"ReservationStatus\", 'Ready'::\"ReservationStatus\"))"))
+  @@unique([copyId], map: "BookReservation_one_hold_per_copy", where: raw("(status = 'Ready'::\"ReservationStatus\")"))
+  @@index([bookId, status, createdAt])
+  @@index([userId])
+  @@index([status, expiresAt])
+}
+
+/// Cash only. `Pending` means owed; the librarian marks it `Paid` on receipt.
+/// Rows are never deleted: a user's due is the sum of their `Pending` fines.
+model LibraryFine {
+  id          String     @id @default(cuid())
+  loanId      String
+  userId      String
+  reason      FineReason
+  /// Whole rupees.
+  amount      Int
+  status      FineStatus @default(Pending)
+  settledById String?
+  settledAt   DateTime?
+  note        String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  loan        BookLoan   @relation(fields: [loanId], references: [id])
+  user        User       @relation("FineOwner", fields: [userId], references: [id])
+  settledBy   User?      @relation("FineSettledBy", fields: [settledById], references: [id])
+
+  @@unique([loanId, reason])
+  @@index([userId, status])
+}
+
+/// Borrowing rules, one row per borrower role.
+model LibraryPolicy {
+  id          String   @id @default(cuid())
+  role        Role     @unique
+  maxBooks    Int
+  loanDays    Int
+  maxRenewals Int      @default(1)
+  /// Whole rupees.
+  finePerDay  Int      @default(0)
+  holdDays    Int      @default(2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum BookCopyStatus {
+  Available
+  Issued
+  OnHold
+  Lost
+  Damaged
+  Withdrawn
+}
+
+enum ReservationStatus {
+  Waiting
+  Ready
+  Fulfilled
+  Cancelled
+  Expired
+}
+
+enum FineReason {
+  Overdue
+  Lost
+  Damage
+}
+
+enum FineStatus {
+  Pending
+  Paid
+  Waived
 }

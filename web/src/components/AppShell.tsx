@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useCanAccessLibrary } from '@/hooks/useLibrary';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useToast } from '@/hooks/useToast';
 import { SchoolLogo } from '@/components/SchoolLogo';
@@ -50,6 +51,7 @@ const STUDENT_NAV = [
   { to: '/marks', label: 'Marks' },
   { to: '/fees', label: 'Fees' },
   { to: '/timetable', label: 'Timetable' },
+  { to: '/library', label: 'Library' },
   { to: '/announcements', label: 'Announcements' },
 ];
 
@@ -86,7 +88,8 @@ export const AppShell = () => {
   const { user, role, logout } = useAuth();
   const notifications = useNotifications();
   const activeRequests = useIsFetching() + useIsMutating();
-  const navItems =
+  const canOpenLibrary = useCanAccessLibrary();
+  const baseNavItems =
     role === 'Admin'
       ? ADMIN_NAV
       : role === 'Teacher'
@@ -94,6 +97,10 @@ export const AppShell = () => {
         : role === 'Student'
           ? STUDENT_NAV
           : null;
+  const navItems =
+    baseNavItems?.filter(
+      (item) => item.to !== '/library' || canOpenLibrary,
+    ) ?? null;
 
   const unread = (notifications.data ?? []).filter((n) => !n.isRead).length;
   const name = user?.details?.name ?? '';
