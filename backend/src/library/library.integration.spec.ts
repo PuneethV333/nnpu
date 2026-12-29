@@ -332,8 +332,11 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
 
     // Return two days late (due 2026-02-11, returned 2026-02-13) => Rs 10 pending fine.
     await service.returnLoan(
-      (await prisma.bookLoan.findFirstOrThrow({ where: { borrowerId: borrower.id } }))
-        .id,
+      (
+        await prisma.bookLoan.findFirstOrThrow({
+          where: { borrowerId: borrower.id },
+        })
+      ).id,
       {},
       librarian.authId,
       new Date('2026-02-13T04:30:00.000Z'),
