@@ -243,7 +243,37 @@ export const setLibrarianResponseSchema = z.object({
 });
 export type SetLibrarianResponse = z.infer<typeof setLibrarianResponseSchema>;
 
+export const borrowerSchema = z.object({
+  userId: z.string(),
+  authId: z.string().nullable(),
+  name: z.string().nullable(),
+  role: z.enum(['Student', 'Teacher']),
+  section: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      className: z.string(),
+      academicYearLabel: z.string(),
+    })
+    .nullable(),
+});
+export type Borrower = z.infer<typeof borrowerSchema>;
+
+export const borrowerSearchResultSchema = z.object({
+  items: z.array(borrowerSchema),
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+  totalPages: z.number(),
+});
+export type BorrowerSearchResult = z.infer<typeof borrowerSearchResultSchema>;
+
 // ───────────────────────────── request bodies ─────────────────────────────
+
+export type BorrowerSearchParams = {
+  search?: string;
+  page?: number;
+};
 
 export type BookSearchParams = {
   search?: string;

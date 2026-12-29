@@ -67,6 +67,7 @@ export const useGetTeachers = () => {
         id: t.id,
         name: t.name ?? 'Unnamed teacher',
         subjectIds: t.subjectIds,
+        isLibrarian: t.isLibrarian,
       })),
     enabled: isAuthenticated && role === 'Admin',
   });

@@ -98,9 +98,16 @@ export class NotificationService {
       if (deviceTokens.length === 0) return;
 
       const tokens = deviceTokens.map((d) => d.token);
-      const result = data
-        ? await this.firebase.sendPush(tokens, title, body, data)
-        : await this.firebase.sendPush(tokens, title, body);
+      // Every push carries its NotificationType so clients can route taps
+      // without guessing from title/body. The argument wins over any
+      // caller-supplied key so the payload always matches the stored row.
+      const pushData = { ...(data ?? {}), type };
+      const result = await this.firebase.sendPush(
+        tokens,
+        title,
+        body,
+        pushData,
+      );
 
       if (result && result.invalidTokens.length > 0) {
         this.logger.warn(

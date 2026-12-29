@@ -4,6 +4,7 @@ import {
   bookCopySchema,
   bookSchema,
   bookSearchResultSchema,
+  borrowerSearchResultSchema,
   cancelReservationResponseSchema,
   categoryArraySchema,
   categorySchema,
@@ -18,6 +19,7 @@ import {
   reservationSchema,
   setLibrarianResponseSchema,
   type BookSearchParams,
+  type BorrowerSearchParams,
   type CreateBookBody,
   type CreateBookCopyBody,
   type CreateCategoryBody,
@@ -41,6 +43,11 @@ const cleanParams = (params: object): Record<string, unknown> =>
 export const searchBooks = async (params: BookSearchParams) =>
   bookSearchResultSchema.parse(
     (await api.get('/library/books', { params: cleanParams(params) })).data,
+  );
+
+export const searchBorrowers = async (params: BorrowerSearchParams) =>
+  borrowerSearchResultSchema.parse(
+    (await api.get('/library/borrowers', { params: cleanParams(params) })).data,
   );
 
 export const getBook = async (id: string) =>

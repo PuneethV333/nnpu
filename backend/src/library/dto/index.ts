@@ -5,3 +5,4 @@ export * from './loan.dto';
 export * from './reservation.dto';
 export * from './fine.dto';
 export * from './librarian.dto';
+export * from './borrower.dto';

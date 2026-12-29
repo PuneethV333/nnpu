@@ -75,6 +75,7 @@ export const teacherRefSchema = z.object({
   id: z.string(),
   name: z.string().nullable(),
   subjectIds: z.array(z.string()),
+  isLibrarian: z.boolean(),
 });
 
 export const teacherListSchema = z.array(teacherRefSchema);
@@ -87,7 +88,12 @@ export type TeacherList = z.infer<typeof teacherListSchema>;
  * filter on. The null case is resolved once, at the hook boundary, rather than
  * in every row that draws a name.
  */
-export type TeacherOption = { id: string; name: string; subjectIds: string[] };
+export type TeacherOption = {
+  id: string;
+  name: string;
+  subjectIds: string[];
+  isLibrarian: boolean;
+};
 
 export const passOutSectionResultSchema = z.object({
   sectionId: z.string(),

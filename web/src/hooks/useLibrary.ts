@@ -26,6 +26,7 @@ import {
   renewLoan,
   returnLoan,
   searchBooks,
+  searchBorrowers,
   setLibrarian,
   updateBook,
   updateCategory,
@@ -35,6 +36,7 @@ import {
 } from '@/api/library';
 import type {
   BookSearchParams,
+  BorrowerSearchParams,
   CreateBookBody,
   CreateBookCopyBody,
   CreateCategoryBody,
@@ -66,6 +68,18 @@ export const useSearchBooks = (params: BookSearchParams) => {
     queryKey: ['library', 'books', params],
     queryFn: () => searchBooks(params),
     enabled: isAuthenticated,
+  });
+};
+
+export const useSearchBorrowers = (
+  params: BorrowerSearchParams,
+  enabled = true,
+) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['library', 'borrowers', params],
+    queryFn: () => searchBorrowers(params),
+    enabled: isAuthenticated && enabled,
   });
 };
 

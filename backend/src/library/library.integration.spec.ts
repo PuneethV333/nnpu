@@ -2,13 +2,19 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  ValidationPipe,
+  type ExecutionContext,
 } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { PrismaPg } from '@prisma/adapter-pg';
+import type { Server } from 'node:http';
 import { Pool } from 'pg';
+import request from 'supertest';
+import { JwtAuthGuard } from '@/auth/guard/jwt-auth.guard';
 import { PrismaClient, type Role } from '@/generated/prisma';
 import type { LoggerService } from '@/logger/logger.service';
 import type { NotificationService } from '@/notification/notification.service';
-import type { PrismaService } from '@/prisma/prisma.service';
+import { PrismaService } from '@/prisma/prisma.service';
 import type { ProfileRedisService } from '@/redis/redis.service';
 import {
   formatLibraryDate,
@@ -16,6 +22,8 @@ import {
   libraryToday,
   parseLibraryDate,
 } from './library-date.util';
+import { LibraryController } from './library.controller';
+import { LibraryGuard } from './library.guard';
 import { LibraryService } from './library.service';
 
 /**
@@ -88,9 +96,34 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
     profileRedis.del.mockReset();
 
     await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "LibraryFine", "BookReservation", "BookLoan", "BookCopy", "Book", "BookCategory", "LibraryPolicy", "Notification", "DeviceToken", "Auth", "PersonalDetails", "User" CASCADE',
+      'TRUNCATE TABLE "LibraryFine", "BookReservation", "BookLoan", "BookCopy", "Book", "BookCategory", "LibraryPolicy", "Notification", "DeviceToken", "Auth", "PersonalDetails", "User", "Section", "Class", "AcademicYear" CASCADE',
     );
   });
+
+  const seedSection = async (options: {
+    name: string;
+    className: string;
+    label: string;
+  }) => {
+    const academicYear = await prisma.academicYear.create({
+      data: {
+        label: options.label,
+        startDate: new Date('2026-06-01'),
+        endDate: new Date('2027-04-30'),
+      },
+    });
+    const classRow = await prisma.class.create({
+      data: { name: options.className },
+    });
+    return prisma.section.create({
+      data: {
+        name: options.name,
+        session: options.name,
+        classId: classRow.id,
+        academicYearId: academicYear.id,
+      },
+    });
+  };
 
   const seedUser = async (
     options: {
@@ -98,6 +131,7 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
       name?: string;
       isLibrarian?: boolean;
       isActive?: boolean;
+      sectionId?: string;
     } = {},
   ): Promise<{ id: string; authId: string; name: string }> => {
     const sequence = ++userSequence;
@@ -111,6 +145,9 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
         role: options.role ?? 'Student',
         isActive: options.isActive ?? true,
         isLibrarian: options.isLibrarian ?? false,
+        ...(options.sectionId
+          ? { section: { connect: { id: options.sectionId } } }
+          : {}),
         details: {
           create: {
             name,
@@ -989,6 +1026,186 @@ describeWithDatabase('LibraryService against PostgreSQL', () => {
     });
     expect(stored.returnedAt).toBeNull();
     expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('lets a librarian find students outside their sections and other teachers, and denies non-staff', async () => {
+    const sectionA = await seedSection({
+      name: '1-SCI-A',
+      className: '1',
+      label: '2026-27',
+    });
+    const sectionB = await seedSection({
+      name: '2-COM-B',
+      className: '2',
+      label: '2027-28',
+    });
+    const librarian = await seedUser({
+      role: 'Teacher',
+      name: 'Library Teacher',
+      isLibrarian: true,
+    });
+    // The librarian's own section is A, but borrowers can come from any section.
+    await prisma.section.update({
+      where: { id: sectionA.id },
+      data: { classTeacherId: librarian.id },
+    });
+    const farStudent = await seedUser({
+      role: 'Student',
+      name: 'Faraway Student',
+      sectionId: sectionB.id,
+    });
+    await seedUser({
+      role: 'Student',
+      name: 'Another Student',
+      sectionId: sectionA.id,
+    });
+    const otherTeacher = await seedUser({
+      role: 'Teacher',
+      name: 'Another Teacher',
+    });
+    const inactiveStudent = await seedUser({
+      role: 'Student',
+      name: 'Inactive Student',
+      isActive: false,
+      sectionId: sectionB.id,
+    });
+    const admin = await seedUser({ role: 'Admin', name: 'Not A Borrower' });
+
+    let currentActor: {
+      userId: string;
+      authId: string;
+      role: Role;
+    } | null = null;
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [LibraryController],
+      providers: [
+        { provide: LibraryService, useValue: service },
+        { provide: PrismaService, useValue: prisma },
+        LibraryGuard,
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate(context: ExecutionContext) {
+          const req = context.switchToHttp().getRequest<{
+            user?: typeof currentActor;
+          }>();
+          req.user = currentActor;
+          return true;
+        },
+      })
+      .compile();
+    const app = moduleRef.createNestApplication();
+    const server = (): Server => app.getHttpServer() as Server;
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: true,
+        transformOptions: { enableImplicitConversion: true },
+      }),
+    );
+    await app.init();
+
+    type BorrowerBody = {
+      items: Array<{
+        userId: string;
+        authId: string | null;
+        name: string | null;
+        role: string;
+        section: Record<string, unknown> | null;
+      }>;
+      total: number;
+      page: number;
+      pageSize: number;
+      totalPages: number;
+    };
+
+    try {
+      currentActor = {
+        userId: librarian.id,
+        authId: librarian.authId,
+        role: 'Teacher',
+      };
+
+      const studentRes = await request(server())
+        .get('/library/borrowers')
+        .query({ search: 'Faraway' })
+        .expect(200);
+      const studentBody = studentRes.body as BorrowerBody;
+      expect(studentBody).toMatchObject({
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+      });
+      expect(studentBody.items).toEqual([
+        {
+          userId: farStudent.id,
+          authId: farStudent.authId,
+          name: farStudent.name,
+          role: 'Student',
+          section: {
+            id: sectionB.id,
+            name: '2-COM-B',
+            className: '2',
+            academicYearLabel: '2027-28',
+          },
+        },
+      ]);
+
+      const teacherRes = await request(server())
+        .get('/library/borrowers')
+        .query({ search: 'Another Teacher' })
+        .expect(200);
+      const teacherBody = teacherRes.body as BorrowerBody;
+      expect(teacherBody.items).toEqual([
+        {
+          userId: otherTeacher.id,
+          authId: otherTeacher.authId,
+          name: otherTeacher.name,
+          role: 'Teacher',
+          section: null,
+        },
+      ]);
+
+      const allRes = await request(server())
+        .get('/library/borrowers')
+        .expect(200);
+      const allBody = allRes.body as BorrowerBody;
+      const allIds = allBody.items.map((item) => item.userId);
+      expect(allIds).toContain(farStudent.id);
+      expect(allIds).toContain(otherTeacher.id);
+      expect(allIds).not.toContain(inactiveStudent.id);
+      expect(allIds).not.toContain(admin.id);
+      expect(allBody.items.every((item) => item.role !== 'Admin')).toBe(true);
+
+      await request(server())
+        .get('/library/borrowers')
+        .query({ page: 0 })
+        .expect(400);
+
+      const normalTeacher = await seedUser({
+        role: 'Teacher',
+        name: 'Normal Teacher',
+      });
+      currentActor = {
+        userId: normalTeacher.id,
+        authId: normalTeacher.authId,
+        role: 'Teacher',
+      };
+      await request(server()).get('/library/borrowers').expect(403);
+
+      currentActor = {
+        userId: farStudent.id,
+        authId: farStudent.authId,
+        role: 'Student',
+      };
+      await request(server()).get('/library/borrowers').expect(403);
+    } finally {
+      await app.close();
+    }
   });
 
   it('rejects a lost-book amount that is missing when the copy has no price', async () => {

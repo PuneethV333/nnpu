@@ -2,10 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BookPlus, CheckCircle2 } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAuth } from '@/hooks/useAuth';
-import { useIssueLoan } from '@/hooks/useLibrary';
-import { useGetAllSections } from '@/hooks/useSections';
-import { useGetStudents } from '@/hooks/useStudents';
-import { useGetTeachers } from '@/hooks/useUsers';
+import { useIssueLoan, useSearchBorrowers } from '@/hooks/useLibrary';
 import {
   Banner,
   Button,
@@ -14,35 +11,65 @@ import {
   Input,
   PageHeader,
   SectionTitle,
-  Select,
 } from '@/components/ui/Primitives';
 import { friendlyErrorMessage } from '@/lib/queryRetry';
 import { formatCalendarDate, formatIstDateTime } from '@/lib/library';
-import type { BookLoan } from '@/types/library';
+import type { BookLoan, Borrower } from '@/types/library';
+
+const borrowerMeta = (borrower: Borrower): string => {
+  const parts: string[] = [borrower.role];
+  if (borrower.section) {
+    parts.push(
+      `${borrower.section.name} (${borrower.section.academicYearLabel})`,
+    );
+  }
+  if (borrower.authId) parts.push(borrower.authId);
+  return parts.join(' · ');
+};
 
 export default function DeskIssuePage() {
   usePageTitle('Issue a book');
   const { user, role } = useAuth();
   const isAdmin = role === 'Admin';
 
-  const sectionsQuery = useGetAllSections();
-  const teachersQuery = useGetTeachers();
   const issue = useIssueLoan();
 
-  const [sectionId, setSectionId] = useState('');
-  const [borrowerId, setBorrowerId] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [selectedBorrower, setSelectedBorrower] = useState<Borrower | null>(
+    null,
+  );
   const [accessionNumber, setAccessionNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<BookLoan | null>(null);
   const focusAccession = () =>
     document.getElementById('issue-accession')?.focus();
 
-  const studentsQuery = useGetStudents(sectionId);
-  const sections = useMemo(() => sectionsQuery.data ?? [], [sectionsQuery.data]);
-  const students = useMemo(() => studentsQuery.data ?? [], [studentsQuery.data]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
-  const selectedSection = sections.find((section) => section.id === sectionId);
-  const selfSelected = !!user && borrowerId === user.id && !isAdmin;
+  const borrowerParams = useMemo(
+    () => ({
+      search: search || undefined,
+      page,
+    }),
+    [search, page],
+  );
+  const borrowersQuery = useSearchBorrowers(borrowerParams);
+  const borrowers = useMemo(
+    () => borrowersQuery.data?.items ?? [],
+    [borrowersQuery.data],
+  );
+  const totalPages = borrowersQuery.data?.totalPages ?? 0;
+
+  const selfSelected =
+    !!user && selectedBorrower?.userId === user.id && !isAdmin;
 
   useEffect(() => {
     focusAccession();
@@ -53,7 +80,7 @@ export default function DeskIssuePage() {
     setError(null);
 
     const accession = accessionNumber.trim();
-    if (!borrowerId) {
+    if (!selectedBorrower) {
       setError('Choose a borrower first.');
       return;
     }
@@ -67,7 +94,7 @@ export default function DeskIssuePage() {
     }
 
     issue.mutate(
-      { accessionNumber: accession, borrowerId },
+      { accessionNumber: accession, borrowerId: selectedBorrower.userId },
       {
         onSuccess: (loan) => {
           setIssued(loan);
@@ -113,122 +140,118 @@ export default function DeskIssuePage() {
       <Card>
         <SectionTitle title="Issue form" />
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <FieldLabel htmlFor="issue-section">Section (students)</FieldLabel>
-              <Select
-                id="issue-section"
-                value={sectionId}
-                onChange={(event) => {
-                  setSectionId(event.target.value);
-                  setBorrowerId('');
-                }}
-              >
-                <option value="">Select a section…</option>
-                {sections.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {section.name} ({section.academicYearLabel})
-                  </option>
-                ))}
-              </Select>
-              {sectionsQuery.isError ? (
-                <p className="mt-1 text-xs text-destructive">
-                  {friendlyErrorMessage(sectionsQuery.error)}{' '}
+          <div>
+            <FieldLabel htmlFor="issue-borrower-search">Borrower</FieldLabel>
+            <Input
+              id="issue-borrower-search"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Search active students and teachers by name or auth ID"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              disabled={issue.isPending}
+            />
+
+            {selectedBorrower ? (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2">
+                <div>
+                  <p className="text-sm font-semibold text-primary">
+                    {selectedBorrower.name ?? 'Unnamed borrower'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {borrowerMeta(selectedBorrower)}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelectedBorrower(null)}
+                  disabled={issue.isPending}
+                >
+                  Clear
+                </Button>
+              </div>
+            ) : null}
+
+            <div className="mt-2 rounded-xl border border-border">
+              {borrowersQuery.isLoading ? (
+                <p className="px-3 py-3 text-xs text-muted-foreground">
+                  Loading borrowers…
+                </p>
+              ) : borrowersQuery.isError ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 text-xs text-destructive">
+                  <span>{friendlyErrorMessage(borrowersQuery.error)}</span>
                   <button
                     type="button"
                     className="font-semibold underline"
-                    onClick={() => void sectionsQuery.refetch()}
+                    onClick={() => void borrowersQuery.refetch()}
                   >
                     Retry
                   </button>
+                </div>
+              ) : borrowers.length === 0 ? (
+                <p className="px-3 py-3 text-xs text-muted-foreground">
+                  {search
+                    ? 'No active students or teachers match this search.'
+                    : 'No active borrowers found.'}
                 </p>
-              ) : null}
+              ) : (
+                <div className="max-h-64 divide-y divide-border overflow-y-auto">
+                  {borrowers.map((borrower) => {
+                    const blocked = borrower.userId === user?.id && !isAdmin;
+                    const selected =
+                      borrower.userId === selectedBorrower?.userId;
+                    return (
+                      <button
+                        key={borrower.userId}
+                        type="button"
+                        disabled={blocked || issue.isPending}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setSelectedBorrower(borrower);
+                          setError(null);
+                        }}
+                        className={`flex w-full flex-col items-start px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          selected ? 'bg-accent/5' : 'hover:bg-muted'
+                        }`}
+                      >
+                        <span className="text-sm font-semibold text-primary">
+                          {borrower.name ?? 'Unnamed borrower'}
+                          {blocked ? ' (you — cannot issue to yourself)' : ''}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {borrowerMeta(borrower)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <div>
-              <FieldLabel htmlFor="issue-borrower">Borrower</FieldLabel>
-              <Select
-                id="issue-borrower"
-                value={borrowerId}
-                onChange={(event) => setBorrowerId(event.target.value)}
-                disabled={
-                  issue.isPending ||
-                  (!students.length && !isAdmin) ||
-                  (isAdmin && !(teachersQuery.data ?? []).length && !students.length)
-                }
-              >
-                <option value="">Select a borrower…</option>
-                {students.length > 0 ? (
-                  <optgroup
-                    label={
-                      selectedSection
-                        ? `Students — ${selectedSection.name}`
-                        : 'Students'
-                    }
-                  >
-                    {students.map((student) => {
-                      const isSelf = student.id === user?.id;
-                      const blocked = isSelf && !isAdmin;
-                      return (
-                        <option
-                          key={student.id}
-                          value={student.id}
-                          disabled={blocked}
-                        >
-                          {student.name ?? 'Unnamed student'}
-                          {blocked ? ' (you — cannot issue to yourself)' : ''}
-                        </option>
-                      );
-                    })}
-                  </optgroup>
-                ) : null}
-                {isAdmin && (teachersQuery.data ?? []).length > 0 ? (
-                  <optgroup label="Teachers">
-                    {(teachersQuery.data ?? []).map((teacher) => (
-                      <option key={teacher.id} value={teacher.id}>
-                        {teacher.name} (Teacher)
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-              </Select>
-              {studentsQuery.isLoading ? (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Loading students…
-                </p>
-              ) : null}
-              {studentsQuery.isError ? (
-                <p className="mt-1 text-xs text-destructive">
-                  {friendlyErrorMessage(studentsQuery.error)}{' '}
-                  <button
-                    type="button"
-                    className="font-semibold underline"
-                    onClick={() => void studentsQuery.refetch()}
-                  >
-                    Retry
-                  </button>
-                </p>
-              ) : null}
-              {isAdmin && teachersQuery.isError ? (
-                <p className="mt-1 text-xs text-destructive">
-                  {friendlyErrorMessage(teachersQuery.error)}{' '}
-                  <button
-                    type="button"
-                    className="font-semibold underline"
-                    onClick={() => void teachersQuery.refetch()}
-                  >
-                    Retry
-                  </button>
-                </p>
-              ) : null}
-              {!isAdmin ? (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Librarians cannot list all teachers from this endpoint; an
-                  Admin can issue to teacher borrowers. You cannot issue a book
-                  to yourself.
-                </p>
-              ) : null}
-            </div>
+            {totalPages > 1 ? (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={page <= 1 || borrowersQuery.isFetching}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Previous
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  Page {page} of {totalPages}
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={page >= totalPages || borrowersQuery.isFetching}
+                  onClick={() => setPage((prev) => prev + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           <div>
@@ -261,7 +284,9 @@ export default function DeskIssuePage() {
             type="submit"
             icon={BookPlus}
             loading={issue.isPending}
-            disabled={selfSelected || !borrowerId || !accessionNumber.trim()}
+            disabled={
+              !selectedBorrower || selfSelected || !accessionNumber.trim()
+            }
           >
             Confirm issue
           </Button>

@@ -27,76 +27,24 @@ const pickString = (value: unknown): string =>
   typeof value === 'string' && value.trim() ? value.trim() : '';
 
 type PushPayload = {
-  title: string;
-  body: string;
   data: Record<string, unknown> | undefined;
   canManageLibrary: boolean;
 };
 
 /**
- * The backend sends FCM `data` with only the ids (`loanId`,
- * `reservationId`/`bookId`) — it does not add a `type` field to the push
- * payload (the type lives on the in-app Notification row). So an explicit
- * `data.type` is honoured when present, and otherwise the type is inferred
- * from the payload keys and the notification title/body the backend sends.
- */
-const inferLibraryType = (
-  title: string,
-  body: string,
-  data: Record<string, unknown> | undefined,
-): { kind: 'library'; type: LibraryPushType } | { kind: 'other' } => {
-  const explicit = pickString(data?.type);
-  if (explicit) {
-    if (isLibraryPushType(explicit)) return { kind: 'library', type: explicit };
-    return { kind: 'other' };
-  }
-
-  const lowerTitle = title.toLowerCase();
-  const lowerBody = body.toLowerCase();
-
-  if (
-    pickString(data?.reservationId) ||
-    lowerTitle.includes('ready for pickup') ||
-    lowerTitle.includes('reservation') ||
-    lowerBody.includes('held for you')
-  ) {
-    return { kind: 'library', type: 'BookReservationReady' };
-  }
-  if (lowerTitle.includes('fine') || lowerBody.includes('fine')) {
-    return { kind: 'library', type: 'LibraryFineAdded' };
-  }
-  if (lowerTitle.includes('book issued')) {
-    return { kind: 'library', type: 'BookIssued' };
-  }
-  if (lowerTitle.includes('book due')) {
-    return { kind: 'library', type: 'BookDueSoon' };
-  }
-  if (lowerTitle.includes('book overdue')) {
-    return { kind: 'library', type: 'BookOverdue' };
-  }
-  if (pickString(data?.loanId)) {
-    // Loan-shaped payload without a title hint — treat as a loan update.
-    return { kind: 'library', type: 'BookIssued' };
-  }
-
-  return { kind: 'other' };
-};
-
-/**
- * Maps a push payload onto a route. Library notifications fall back to the
- * Library home when their required id is missing; anything unrecognised keeps
- * the old behaviour of opening the notification list.
+ * Maps a push payload onto a route using only the explicit `NotificationType`
+ * the backend places in FCM `data.type`. Unknown or missing types fall back to
+ * the notification list; known library types fall back to the Library home
+ * when their required id is missing.
  */
 export const resolvePushRoute = ({
-  title,
-  body,
   data,
   canManageLibrary,
 }: PushPayload): Href => {
-  const resolved = inferLibraryType(title, body, data);
-  if (resolved.kind === 'other') return '/notification';
+  const type = pickString(data?.type);
+  if (!isLibraryPushType(type)) return '/notification';
 
-  if (resolved.type === 'BookReservationReady') {
+  if (type === 'BookReservationReady') {
     const reservationId = pickString(data?.reservationId);
     if (!reservationId) return '/library';
     return {
@@ -105,7 +53,7 @@ export const resolvePushRoute = ({
     };
   }
 
-  if (resolved.type === 'LibraryFineAdded') {
+  if (type === 'LibraryFineAdded') {
     const loanId = pickString(data?.loanId);
     if (!loanId) return '/library';
     return {
@@ -218,8 +166,6 @@ export const usePushRegistration = () => {
 
       router.push(
         resolvePushRoute({
-          title: request.content.title ?? '',
-          body: request.content.body ?? '',
           data: request.content.data,
           canManageLibrary,
         }),

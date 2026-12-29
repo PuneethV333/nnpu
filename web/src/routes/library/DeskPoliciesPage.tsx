@@ -487,7 +487,6 @@ function LibrarianAccessSection() {
     () => teachersQuery.data ?? [],
     [teachersQuery.data],
   );
-  const [updated, setUpdated] = useState<Record<string, boolean>>({});
   const [pendingTeacherId, setPendingTeacherId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{
     teacherId: string;
@@ -504,11 +503,7 @@ function LibrarianAccessSection() {
     setLibrarian.mutate(
       { userId: confirm.teacherId, isLibrarian: confirm.grant },
       {
-        onSuccess: (res) => {
-          setUpdated((prev) => ({
-            ...prev,
-            [res.userId]: res.isLibrarian,
-          }));
+        onSuccess: () => {
           setNotice(
             confirm.grant
               ? `${confirm.name} can now work the library desk.`
@@ -539,13 +534,6 @@ function LibrarianAccessSection() {
           cash fines and manage the catalogue. Only an Admin can change this.
         </p>
       </div>
-
-      <Banner tone="info" title="Current status is not shown">
-        The teacher list endpoint does not include each teacher’s librarian
-        flag. Choose “Grant access” or “Revoke access” explicitly; the server
-        confirms the result and the teacher’s own app refreshes on their next
-        request or restart.
-      </Banner>
 
       {notice ? (
         <Banner tone="success" title="Done">
@@ -589,11 +577,7 @@ function LibrarianAccessSection() {
               </thead>
               <tbody>
                 {teachers.map((teacher) => {
-                  const known = Object.prototype.hasOwnProperty.call(
-                    updated,
-                    teacher.id,
-                  );
-                  const status = updated[teacher.id];
+                  const status = teacher.isLibrarian;
                   return (
                     <tr
                       key={teacher.id}
@@ -603,53 +587,48 @@ function LibrarianAccessSection() {
                         {teacher.name}
                       </td>
                       <td className="px-4 py-3">
-                        {known ? (
-                          <Pill
-                            label={
-                              status ? 'Librarian' : 'Not librarian'
-                            }
-                            color={status ? '#16A34A' : '#6B7280'}
-                          />
-                        ) : (
-                          <span className="text-xs text-subtle">
-                            Unknown — not returned by API
-                          </span>
-                        )}
+                        <Pill
+                          label={status ? 'Librarian' : 'Not librarian'}
+                          color={status ? '#16A34A' : '#6B7280'}
+                        />
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={ShieldCheck}
-                            disabled={pendingTeacherId === teacher.id}
-                            onClick={() => {
-                              setError(null);
-                              setConfirm({
-                                teacherId: teacher.id,
-                                name: teacher.name,
-                                grant: true,
-                              });
-                            }}
-                          >
-                            Grant access
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon={ShieldOff}
-                            disabled={pendingTeacherId === teacher.id}
-                            onClick={() => {
-                              setError(null);
-                              setConfirm({
-                                teacherId: teacher.id,
-                                name: teacher.name,
-                                grant: false,
-                              });
-                            }}
-                          >
-                            Revoke access
-                          </Button>
+                          {status ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon={ShieldOff}
+                              disabled={pendingTeacherId === teacher.id}
+                              onClick={() => {
+                                setError(null);
+                                setConfirm({
+                                  teacherId: teacher.id,
+                                  name: teacher.name,
+                                  grant: false,
+                                });
+                              }}
+                            >
+                              Revoke access
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={ShieldCheck}
+                              disabled={pendingTeacherId === teacher.id}
+                              onClick={() => {
+                                setError(null);
+                                setConfirm({
+                                  teacherId: teacher.id,
+                                  name: teacher.name,
+                                  grant: true,
+                                });
+                              }}
+                            >
+                              Grant access
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -663,7 +642,9 @@ function LibrarianAccessSection() {
 
       <ConfirmDialog
         open={!!confirm}
-        title={confirm?.grant ? 'Grant library access' : 'Revoke library access'}
+        title={
+          confirm?.grant ? 'Grant library access' : 'Revoke library access'
+        }
         message={
           confirm
             ? confirm.grant

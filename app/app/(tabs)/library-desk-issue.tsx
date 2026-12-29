@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -9,10 +9,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useAuth } from '@/src/hooks/useAuth';
-import { useIssueLoan } from '@/src/hooks/useLibrary';
-import { useGetAllSections } from '@/src/hooks/useSections';
-import { useGetStudents } from '@/src/hooks/useStudents';
-import { useGetTeachers } from '@/src/hooks/useUsers';
+import { useIssueLoan, useSearchBorrowers } from '@/src/hooks/useLibrary';
 import { friendlyErrorMessage } from '@/src/libs/errorMessage';
 import { formatCalendarDate } from '@/src/libs/library';
 import {
@@ -21,69 +18,100 @@ import {
   FieldLabel,
   PrimaryButton,
 } from '@/components/ui/Primitives';
-import SectionChips from '@/components/ui/SectionChips';
 import RequireLibraryStaff from '@/components/library/RequireLibraryStaff';
 import {
   LibraryHeader,
   useLibraryBack,
 } from '@/components/library/LibraryHeader';
-import type { BookLoan } from '@/src/types/library';
+import type { BookLoan, Borrower } from '@/src/types/library';
 
-type BorrowerOption = {
-  id: string;
-  name: string;
-  kind: 'Student' | 'Teacher';
+const borrowerMeta = (borrower: Borrower): string => {
+  const parts: string[] = [borrower.role];
+  if (borrower.section) {
+    parts.push(
+      `${borrower.section.name} (${borrower.section.academicYearLabel})`,
+    );
+  }
+  if (borrower.authId) parts.push(borrower.authId);
+  return parts.join(' · ');
 };
+
+const PagerButton = ({
+  label,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    accessibilityRole="button"
+    accessibilityState={{ disabled: !!disabled }}
+    style={({ pressed }) => ({
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: '#E5E7EB',
+      backgroundColor: pressed ? '#E5E7EB' : '#FFFFFF',
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      opacity: disabled ? 0.45 : 1,
+    })}
+  >
+    <Text className="text-xs font-semibold text-gray-700">{label}</Text>
+  </Pressable>
+);
 
 export default function DeskIssueScreen() {
   const back = useLibraryBack();
   const { user, role } = useAuth();
   const isAdmin = role === 'Admin';
 
-  const sectionsQuery = useGetAllSections();
-  const teachersQuery = useGetTeachers();
   const issue = useIssueLoan();
 
-  const [sectionId, setSectionId] = useState('');
-  const [borrowerId, setBorrowerId] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [selectedBorrower, setSelectedBorrower] = useState<Borrower | null>(
+    null,
+  );
   const [accessionNumber, setAccessionNumber] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<BookLoan | null>(null);
   const accessionRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  const studentsQuery = useGetStudents(sectionId);
-  const sections = useMemo(() => sectionsQuery.data ?? [], [sectionsQuery.data]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-  const borrowers = useMemo<BorrowerOption[]>(() => {
-    const list: BorrowerOption[] = [];
-    for (const student of studentsQuery.data ?? []) {
-      list.push({
-        id: student.id,
-        name: student.name ?? 'Unnamed student',
-        kind: 'Student',
-      });
-    }
-    if (isAdmin) {
-      for (const teacher of teachersQuery.data ?? []) {
-        list.push({
-          id: teacher.id,
-          name: teacher.name,
-          kind: 'Teacher',
-        });
-      }
-    }
-    return list;
-  }, [studentsQuery.data, teachersQuery.data, isAdmin]);
+  const borrowerParams = useMemo(
+    () => ({
+      search: search || undefined,
+      page,
+    }),
+    [search, page],
+  );
+  const borrowersQuery = useSearchBorrowers(borrowerParams, pickerOpen);
+  const borrowers = useMemo(
+    () => borrowersQuery.data?.items ?? [],
+    [borrowersQuery.data],
+  );
+  const totalPages = borrowersQuery.data?.totalPages ?? 0;
 
-  const selectedBorrower = borrowers.find((b) => b.id === borrowerId);
-  const selfSelected = !!user && borrowerId === user.id && !isAdmin;
-  const selectedSection = sections.find((s) => s.id === sectionId);
+  const selfSelected =
+    !!user && selectedBorrower?.userId === user.id && !isAdmin;
 
   const handleSubmit = () => {
     setError(null);
     const accession = accessionNumber.trim();
-    if (!borrowerId) {
+    if (!selectedBorrower) {
       setError('Choose a borrower first.');
       return;
     }
@@ -96,7 +124,7 @@ export default function DeskIssueScreen() {
       return;
     }
     issue.mutate(
-      { accessionNumber: accession, borrowerId },
+      { accessionNumber: accession, borrowerId: selectedBorrower.userId },
       {
         onSuccess: (loan) => {
           setIssued(loan);
@@ -150,76 +178,41 @@ export default function DeskIssueScreen() {
               Issue form
             </Text>
 
-            <FieldLabel>Section (students)</FieldLabel>
-            {sectionsQuery.isLoading ? (
-              <Text className="text-xs text-gray-400 mb-4">
-                Loading sections…
-              </Text>
-            ) : sectionsQuery.isError ? (
-              <Pressable
-                onPress={() => void sectionsQuery.refetch()}
-                className="mb-4"
-              >
-                <Text className="text-xs text-red-600">
-                  {friendlyErrorMessage(sectionsQuery.error)} Tap to retry.
-                </Text>
-              </Pressable>
-            ) : sections.length === 0 ? (
-              <Text className="text-xs text-gray-400 mb-4">
-                No sections available.
-              </Text>
-            ) : (
-              <View className="mb-4">
-                <SectionChips
-                  sections={sections}
-                  selectedIds={sectionId ? [sectionId] : []}
-                  onToggle={(id) => {
-                    setSectionId((prev) => (prev === id ? '' : id));
-                    setBorrowerId('');
-                  }}
-                />
-              </View>
-            )}
-
             <FieldLabel>Borrower</FieldLabel>
             <Pressable
               onPress={() => setPickerOpen(true)}
               disabled={issue.isPending}
               accessibilityRole="button"
-              className="rounded-xl border border-gray-200 bg-white px-3 py-3 mb-2 flex-row items-center justify-between"
+              className="rounded-xl border border-gray-200 bg-white px-3 py-3 mb-3 flex-row items-center justify-between"
             >
-              <Text
-                className={`text-[15px] ${
-                  selectedBorrower ? 'text-gray-900' : 'text-gray-400'
-                }`}
-              >
-                {selectedBorrower
-                  ? `${selectedBorrower.name} (${selectedBorrower.kind})`
-                  : 'Select a borrower…'}
-              </Text>
+              <View className="flex-1 pr-2">
+                <Text
+                  className={`text-[15px] ${
+                    selectedBorrower ? 'text-gray-900' : 'text-gray-400'
+                  }`}
+                >
+                  {selectedBorrower
+                    ? selectedBorrower.name ?? 'Unnamed borrower'
+                    : 'Search and select a borrower…'}
+                </Text>
+                {selectedBorrower ? (
+                  <Text className="text-xs text-gray-500 mt-0.5">
+                    {borrowerMeta(selectedBorrower)}
+                  </Text>
+                ) : null}
+              </View>
               <Feather name="chevron-down" size={18} color="#9CA3AF" />
             </Pressable>
-            {selectedSection && studentsQuery.isLoading ? (
-              <Text className="text-xs text-gray-400 mb-2">
-                Loading students…
-              </Text>
-            ) : null}
-            {studentsQuery.isError ? (
+            {selectedBorrower ? (
               <Pressable
-                onPress={() => void studentsQuery.refetch()}
-                className="mb-2"
+                onPress={() => setSelectedBorrower(null)}
+                disabled={issue.isPending}
+                className="mb-4 self-start"
               >
-                <Text className="text-xs text-red-600">
-                  {friendlyErrorMessage(studentsQuery.error)} Tap to retry.
+                <Text className="text-xs font-semibold text-blue-600">
+                  Clear borrower
                 </Text>
               </Pressable>
-            ) : null}
-            {!isAdmin ? (
-              <Text className="text-xs text-gray-400 mb-4 leading-5">
-                Librarians cannot list all teachers from this endpoint; an Admin
-                can issue to teacher borrowers. You cannot issue a book to
-                yourself.
-              </Text>
             ) : (
               <View className="mb-4" />
             )}
@@ -260,7 +253,7 @@ export default function DeskIssueScreen() {
               loading={issue.isPending}
               disabled={
                 issue.isPending ||
-                !borrowerId ||
+                !selectedBorrower ||
                 selfSelected ||
                 !accessionNumber.trim()
               }
@@ -281,67 +274,53 @@ export default function DeskIssueScreen() {
         {pickerOpen ? (
           <BottomSheet
             title="Choose borrower"
-            subtitle={
-              selectedSection
-                ? `Students in ${selectedSection.name} (${selectedSection.academicYearLabel})`
-                : 'Pick a section to list its students'
-            }
+            subtitle="Active students and teachers from all sections"
             onClose={() => setPickerOpen(false)}
           >
-            {!isAdmin ? (
-              <View className="mb-3">
-                <Banner tone="info">
-                  Teacher borrowers can only be picked by an Admin.
-                </Banner>
-              </View>
-            ) : null}
-            {studentsQuery.isLoading && sectionId ? (
+            <TextInput
+              value={searchInput}
+              onChangeText={setSearchInput}
+              placeholder="Search by name or auth ID"
+              placeholderTextColor="#9CA3AF"
+              autoCorrect={false}
+              autoCapitalize="none"
+              accessibilityLabel="Search borrowers"
+              className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-[15px] text-gray-900 mb-3"
+            />
+
+            {borrowersQuery.isLoading ? (
               <Text className="text-xs text-gray-400 mb-2">
-                Loading students…
+                Loading borrowers…
               </Text>
-            ) : null}
-            {studentsQuery.isError ? (
+            ) : borrowersQuery.isError ? (
               <Pressable
-                onPress={() => void studentsQuery.refetch()}
+                onPress={() => void borrowersQuery.refetch()}
                 className="mb-2"
               >
                 <Text className="text-xs text-red-600">
-                  {friendlyErrorMessage(studentsQuery.error)} Tap to retry.
+                  {friendlyErrorMessage(borrowersQuery.error)} Tap to retry.
                 </Text>
               </Pressable>
-            ) : null}
-            {teachersQuery.isError && isAdmin ? (
-              <Pressable
-                onPress={() => void teachersQuery.refetch()}
-                className="mb-2"
-              >
-                <Text className="text-xs text-red-600">
-                  {friendlyErrorMessage(teachersQuery.error)} Tap to retry.
-                </Text>
-              </Pressable>
-            ) : null}
-            {borrowers.length === 0 ? (
+            ) : borrowers.length === 0 ? (
               <Text className="text-sm text-gray-500 py-4">
-                {sectionId
-                  ? studentsQuery.isError
-                    ? 'Could not load students for this section.'
-                    : 'No borrowers found for this selection.'
-                  : 'Pick a section first to load students.'}
+                {search
+                  ? 'No active students or teachers match this search.'
+                  : 'No active borrowers found.'}
               </Text>
             ) : (
               <View style={{ gap: 8 }}>
                 {borrowers.map((borrower) => {
-                  const blocked =
-                    borrower.id === user?.id &&
-                    !isAdmin;
-                  const selected = borrower.id === borrowerId;
+                  const blocked = borrower.userId === user?.id && !isAdmin;
+                  const selected =
+                    borrower.userId === selectedBorrower?.userId;
                   return (
                     <Pressable
-                      key={`${borrower.kind}-${borrower.id}`}
+                      key={borrower.userId}
                       disabled={blocked}
                       onPress={() => {
-                        setBorrowerId(borrower.id);
+                        setSelectedBorrower(borrower);
                         setPickerOpen(false);
+                        setError(null);
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ disabled: blocked, selected }}
@@ -356,17 +335,35 @@ export default function DeskIssueScreen() {
                       })}
                     >
                       <Text className="text-[15px] font-medium text-gray-900">
-                        {borrower.name}
+                        {borrower.name ?? 'Unnamed borrower'}
+                        {blocked ? ' (you — cannot issue to yourself)' : ''}
                       </Text>
                       <Text className="text-xs text-gray-500 mt-0.5">
-                        {borrower.kind}
-                        {blocked ? ' · you (cannot issue to yourself)' : ''}
+                        {borrowerMeta(borrower)}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
             )}
+
+            {totalPages > 1 ? (
+              <View className="flex-row items-center justify-between mt-3">
+                <PagerButton
+                  label="Previous"
+                  disabled={page <= 1 || borrowersQuery.isFetching}
+                  onPress={() => setPage((prev) => Math.max(1, prev - 1))}
+                />
+                <Text className="text-xs text-gray-500">
+                  Page {page} of {totalPages}
+                </Text>
+                <PagerButton
+                  label="Next"
+                  disabled={page >= totalPages || borrowersQuery.isFetching}
+                  onPress={() => setPage((prev) => prev + 1)}
+                />
+              </View>
+            ) : null}
           </BottomSheet>
         ) : null}
       </SafeAreaView>

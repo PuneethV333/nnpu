@@ -526,7 +526,6 @@ function LibrarianAccessSection() {
     () => teachersQuery.data ?? [],
     [teachersQuery.data],
   );
-  const [updated, setUpdated] = useState<Record<string, boolean>>({});
   const [pendingTeacherId, setPendingTeacherId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -548,11 +547,7 @@ function LibrarianAccessSection() {
             setLibrarian.mutate(
               { userId: teacherId, isLibrarian: grant },
               {
-                onSuccess: (res) => {
-                  setUpdated((prev) => ({
-                    ...prev,
-                    [res.userId]: res.isLibrarian,
-                  }));
+                onSuccess: () => {
                   setNotice(
                     grant
                       ? `${name} can now work the library desk.`
@@ -579,15 +574,6 @@ function LibrarianAccessSection() {
           Grant active teachers the library desk. Only an Admin can change
           this.
         </Text>
-      </View>
-
-      <View className="mx-4 mb-3">
-        <Banner tone="info" title="Current status is not shown">
-          The teacher list endpoint does not include each teacher&apos;s librarian
-          flag. Choose “Grant access” or “Revoke access” explicitly; the server
-          confirms the result and the teacher&apos;s own app refreshes on their next
-          request or restart.
-        </Banner>
       </View>
 
       {notice ? (
@@ -622,11 +608,7 @@ function LibrarianAccessSection() {
       ) : (
         <View style={{ gap: 10 }}>
           {teachers.map((teacher) => {
-            const known = Object.prototype.hasOwnProperty.call(
-              updated,
-              teacher.id,
-            );
-            const status = updated[teacher.id];
+            const status = teacher.isLibrarian;
             const pending = pendingTeacherId === teacher.id;
             return (
               <View
@@ -644,32 +626,31 @@ function LibrarianAccessSection() {
                   <Text className="text-[15px] font-semibold text-gray-900 flex-1 pr-2">
                     {teacher.name}
                   </Text>
-                  {known ? (
-                    <Pill
-                      label={status ? 'Librarian' : 'Not librarian'}
-                      color={status ? '#16A34A' : '#6B7280'}
-                    />
-                  ) : (
-                    <Text className="text-[11px] text-gray-400">
-                      Status unknown — not returned by API
-                    </Text>
-                  )}
+                  <Pill
+                    label={status ? 'Librarian' : 'Not librarian'}
+                    color={status ? '#16A34A' : '#6B7280'}
+                  />
                 </View>
                 <View className="flex-row flex-wrap mt-3" style={{ gap: 8 }}>
-                  <SmallButton
-                    label="Grant access"
-                    tone="green"
-                    disabled={pending}
-                    onPress={() => confirmChange(teacher.id, teacher.name, true)}
-                  />
-                  <SmallButton
-                    label="Revoke access"
-                    tone="danger"
-                    disabled={pending}
-                    onPress={() =>
-                      confirmChange(teacher.id, teacher.name, false)
-                    }
-                  />
+                  {status ? (
+                    <SmallButton
+                      label="Revoke access"
+                      tone="danger"
+                      disabled={pending}
+                      onPress={() =>
+                        confirmChange(teacher.id, teacher.name, false)
+                      }
+                    />
+                  ) : (
+                    <SmallButton
+                      label="Grant access"
+                      tone="green"
+                      disabled={pending}
+                      onPress={() =>
+                        confirmChange(teacher.id, teacher.name, true)
+                      }
+                    />
+                  )}
                 </View>
               </View>
             );

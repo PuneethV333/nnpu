@@ -33,6 +33,7 @@ import {
 } from './library-date.util';
 import type {
   BookQueryDto,
+  BorrowerQueryDto,
   CreateBookCopyDto,
   CreateBookDto,
   CreateCategoryDto,
@@ -387,6 +388,83 @@ export class LibraryService {
     }
 
     return { userId, isLibrarian: dto.isLibrarian };
+  }
+
+  // ─────────────────────────── borrowers ───────────────────────────
+
+  async listBorrowers(query: BorrowerQueryDto) {
+    const page = query.page ?? 1;
+    const pageSize = 20;
+    const search = query.search?.trim();
+    const where: Prisma.UserWhereInput = {
+      role: { in: ['Student', 'Teacher'] },
+      isActive: true,
+      ...(search
+        ? {
+            OR: [
+              {
+                details: {
+                  name: { contains: search, mode: 'insensitive' },
+                },
+              },
+              {
+                auth: {
+                  authId: { contains: search, mode: 'insensitive' },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, users] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          role: true,
+          details: { select: { name: true } },
+          auth: { select: { authId: true } },
+          section: {
+            select: {
+              id: true,
+              name: true,
+              class: { select: { name: true } },
+              academicYear: { select: { label: true } },
+            },
+          },
+        },
+        orderBy: [
+          { details: { name: 'asc' } },
+          { auth: { authId: 'asc' } },
+          { id: 'asc' },
+        ],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+
+    return {
+      items: users.map((user) => ({
+        userId: user.id,
+        authId: user.auth?.authId ?? null,
+        name: user.details?.name ?? null,
+        role: user.role,
+        section: user.section
+          ? {
+              id: user.section.id,
+              name: user.section.name,
+              className: user.section.class.name,
+              academicYearLabel: user.section.academicYear.label,
+            }
+          : null,
+      })),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   // ─────────────────────────── categories ───────────────────────────

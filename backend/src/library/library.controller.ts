@@ -20,6 +20,7 @@ import { IdParamDto } from '@/common/dto/id-param.dto';
 import {
   BookCopyParamDto,
   BookQueryDto,
+  BorrowerQueryDto,
   CreateBookCopyDto,
   CreateBookDto,
   CreateCategoryDto,
@@ -64,6 +65,18 @@ export class LibraryController {
     @Body() dto: SetLibrarianDto,
   ) {
     return this.libraryService.setLibrarian(params.userId, dto);
+  }
+
+  // ───────────────────────────── borrowers ─────────────────────────────
+
+  @UseGuards(JwtAuthGuard, LibraryGuard)
+  @Get('borrowers')
+  @ApiOperation({
+    summary:
+      'Search active student and teacher borrowers across all sections (library staff)',
+  })
+  listBorrowers(@Query() query: BorrowerQueryDto) {
+    return this.libraryService.listBorrowers(query);
   }
 
   // ───────────────────────────── categories ─────────────────────────────

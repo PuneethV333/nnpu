@@ -200,6 +200,7 @@ describe('NotificationService', () => {
         ['token-active'],
         'Attendance Updated',
         'Updated',
+        { type: NotificationType.AttendanceUpdated },
       );
     });
 
@@ -246,11 +247,74 @@ describe('NotificationService', () => {
         ['dead-token'],
         'Book issued',
         'Due on 2026-01-10.',
-        { loanId: 'loan-1' },
+        { loanId: 'loan-1', type: NotificationType.BookIssued },
       );
       expect(prisma.deviceToken.deleteMany).toHaveBeenCalledWith({
         where: { token: { in: ['dead-token'] } },
       });
+    });
+
+    it('puts the NotificationType in data for every library push type', async () => {
+      (prisma.notification.createMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+      (prisma.deviceToken.findMany as jest.Mock).mockResolvedValue([
+        { token: 'token-1' },
+      ]);
+      firebase.sendPush.mockResolvedValue({
+        successCount: 1,
+        invalidTokens: [],
+      });
+
+      const cases: Array<[NotificationType, Record<string, string>]> = [
+        [NotificationType.BookIssued, { loanId: 'loan-1' }],
+        [NotificationType.BookDueSoon, { loanId: 'loan-2' }],
+        [NotificationType.BookOverdue, { loanId: 'loan-3' }],
+        [
+          NotificationType.BookReservationReady,
+          { reservationId: 'res-1', bookId: 'book-1' },
+        ],
+        [NotificationType.LibraryFineAdded, { loanId: 'loan-4' }],
+      ];
+
+      for (const [type, data] of cases) {
+        firebase.sendPush.mockClear();
+        await service.notifyUsers(['user-1'], type, 'Title', 'Body', data);
+        expect(firebase.sendPush).toHaveBeenCalledWith(
+          ['token-1'],
+          'Title',
+          'Body',
+          { ...data, type },
+        );
+      }
+    });
+
+    it('never lets caller data override the NotificationType', async () => {
+      (prisma.notification.createMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+      (prisma.deviceToken.findMany as jest.Mock).mockResolvedValue([
+        { token: 'token-1' },
+      ]);
+      firebase.sendPush.mockResolvedValue({
+        successCount: 1,
+        invalidTokens: [],
+      });
+
+      await service.notifyUsers(
+        ['user-1'],
+        NotificationType.BookOverdue,
+        'Book overdue',
+        'Please return it.',
+        { loanId: 'loan-1', type: 'SpoofedType' },
+      );
+
+      expect(firebase.sendPush).toHaveBeenCalledWith(
+        ['token-1'],
+        'Book overdue',
+        'Please return it.',
+        { loanId: 'loan-1', type: NotificationType.BookOverdue },
+      );
     });
   });
 });
