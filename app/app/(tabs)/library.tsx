@@ -20,6 +20,7 @@ import { friendlyErrorMessage } from '@/src/libs/errorMessage';
 import { Card, Pill } from '@/components/ui/Primitives';
 import { CenteredLoader, EmptyState, ErrorState } from '@/components/ui/Feedback';
 import { LibraryHeader } from '@/components/library/LibraryHeader';
+import RequireLibraryAccess from '@/components/library/RequireLibraryAccess';
 
 const PAGE_SIZE = 10;
 
@@ -45,6 +46,14 @@ const SHORTCUTS = [
 ];
 
 export default function LibraryScreen() {
+  return (
+    <RequireLibraryAccess>
+      <LibraryScreenContent />
+    </RequireLibraryAccess>
+  );
+}
+
+function LibraryScreenContent() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const { role } = useAuth();

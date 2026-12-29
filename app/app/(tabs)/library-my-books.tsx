@@ -18,10 +18,19 @@ import {
 import { Pill, PillTabs } from '@/components/ui/Primitives';
 import { CenteredLoader, EmptyState, ErrorState } from '@/components/ui/Feedback';
 import { LibraryHeader } from '@/components/library/LibraryHeader';
+import RequireLibraryAccess from '@/components/library/RequireLibraryAccess';
 
 type Tab = 'active' | 'past';
 
 export default function MyBooksScreen() {
+  return (
+    <RequireLibraryAccess>
+      <MyBooksScreenContent />
+    </RequireLibraryAccess>
+  );
+}
+
+function MyBooksScreenContent() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const params = useLocalSearchParams<{ loanId?: string }>();

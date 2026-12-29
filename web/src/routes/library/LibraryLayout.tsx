@@ -1,6 +1,6 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { Navigate, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import { useIsLibraryStaff } from '@/hooks/useLibrary';
+import { useCanAccessLibrary, useIsLibraryStaff } from '@/hooks/useLibrary';
 import { cn } from '@/lib/cn';
 
 const LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
@@ -13,8 +13,13 @@ const LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
 
 export default function LibraryLayout() {
   const { role } = useAuth();
+  const canOpenLibrary = useCanAccessLibrary();
   const isStaff = useIsLibraryStaff();
   const canBorrow = role === 'Student';
+
+  // Keep non-librarian teachers out of every nested library route, including
+  // direct URL visits; hiding the nav item alone is not an access check.
+  if (!canOpenLibrary) return <Navigate to="/home" replace />;
 
   const borrowerLinks = [
     { to: '/library', label: 'Catalogue', end: true },

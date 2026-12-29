@@ -1,8 +1,9 @@
 import React from 'react';
 import { View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
+import { useAuth } from '@/src/hooks/useAuth';
 import { useIsLibraryStaff } from '@/src/hooks/useLibrary';
-import { ErrorState } from '@/components/ui/Feedback';
+import { CenteredLoader, ErrorState } from '@/components/ui/Feedback';
 import { PrimaryButton } from '@/components/ui/Primitives';
 
 /**
@@ -16,8 +17,17 @@ export default function RequireLibraryStaff({
 }: {
   children: React.ReactNode;
 }) {
+  const { user, role, isLoading } = useAuth();
   const isStaff = useIsLibraryStaff();
   const router = useRouter();
+
+  if (isLoading || !user || !role) return <CenteredLoader />;
+
+  // A teacher without librarian access has no Library access at all; a deep
+  // link to a hidden desk route should land on Home rather than an error.
+  if (role === 'Teacher' && !user.isLibrarian) {
+    return <Redirect href="/home" />;
+  }
 
   if (!isStaff) {
     return (

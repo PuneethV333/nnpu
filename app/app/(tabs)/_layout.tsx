@@ -1,6 +1,7 @@
 import { tabs } from "@/constants/data";
 import { colors, components } from "@/constants/theme";
 import { useAuth } from "@/src/hooks/useAuth";
+import { useCanAccessLibrary } from "@/src/hooks/useLibrary";
 import { Ionicons } from "@expo/vector-icons";
 import { clsx } from "clsx";
 import { Tabs } from "expo-router";
@@ -67,11 +68,8 @@ const TabIcon = ({ focused, icon, title }: TabIconProps) => (
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
 
-  const { role, user } = useAuth();
-  const canOpenLibrary =
-    role === "Student" ||
-    role === "Admin" ||
-    (role === "Teacher" && user?.isLibrarian === true);
+  const { role } = useAuth();
+  const canOpenLibrary = useCanAccessLibrary();
 
   if (!role) {
     return null;

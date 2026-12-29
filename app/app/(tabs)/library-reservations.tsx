@@ -16,9 +16,18 @@ import { formatIstDateTime, reservationStatusTone } from '@/src/libs/library';
 import { Banner, Pill } from '@/components/ui/Primitives';
 import { CenteredLoader, EmptyState, ErrorState } from '@/components/ui/Feedback';
 import { LibraryHeader } from '@/components/library/LibraryHeader';
+import RequireLibraryAccess from '@/components/library/RequireLibraryAccess';
 import type { BookReservation } from '@/src/types/library';
 
 export default function ReservationsScreen() {
+  return (
+    <RequireLibraryAccess>
+      <ReservationsScreenContent />
+    </RequireLibraryAccess>
+  );
+}
+
+function ReservationsScreenContent() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const params = useLocalSearchParams<{ reservationId?: string }>();

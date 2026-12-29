@@ -41,6 +41,7 @@ import {
   UpdateLibraryPolicyDto,
   WaiveFineDto,
 } from './dto';
+import { LibraryAccessGuard } from './library-access.guard';
 import { LibraryGuard } from './library.guard';
 import { LibraryService } from './library.service';
 
@@ -117,11 +118,11 @@ export class LibraryController {
 
   // ─────────────────────────────── books ───────────────────────────────
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LibraryAccessGuard)
   @Get('books')
   @ApiOperation({
     summary:
-      'Search the catalogue by title, author or ISBN (students, teachers, library staff)',
+      'Search the catalogue by title, author or ISBN (students, library staff)',
   })
   searchBooks(@Query() query: BookQueryDto) {
     return this.libraryService.searchBooks(query);
@@ -135,7 +136,7 @@ export class LibraryController {
     return this.libraryService.createBook(dto);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LibraryAccessGuard)
   @Get('books/:id')
   getBook(@Param() params: IdParamDto) {
     return this.libraryService.getBook(params.id);
@@ -257,7 +258,7 @@ export class LibraryController {
   // Literal `me/*` routes are declared before any parameterised loan routes
   // that could swallow them. There is no GET loans/:id today, but keeping the
   // literal routes first avoids that trap if one is ever added.
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LibraryAccessGuard)
   @Get('me/loans')
   listMyLoans(@CurrentUser() user: JwtPayload, @Query() query: MyLoanQueryDto) {
     return this.libraryService.listMyLoans(user, query);
@@ -312,7 +313,7 @@ export class LibraryController {
 
   // ─────────────────────────── reservations ───────────────────────────
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LibraryAccessGuard)
   @Post('reservations')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @ApiOperation({
@@ -326,13 +327,13 @@ export class LibraryController {
     return this.libraryService.createReservation(dto, user);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LibraryAccessGuard)
   @Get('me/reservations')
   listMyReservations(@CurrentUser() user: JwtPayload) {
     return this.libraryService.listMyReservations(user);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LibraryAccessGuard)
   @Delete('reservations/:id')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @ApiOperation({
@@ -354,7 +355,7 @@ export class LibraryController {
     return this.libraryService.listFines(query);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LibraryAccessGuard)
   @Get('me/fines')
   listMyFines(@CurrentUser() user: JwtPayload, @Query() query: FineQueryDto) {
     return this.libraryService.listMyFines(user, query);

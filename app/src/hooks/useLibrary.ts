@@ -56,6 +56,19 @@ export const useIsLibraryStaff = () => {
   return role === 'Admin' || (role === 'Teacher' && user?.isLibrarian === true);
 };
 
+/**
+ * Whether the signed-in role can open the Library module. Students borrow,
+ * library staff manage the desk, and non-librarian teachers have no access.
+ */
+export const useCanAccessLibrary = () => {
+  const { user, role } = useAuth();
+  return (
+    role === 'Student' ||
+    role === 'Admin' ||
+    (role === 'Teacher' && user?.isLibrarian === true)
+  );
+};
+
 export const useSearchBooks = (params: BookSearchParams) => {
   const { isAuthenticated } = useAuth();
   return useQuery({

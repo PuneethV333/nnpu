@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/Primitives';
 import { CenteredLoader, ErrorState } from '@/components/ui/Feedback';
 import { LibraryHeader } from '@/components/library/LibraryHeader';
+import RequireLibraryAccess from '@/components/library/RequireLibraryAccess';
 
 const FieldRow = ({ label, value }: { label: string; value: string }) => (
   <View className="flex-row justify-between py-2.5 border-b border-gray-100 last:border-b-0">
@@ -33,6 +34,14 @@ const FieldRow = ({ label, value }: { label: string; value: string }) => (
 );
 
 export default function LibraryBookScreen() {
+  return (
+    <RequireLibraryAccess>
+      <LibraryBookScreenContent />
+    </RequireLibraryAccess>
+  );
+}
+
+function LibraryBookScreenContent() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const params = useLocalSearchParams<{ bookId?: string }>();

@@ -19,9 +19,18 @@ import {
 import { Banner, Pill } from '@/components/ui/Primitives';
 import { CenteredLoader, EmptyState, ErrorState } from '@/components/ui/Feedback';
 import { LibraryHeader } from '@/components/library/LibraryHeader';
+import RequireLibraryAccess from '@/components/library/RequireLibraryAccess';
 import type { LibraryFine } from '@/src/types/library';
 
 export default function MyFinesScreen() {
+  return (
+    <RequireLibraryAccess>
+      <MyFinesScreenContent />
+    </RequireLibraryAccess>
+  );
+}
+
+function MyFinesScreenContent() {
   const router = useRouter();
   const tabBarClearance = useTabBarClearance();
   const params = useLocalSearchParams<{ loanId?: string }>();

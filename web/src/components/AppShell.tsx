@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useCanAccessLibrary } from '@/hooks/useLibrary';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useToast } from '@/hooks/useToast';
 import { SchoolLogo } from '@/components/SchoolLogo';
@@ -89,10 +90,7 @@ export const AppShell = () => {
   const { user, role, logout } = useAuth();
   const notifications = useNotifications();
   const activeRequests = useIsFetching() + useIsMutating();
-  const canOpenLibrary =
-    role === 'Student' ||
-    role === 'Admin' ||
-    (role === 'Teacher' && user?.isLibrarian === true);
+  const canOpenLibrary = useCanAccessLibrary();
   const baseNavItems =
     role === 'Admin'
       ? ADMIN_NAV
