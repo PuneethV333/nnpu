@@ -51,6 +51,7 @@ model User {
   inventoryRooms      InventoryLocation[]     @relation("InventoryRoomInCharge")
   writeOffsRequested  InventoryWriteOffRequest[] @relation("WriteOffRequestedBy")
   writeOffsDecided    InventoryWriteOffRequest[] @relation("WriteOffDecidedBy")
+  writeOffsFineStudent InventoryWriteOffRequest[] @relation("WriteOffFineStudent")
   inventoryFines      InventoryFine[]           @relation("InventoryFineStudent")
   inventoryFinesCreated InventoryFine[]         @relation("InventoryFineCreatedBy")
   inventoryFinesSettled InventoryFine[]         @relation("InventoryFineSettledBy")
@@ -841,6 +842,10 @@ model InventoryWriteOffRequest {
   decidedById   String?
   decidedAt     DateTime?
   decisionNote  String?
+  /// Student and whole-rupee fine proposed by the lab in-charge when reporting.
+  /// A real InventoryFine row is only created if an admin approves the report.
+  fineStudentId String?
+  fineAmount    Int?
   requestId     String                @unique
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
@@ -848,11 +853,13 @@ model InventoryWriteOffRequest {
   item          InventoryItem         @relation(fields: [itemId], references: [id])
   requestedBy   User                  @relation("WriteOffRequestedBy", fields: [requestedById], references: [id])
   decidedBy     User?                 @relation("WriteOffDecidedBy", fields: [decidedById], references: [id])
+  fineStudent   User?                 @relation("WriteOffFineStudent", fields: [fineStudentId], references: [id])
   fines         InventoryFine[]
 
   @@index([locationId, itemId, status])
   @@index([status, createdAt])
   @@index([requestedById])
+  @@index([fineStudentId])
 }
 
 enum WriteOffRequestStatus {

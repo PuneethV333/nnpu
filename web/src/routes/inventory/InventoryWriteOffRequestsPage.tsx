@@ -21,22 +21,15 @@ import {
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { AddInventoryFineModal } from '@/components/inventory/AddInventoryFineModal';
-import {
-  FineConfirmSummary,
-  FineStudentSelector,
-  type FineDraft,
-} from '@/components/inventory/FineStudentSelector';
+import { FineConfirmSummary } from '@/components/inventory/FineStudentSelector';
 import { friendlyErrorMessage } from '@/lib/queryRetry';
 import {
   formatInventoryDateTime,
   formatStudentSection,
   inventoryFineStatusTone,
-  parsePositiveInt,
 } from '@/lib/inventory';
 import { formatRupees } from '@/lib/library';
 import type {
-  ApproveWriteOffRequestBody,
-  InventoryStudentSearchResult,
   InventoryWriteOffRequest,
   InventoryWriteOffRequestStatus,
 } from '@/types/inventory';
@@ -62,19 +55,10 @@ const DecisionModal = ({
 }) => {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [fineEnabled, setFineEnabled] = useState(false);
-  const [fineDraft, setFineDraft] = useState<FineDraft>({
-    student: null,
-    amount: '',
-  });
-  const [pendingFine, setPendingFine] = useState<{
-    student: InventoryStudentSearchResult;
-    amount: number;
-  } | null>(null);
-  const [step, setStep] = useState<'form' | 'confirm'>('form');
   const approve = useApproveWriteOffRequest();
   const reject = useRejectWriteOffRequest();
   const saving = approve.isPending || reject.isPending;
+  const proposedFine = request.proposedFine;
 
   const submit = async () => {
     setError(null);
@@ -85,22 +69,16 @@ const DecisionModal = ({
     }
     try {
       if (mode === 'approve') {
-        const body: ApproveWriteOffRequestBody = {
-          ...(trimmed ? { note: trimmed } : {}),
-          ...(pendingFine
-            ? {
-                fine: {
-                  studentId: pendingFine.student.userId,
-                  amount: pendingFine.amount,
-                },
-              }
-            : {}),
-        };
-        await approve.mutateAsync({ id: request.id, body });
+        await approve.mutateAsync({
+          id: request.id,
+          body: trimmed ? { note: trimmed } : {},
+        });
         onSuccess(
           `Approved write-off of ${request.quantity} ${request.item.unit} of ${request.item.name}.${
-            pendingFine
-              ? ` Fined ${pendingFine.student.name ?? 'student'} ${formatRupees(pendingFine.amount)}.`
+            proposedFine
+              ? ` Created a ${formatRupees(proposedFine.amount)} fine for ${
+                  proposedFine.student.name ?? 'student'
+                }.`
               : ''
           }`,
         );
@@ -116,70 +94,31 @@ const DecisionModal = ({
     }
   };
 
-  const primaryAction = () => {
-    setError(null);
-    if (mode === 'reject') {
-      void submit();
-      return;
-    }
-    if (!fineEnabled) {
-      void submit();
-      return;
-    }
-    if (!fineDraft.student) {
-      setError('Select an active student to fine.');
-      return;
-    }
-    const parsed = parsePositiveInt(fineDraft.amount);
-    if (parsed === null) {
-      setError('Fine amount must be a positive whole number of rupees.');
-      return;
-    }
-    setPendingFine({ student: fineDraft.student, amount: parsed });
-    setStep('confirm');
-  };
-
-  const confirming = mode === 'approve' && step === 'confirm' && !!pendingFine;
-
   return (
     <Modal
       open
       onClose={() => !saving && onClose()}
       title={
-        confirming
-          ? 'Confirm student fine'
-          : mode === 'approve'
-            ? 'Approve write-off request'
-            : 'Reject write-off request'
+        mode === 'approve'
+          ? 'Approve write-off request'
+          : 'Reject write-off request'
       }
       subtitle={`${request.location.name} · ${request.quantity} ${request.item.unit} of ${request.item.name}`}
       footer={
         <div className="flex justify-end gap-2">
-          {confirming ? (
-            <Button
-              variant="secondary"
-              onClick={() => setStep('form')}
-              disabled={saving}
-            >
-              Back
-            </Button>
-          ) : (
-            <Button variant="secondary" onClick={onClose} disabled={saving}>
-              Cancel
-            </Button>
-          )}
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
           <Button
             variant={mode === 'reject' ? 'danger' : 'primary'}
             loading={saving}
-            onClick={confirming ? () => void submit() : primaryAction}
+            onClick={() => void submit()}
           >
-            {confirming
-              ? 'Approve & fine student'
-              : mode === 'approve'
-                ? fineEnabled
-                  ? 'Review fine'
-                  : 'Approve'
-                : 'Reject'}
+            {mode === 'reject'
+              ? 'Reject'
+              : proposedFine
+                ? 'Approve & create fine'
+                : 'Approve'}
           </Button>
         </div>
       }
@@ -190,83 +129,52 @@ const DecisionModal = ({
             {error}
           </Banner>
         ) : null}
-        {confirming && pendingFine ? (
-          <>
-            <FineConfirmSummary
-              student={pendingFine.student}
-              amount={pendingFine.amount}
-              note={note.trim() || null}
-            />
-            <p className="text-sm text-muted-foreground">
-              Approving writes off {request.quantity} {request.item.unit} from{' '}
-              {request.location.name} and creates this pending fine in the same
-              transaction. The student will be notified.
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-muted-foreground">
-              Reported by {request.requestedBy.name ?? 'a teacher'}: “{request.reason}”
-            </p>
-            {mode === 'approve' ? (
-              <p className="text-sm text-muted-foreground">
-                Approving writes off {request.quantity} {request.item.unit} from{' '}
-                {request.location.name}. Stock is checked again before applying.
-              </p>
-            ) : null}
-            <div>
-              <FieldLabel htmlFor="write-off-decision-note">
-                {mode === 'reject' ? 'Reason for rejection' : 'Note (optional)'}
-              </FieldLabel>
-              <Textarea
-                id="write-off-decision-note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                disabled={saving}
-                placeholder={
-                  mode === 'reject'
-                    ? 'Not actually broken; return to store instead'
-                    : 'Confirmed with lab assistant'
-                }
+        <p className="text-sm text-muted-foreground">
+          Reported by {request.requestedBy.name ?? 'a teacher'}: “{request.reason}”
+        </p>
+        {mode === 'approve' ? (
+          <p className="text-sm text-muted-foreground">
+            Approving writes off {request.quantity} {request.item.unit} from{' '}
+            {request.location.name}. Stock is checked again before applying.
+          </p>
+        ) : null}
+        {proposedFine ? (
+          mode === 'approve' ? (
+            <>
+              <FineConfirmSummary
+                student={proposedFine.student}
+                amount={proposedFine.amount}
+                note={note.trim() || null}
               />
-            </div>
-            {mode === 'approve' ? (
-              <div className="space-y-3 rounded-2xl border border-muted p-3">
-                <label className="flex cursor-pointer items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={fineEnabled}
-                    onChange={(event) => {
-                      setFineEnabled(event.target.checked);
-                      setStep('form');
-                      setPendingFine(null);
-                      setError(null);
-                    }}
-                    disabled={saving}
-                    className="mt-0.5 size-4 accent-accent"
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-primary">
-                      Fine a student
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      Off by default. Add one fine for an active student when
-                      approving this report.
-                    </span>
-                  </span>
-                </label>
-                {fineEnabled ? (
-                  <FineStudentSelector
-                    draft={fineDraft}
-                    onChange={setFineDraft}
-                    disabled={saving}
-                    idPrefix="approve-inventory-fine"
-                  />
-                ) : null}
-              </div>
-            ) : null}
-          </>
-        )}
+              <p className="text-sm text-muted-foreground">
+                Approving creates this pending fine in the same transaction.
+                The student will be notified.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Proposed fine: {proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+              {formatStudentSection(proposedFine.student.section)} ·{' '}
+              {formatRupees(proposedFine.amount)}
+            </p>
+          )
+        ) : null}
+        <div>
+          <FieldLabel htmlFor="write-off-decision-note">
+            {mode === 'reject' ? 'Reason for rejection' : 'Note (optional)'}
+          </FieldLabel>
+          <Textarea
+            id="write-off-decision-note"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            disabled={saving}
+            placeholder={
+              mode === 'reject'
+                ? 'Not actually broken; return to store instead'
+                : 'Confirmed with lab assistant'
+            }
+          />
+        </div>
       </div>
     </Modal>
   );
@@ -371,6 +279,14 @@ export default function InventoryWriteOffRequestsPage() {
                   />
                 </div>
                 <p className="mt-2 text-sm text-label">{request.reason}</p>
+                {request.proposedFine && request.fines.length === 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Proposed fine:{' '}
+                    {request.proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+                    {formatStudentSection(request.proposedFine.student.section)}{' '}
+                    · {formatRupees(request.proposedFine.amount)}
+                  </p>
+                ) : null}
                 {request.decidedBy ? (
                   <p className="mt-2 text-xs text-muted-foreground">
                     {request.status} by {request.decidedBy.name ?? 'Unknown'}
@@ -437,7 +353,9 @@ export default function InventoryWriteOffRequestsPage() {
                             setDecision({ request, mode: 'approve' })
                           }
                         >
-                          Approve
+                          {request.proposedFine
+                            ? 'Approve & create fine'
+                            : 'Approve'}
                         </Button>
                       </>
                     )}

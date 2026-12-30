@@ -159,6 +159,14 @@ function InventoryWriteOffRequestsContent() {
                   <Text className="mt-2 text-sm text-gray-700">
                     {request.reason}
                   </Text>
+                  {request.proposedFine && request.fines.length === 0 ? (
+                    <Text className="mt-2 text-xs text-gray-500">
+                      Proposed fine:{' '}
+                      {request.proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+                      {formatStudentSection(request.proposedFine.student.section)}{' '}
+                      · {formatRupees(request.proposedFine.amount)}
+                    </Text>
+                  ) : null}
                   {request.decidedBy ? (
                     <Text className="mt-2 text-xs text-gray-500">
                       {request.status} by{' '}
@@ -228,7 +236,11 @@ function InventoryWriteOffRequestsContent() {
                         </View>
                         <View className="flex-1">
                           <PrimaryButton
-                            label="Approve"
+                            label={
+                              request.proposedFine
+                                ? 'Approve & create fine'
+                                : 'Approve'
+                            }
                             onPress={() =>
                               setDecision({ request, mode: 'approve' })
                             }

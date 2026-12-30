@@ -29,6 +29,19 @@ export class SetLocationInChargeDto {
   inChargeId!: string | null;
 }
 
+export class CreateInventoryFineDto {
+  @ApiProperty({ description: 'Active student user id to fine' })
+  @IsBoundedId()
+  studentId!: string;
+
+  @ApiProperty({ example: 250, description: 'Whole rupees' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000_000)
+  amount!: number;
+}
+
 export class CreateWriteOffRequestDto {
   @ApiProperty()
   @IsBoundedId()
@@ -58,6 +71,16 @@ export class CreateWriteOffRequestDto {
   @IsNotEmpty()
   @MaxLength(100)
   requestId!: string;
+
+  @ApiPropertyOptional({
+    type: CreateInventoryFineDto,
+    description:
+      'Optional student fine proposed by the lab in-charge; created only when the request is approved',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CreateInventoryFineDto)
+  fine?: CreateInventoryFineDto;
 }
 
 export class WriteOffRequestQueryDto {
@@ -67,19 +90,6 @@ export class WriteOffRequestQueryDto {
   status?: WriteOffRequestStatus;
 }
 
-export class CreateInventoryFineDto {
-  @ApiProperty({ description: 'Active student user id to fine' })
-  @IsBoundedId()
-  studentId!: string;
-
-  @ApiProperty({ example: 250, description: 'Whole rupees' })
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(1_000_000_000)
-  amount!: number;
-}
-
 export class ApproveWriteOffRequestDto {
   @ApiPropertyOptional({ example: 'Confirmed with lab assistant' })
   @IsOptional()
@@ -87,15 +97,6 @@ export class ApproveWriteOffRequestDto {
   @IsString()
   @MaxLength(500)
   note?: string;
-
-  @ApiPropertyOptional({
-    type: CreateInventoryFineDto,
-    description: 'Optional student fine created in the same transaction',
-  })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CreateInventoryFineDto)
-  fine?: CreateInventoryFineDto;
 }
 
 export class RejectWriteOffRequestDto {

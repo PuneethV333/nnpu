@@ -377,6 +377,27 @@ const inventoryWriteOffLocationSchema = z.object({
   type: inventoryLocationTypeSchema,
 });
 
+export const inventoryProposedFineSchema = z.object({
+  studentId: z.string(),
+  amount: z.number(),
+  student: z.object({
+    userId: z.string(),
+    authId: z.string().nullable(),
+    name: z.string().nullable(),
+    section: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        className: z.string(),
+        academicYearLabel: z.string(),
+      })
+      .nullable(),
+  }),
+});
+export type InventoryProposedFine = z.infer<
+  typeof inventoryProposedFineSchema
+>;
+
 const inventoryWriteOffRequestBaseSchema = z.object({
   id: z.string(),
   locationId: z.string(),
@@ -390,6 +411,7 @@ const inventoryWriteOffRequestBaseSchema = z.object({
   decidedAt: timestamp.nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
+  proposedFine: inventoryProposedFineSchema.nullable(),
 });
 
 /** What an in-charge teacher sees for their own rooms' requests. */
@@ -534,6 +556,7 @@ export type CreateWriteOffRequestBody = {
   quantity: number;
   reason: string;
   requestId: string;
+  fine?: CreateInventoryFineBody;
 };
 
 export type WriteOffRequestQuery = {
@@ -547,7 +570,6 @@ export type CreateInventoryFineBody = {
 
 export type ApproveWriteOffRequestBody = {
   note?: string;
-  fine?: CreateInventoryFineBody;
 };
 
 export type RejectWriteOffRequestBody = {

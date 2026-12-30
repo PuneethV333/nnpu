@@ -135,6 +135,7 @@ const writeOffRequestInclude = {
   decidedBy: {
     select: { id: true, details: { select: { name: true } } },
   },
+  fineStudent: { select: fineStudentSelect },
   fines: {
     include: fineInclude,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -220,6 +221,8 @@ type WriteOffRequestLockRow = {
   status: WriteOffRequestStatus;
   requestedById: string;
   requestId: string;
+  fineStudentId: string | null;
+  fineAmount: number | null;
 };
 
 type LocationHoldingRow = {
@@ -1392,6 +1395,8 @@ export class InventoryService {
       itemId: string;
       quantity: number;
       reason: string;
+      fineStudentId: string | null;
+      fineAmount: number | null;
     },
     params: {
       actorId: string;
@@ -1399,6 +1404,8 @@ export class InventoryService {
       itemId: string;
       quantity: number;
       reason: string;
+      fineStudentId: string | null;
+      fineAmount: number | null;
     },
   ): boolean {
     return (
@@ -1406,8 +1413,47 @@ export class InventoryService {
       row.locationId === params.locationId &&
       row.itemId === params.itemId &&
       row.quantity === params.quantity &&
-      row.reason.trim() === params.reason.trim()
+      row.reason.trim() === params.reason.trim() &&
+      row.fineStudentId === params.fineStudentId &&
+      row.fineAmount === params.fineAmount
     );
+  }
+
+  private toProposedFineView(row: {
+    fineStudentId: string | null;
+    fineAmount: number | null;
+    fineStudent: {
+      id: string;
+      details: { name: string | null } | null;
+      auth: { authId: string } | null;
+      section: {
+        id: string;
+        name: string;
+        class: { name: string };
+        academicYear: { label: string };
+      } | null;
+    } | null;
+  }) {
+    if (!row.fineStudentId || !row.fineAmount || !row.fineStudent) {
+      return null;
+    }
+    return {
+      studentId: row.fineStudentId,
+      amount: row.fineAmount,
+      student: {
+        userId: row.fineStudent.id,
+        authId: row.fineStudent.auth?.authId ?? null,
+        name: row.fineStudent.details?.name ?? null,
+        section: row.fineStudent.section
+          ? {
+              id: row.fineStudent.section.id,
+              name: row.fineStudent.section.name,
+              className: row.fineStudent.section.class.name,
+              academicYearLabel: row.fineStudent.section.academicYear.label,
+            }
+          : null,
+      },
+    };
   }
 
   private toInChargeRequestView(row: {
@@ -1421,8 +1467,21 @@ export class InventoryService {
     decidedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
+    fineStudentId: string | null;
+    fineAmount: number | null;
     location: { id: string; name: string; type: InventoryLocationType };
     item: { id: string; name: string; unit: string };
+    fineStudent: {
+      id: string;
+      details: { name: string | null } | null;
+      auth: { authId: string } | null;
+      section: {
+        id: string;
+        name: string;
+        class: { name: string };
+        academicYear: { label: string };
+      } | null;
+    } | null;
   }) {
     return {
       id: row.id,
@@ -1437,6 +1496,7 @@ export class InventoryService {
       decidedAt: row.decidedAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      proposedFine: this.toProposedFineView(row),
     };
   }
 
@@ -1601,6 +1661,8 @@ export class InventoryService {
       itemId: string;
       quantity: number;
       reason: string;
+      fineStudentId: string | null;
+      fineAmount: number | null;
     },
   ) {
     const existing = await this.findWriteOffRequestByRequestId(requestId);
@@ -1682,12 +1744,17 @@ export class InventoryService {
   async createWriteOffRequest(userRef: UserRef, dto: CreateWriteOffRequestDto) {
     const actor = await this.resolveActingUser(userRef);
     const reason = this.requiredNote(dto.reason);
+    if (dto.fine) this.assertFineAmount(dto.fine.amount);
+    const fineStudentId = dto.fine?.studentId ?? null;
+    const fineAmount = dto.fine?.amount ?? null;
     const params = {
       actorId: actor.userId,
       locationId: dto.locationId,
       itemId: dto.itemId,
       quantity: dto.quantity,
       reason,
+      fineStudentId,
+      fineAmount,
     };
 
     let created = false;
@@ -1720,6 +1787,10 @@ export class InventoryService {
         });
         if (!item) throw new NotFoundException('Item not found');
 
+        if (fineStudentId) {
+          await this.assertActiveStudent(tx, fineStudentId);
+        }
+
         const held = await this.roomHeldQuantity(
           tx,
           dto.locationId,
@@ -1748,6 +1819,8 @@ export class InventoryService {
             reason,
             requestedById: actor.userId,
             requestId: dto.requestId,
+            fineStudentId,
+            fineAmount,
           },
           include: writeOffRequestInclude,
         });
@@ -1798,14 +1871,9 @@ export class InventoryService {
     dto: ApproveWriteOffRequestDto,
     userRef: UserRef,
   ) {
-    const fine = dto.fine
-      ? { studentId: dto.fine.studentId, amount: dto.fine.amount }
-      : undefined;
-    if (fine) this.assertFineAmount(fine.amount);
     return this.decideWriteOffRequest(requestId, userRef, {
       status: WriteOffRequestStatus.Approved,
       note: this.optionalText(dto.note),
-      ...(fine ? { fine } : {}),
     });
   }
 
@@ -1826,7 +1894,6 @@ export class InventoryService {
     decision: {
       status: Exclude<WriteOffRequestStatus, 'Pending'>;
       note: string | null;
-      fine?: { studentId: string; amount: number };
     },
   ) {
     const actor = await this.resolveActingUser(userRef);
@@ -1842,7 +1909,9 @@ export class InventoryService {
             "reason",
             "status",
             "requestedById",
-            "requestId"
+            "requestId",
+            "fineStudentId",
+            "fineAmount"
           FROM "InventoryWriteOffRequest"
           WHERE "id" = ${requestId}
           FOR UPDATE
@@ -1860,9 +1929,14 @@ export class InventoryService {
           );
         }
 
+        const proposedFine =
+          row.fineStudentId && row.fineAmount
+            ? { studentId: row.fineStudentId, amount: row.fineAmount }
+            : null;
         if (decision.status === WriteOffRequestStatus.Approved) {
-          if (decision.fine) {
-            await this.assertActiveStudent(tx, decision.fine.studentId);
+          if (proposedFine) {
+            this.assertFineAmount(proposedFine.amount);
+            await this.assertActiveStudent(tx, proposedFine.studentId);
           }
           const locations = await this.lockLocations(tx, [row.locationId]);
           if (!locations.has(row.locationId)) {
@@ -1899,13 +1973,13 @@ export class InventoryService {
 
         if (
           decision.status === WriteOffRequestStatus.Approved &&
-          decision.fine
+          proposedFine
         ) {
           return tx.inventoryFine.create({
             data: {
               writeOffRequestId: row.id,
-              studentId: decision.fine.studentId,
-              amount: decision.fine.amount,
+              studentId: proposedFine.studentId,
+              amount: proposedFine.amount,
               createdById: actor.userId,
             },
             select: { id: true, studentId: true, amount: true },

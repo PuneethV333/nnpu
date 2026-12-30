@@ -1318,7 +1318,11 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
     itemId: string,
     quantity: number,
     userRef: string,
-    overrides: Partial<{ reason: string; requestId: string }> = {},
+    overrides: Partial<{
+      reason: string;
+      requestId: string;
+      fine: { studentId: string; amount: number };
+    }> = {},
   ) =>
     service.createWriteOffRequest(userRef, {
       locationId,
@@ -1326,6 +1330,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       quantity,
       reason: overrides.reason ?? 'Broken in lab',
       requestId: overrides.requestId ?? reqId(),
+      ...(overrides.fine ? { fine: overrides.fine } : {}),
     });
 
   async function roomWithItems(
@@ -1457,6 +1462,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
         'decidedAt',
         'createdAt',
         'updatedAt',
+        'proposedFine',
       ].sort(),
     );
     expect(request.location).toEqual({
@@ -1920,7 +1926,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
 
   // ─────────────────────────── inventory fines ───────────────────────────
 
-  it('creates a fine in the approval transaction and keeps in-charge views amount-free', async () => {
+  it('carries the in-charge proposed fine through approval and creates it then', async () => {
     const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
     const section = await seedSection();
     const student = await seedUser({
@@ -1935,12 +1941,33 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       item.id,
       1,
       requester.authId,
+      { fine: { studentId: student.id, amount: 250 } },
     );
+    expect(request.proposedFine).toEqual({
+      studentId: student.id,
+      amount: 250,
+      student: {
+        userId: student.id,
+        authId: student.authId,
+        name: 'Ananya Rao',
+        section: {
+          id: section.id,
+          name: '1-SCI-A',
+          className: '1st PUC',
+          academicYearLabel: '2026-27',
+        },
+      },
+    });
+    expect(
+      await prisma.inventoryFine.count({
+        where: { writeOffRequestId: request.id },
+      }),
+    ).toBe(0);
     notifications.notifyUsers.mockClear();
 
     const approved = await service.approveWriteOffRequest(
       request.id,
-      { note: 'Confirmed', fine: { studentId: student.id, amount: 250 } },
+      { note: 'Confirmed' },
       admin.authId,
     );
 
@@ -1982,7 +2009,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
     );
     expect(inChargeRequests).toHaveLength(1);
     expect(inChargeRequests[0]).not.toHaveProperty('fines');
-    expect(JSON.stringify(inChargeRequests[0])).not.toContain('250');
+    expect(inChargeRequests[0].proposedFine).toEqual(request.proposedFine);
 
     const fineCall = notifications.notifyUsers.mock.calls.find(
       (call) => call[1] === NotificationType.InventoryFineAdded,
@@ -1998,7 +2025,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
     expect(decisionCall?.[0]).toEqual([requester.id]);
   });
 
-  it('rejects invalid fine targets and rolls back approval when stock is short', async () => {
+  it('rejects invalid proposed fine targets and rolls back approval when stock is short', async () => {
     const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
     const student = await seedUser({ role: 'Student', name: 'Valid Student' });
     const inactiveStudent = await seedUser({
@@ -2009,40 +2036,41 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
     const teacher = await seedUser({ role: 'Teacher', name: 'Not Student' });
     const { item, location } = await roomWithItems(2);
     await assignInCharge(location.id, requester.id);
+
+    await expect(
+      requestWriteOff(location.id, item.id, 2, requester.authId, {
+        fine: { studentId: teacher.id, amount: 50 },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      requestWriteOff(location.id, item.id, 2, requester.authId, {
+        fine: { studentId: inactiveStudent.id, amount: 50 },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      requestWriteOff(location.id, item.id, 2, requester.authId, {
+        fine: { studentId: 'missing-student', amount: 50 },
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      requestWriteOff(location.id, item.id, 2, requester.authId, {
+        fine: { studentId: student.id, amount: 0 },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(await prisma.inventoryWriteOffRequest.count()).toBe(0);
+    expect(
+      await prisma.inventoryFine.count({
+        where: { studentId: student.id },
+      }),
+    ).toBe(0);
+
     const request = await requestWriteOff(
       location.id,
       item.id,
       2,
       requester.authId,
+      { fine: { studentId: student.id, amount: 100 } },
     );
-
-    await expect(
-      service.approveWriteOffRequest(
-        request.id,
-        { fine: { studentId: teacher.id, amount: 50 } },
-        admin.authId,
-      ),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      service.approveWriteOffRequest(
-        request.id,
-        { fine: { studentId: inactiveStudent.id, amount: 50 } },
-        admin.authId,
-      ),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      service.approveWriteOffRequest(
-        request.id,
-        { fine: { studentId: 'missing-student', amount: 50 } },
-        admin.authId,
-      ),
-    ).rejects.toBeInstanceOf(NotFoundException);
-    expect(
-      await prisma.inventoryFine.count({
-        where: { writeOffRequestId: request.id },
-      }),
-    ).toBe(0);
-
     await service.writeOffFromLocation(
       location.id,
       {
@@ -2054,11 +2082,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       admin.authId,
     );
     await expect(
-      service.approveWriteOffRequest(
-        request.id,
-        { fine: { studentId: student.id, amount: 100 } },
-        admin.authId,
-      ),
+      service.approveWriteOffRequest(request.id, {}, admin.authId),
     ).rejects.toBeInstanceOf(ConflictException);
 
     const saved = await prisma.inventoryWriteOffRequest.findUniqueOrThrow({
@@ -2090,18 +2114,11 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       first.item.id,
       1,
       requester.authId,
+      { fine: { studentId: studentA.id, amount: 100 } },
     );
     const approvalResults = await Promise.allSettled([
-      service.approveWriteOffRequest(
-        approvalRequest.id,
-        { fine: { studentId: studentA.id, amount: 100 } },
-        admin.authId,
-      ),
-      service.approveWriteOffRequest(
-        approvalRequest.id,
-        { fine: { studentId: studentB.id, amount: 200 } },
-        admin.authId,
-      ),
+      service.approveWriteOffRequest(approvalRequest.id, {}, admin.authId),
+      service.approveWriteOffRequest(approvalRequest.id, {}, admin.authId),
     ]);
     expect(
       approvalResults.filter((result) => result.status === 'fulfilled'),
@@ -2199,10 +2216,11 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       item.id,
       1,
       requester.authId,
+      { fine: { studentId: studentA.id, amount: 120 } },
     );
     const approved = await service.approveWriteOffRequest(
       request.id,
-      { fine: { studentId: studentA.id, amount: 120 } },
+      {},
       admin.authId,
     );
     const fineA = approved.fines[0];
@@ -2288,10 +2306,11 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       item.id,
       1,
       requester.authId,
+      { fine: { studentId: student.id, amount: 150 } },
     );
     const approved = await service.approveWriteOffRequest(
       request.id,
-      { fine: { studentId: student.id, amount: 150 } },
+      {},
       admin.authId,
     );
     const fine = approved.fines[0];
@@ -2349,10 +2368,11 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       first.item.id,
       1,
       requester.authId,
+      { fine: { studentId: studentA.id, amount: 100 } },
     );
     const approvedA = await service.approveWriteOffRequest(
       requestA.id,
-      { fine: { studentId: studentA.id, amount: 100 } },
+      {},
       admin.authId,
     );
     const fineA = approvedA.fines[0];
@@ -2364,10 +2384,11 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       second.item.id,
       1,
       requester.authId,
+      { fine: { studentId: studentB.id, amount: 200 } },
     );
     const approvedB = await service.approveWriteOffRequest(
       requestB.id,
-      { fine: { studentId: studentB.id, amount: 200 } },
+      {},
       admin.authId,
     );
     const fineB = approvedB.fines[0];
@@ -2450,6 +2471,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       item.id,
       1,
       requester.authId,
+      { fine: { studentId: student.id, amount: 90 } },
     );
     notifications.notifyUsers.mockImplementation((...args: unknown[]) => {
       if (args[1] === NotificationType.InventoryFineAdded) {
@@ -2460,7 +2482,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
 
     const approved = await service.approveWriteOffRequest(
       request.id,
-      { fine: { studentId: student.id, amount: 90 } },
+      {},
       admin.authId,
     );
     expect(approved.status).toBe(WriteOffRequestStatus.Approved);
