@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +12,7 @@ import {
   InventoryTransactionType,
   NotificationType,
   PrismaClient,
+  WriteOffRequestStatus,
   type Role,
 } from '@/generated/prisma';
 import type { LoggerService } from '@/logger/logger.service';
@@ -91,7 +97,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
     profileRedis.del.mockReset();
 
     await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "InventoryTransaction", "InventoryItem", "InventoryCategory", "InventoryLocation", "Notification", "DeviceToken", "Auth", "PersonalDetails", "User" CASCADE',
+      'TRUNCATE TABLE "InventoryWriteOffRequest", "InventoryTransaction", "InventoryItem", "InventoryCategory", "InventoryLocation", "Notification", "DeviceToken", "Auth", "PersonalDetails", "User" CASCADE',
     );
     admin = await seedUser({ role: 'Admin', name: 'Admin User' });
   });
@@ -1270,5 +1276,616 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
         expect(results[0].reason).toBeInstanceOf(BadRequestException);
       }
     }
+  });
+  // ───────────────────── lab in-charge / write-off requests ─────────────────────
+
+  const assignInCharge = async (
+    locationId: string,
+    inChargeId: string | null,
+  ) => service.setLocationInCharge(locationId, { inChargeId });
+
+  const requestWriteOff = (
+    locationId: string,
+    itemId: string,
+    quantity: number,
+    userRef: string,
+    overrides: Partial<{ reason: string; requestId: string }> = {},
+  ) =>
+    service.createWriteOffRequest(userRef, {
+      locationId,
+      itemId,
+      quantity,
+      reason: overrides.reason ?? 'Broken in lab',
+      requestId: overrides.requestId ?? reqId(),
+    });
+
+  async function roomWithItems(
+    quantity: number,
+    options: { isReturnable?: boolean; name?: string } = {},
+  ) {
+    const item = await createItem({
+      isReturnable: options.isReturnable ?? true,
+    });
+    const location = await createLocation(options.name);
+    await addStock(item.id, quantity);
+    await issueToLocation(item.id, location.id, quantity);
+    return { item, location };
+  }
+
+  it('assigns only an active teacher, allows several rooms and invalidates both profile caches', async () => {
+    const roomA = await createLocation('Lab A');
+    const roomB = await createLocation('Lab B');
+    const teacher = await seedUser({ role: 'Teacher', name: 'Lab Teacher' });
+    const otherTeacher = await seedUser({ role: 'Teacher', name: 'Other' });
+    const inactive = await seedUser({
+      role: 'Teacher',
+      name: 'Inactive',
+      isActive: false,
+    });
+    const student = await seedUser({ role: 'Student', name: 'Student' });
+    profileRedis.del.mockClear();
+
+    const assigned = await assignInCharge(roomA.id, teacher.id);
+    expect(assigned.inCharge).toEqual({ id: teacher.id, name: teacher.name });
+    expect(profileRedis.del).toHaveBeenCalledWith(`me:${teacher.authId}`);
+
+    // One teacher may hold multiple rooms.
+    const second = await assignInCharge(roomB.id, teacher.id);
+    expect(second.inCharge?.id).toBe(teacher.id);
+
+    // Replacing the assignment invalidates both old and new teachers.
+    profileRedis.del.mockClear();
+    const replaced = await assignInCharge(roomA.id, otherTeacher.id);
+    expect(replaced.inCharge?.id).toBe(otherTeacher.id);
+    expect(profileRedis.del).toHaveBeenCalledWith(`me:${teacher.authId}`);
+    expect(profileRedis.del).toHaveBeenCalledWith(`me:${otherTeacher.authId}`);
+
+    await expect(assignInCharge(roomA.id, inactive.id)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(assignInCharge(roomA.id, student.id)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      assignInCharge(roomA.id, 'missing-user'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const cleared = await assignInCharge(roomA.id, null);
+    expect(cleared.inCharge).toBeNull();
+  });
+
+  it('gives an in-charge only own rooms, minimal fields, and refuses another teacher room', async () => {
+    const teacherA = await seedUser({ role: 'Teacher', name: 'Teacher A' });
+    const teacherB = await seedUser({ role: 'Teacher', name: 'Teacher B' });
+    const { item, location: roomA } = await roomWithItems(3, {
+      name: 'Room A',
+    });
+    const { location: roomB } = await roomWithItems(1, { name: 'Room B' });
+    await assignInCharge(roomA.id, teacherA.id);
+    await assignInCharge(roomB.id, teacherB.id);
+
+    // Paid purchase data exists in the ledger but must not leak to teachers.
+    await service.purchase(
+      {
+        itemId: item.id,
+        quantity: 1,
+        unitCost: 450,
+        vendorName: 'Secret Vendor',
+        billNumber: 'BILL-9',
+        requestId: reqId(),
+      },
+      admin.authId,
+    );
+
+    const labs = await service.listMyLabs(teacherA.authId);
+    expect(labs.map((room) => room.id)).toEqual([roomA.id]);
+    expect(Object.keys(labs[0]).sort()).toEqual(
+      [
+        'id',
+        'name',
+        'type',
+        'isActive',
+        'itemCount',
+        'totalUnits',
+        'items',
+      ].sort(),
+    );
+    expect(labs[0].items).toEqual([
+      {
+        itemId: item.id,
+        name: item.name,
+        unit: item.unit,
+        quantity: 3,
+      },
+    ]);
+    expect(Object.keys(labs[0].items[0]).sort()).toEqual(
+      ['itemId', 'name', 'unit', 'quantity'].sort(),
+    );
+    const serialized = JSON.stringify(labs);
+    expect(serialized).not.toContain('Secret Vendor');
+    expect(serialized).not.toContain('unitCost');
+    expect(serialized).not.toContain('vendorName');
+    expect(serialized).not.toContain('shelf');
+    expect(serialized).not.toContain(roomB.id);
+
+    const request = await requestWriteOff(
+      roomA.id,
+      item.id,
+      1,
+      teacherA.authId,
+    );
+    expect(Object.keys(request).sort()).toEqual(
+      [
+        'id',
+        'locationId',
+        'location',
+        'itemId',
+        'item',
+        'quantity',
+        'reason',
+        'status',
+        'decisionNote',
+        'decidedAt',
+        'createdAt',
+        'updatedAt',
+      ].sort(),
+    );
+    expect(request.location).toEqual({
+      id: roomA.id,
+      name: roomA.name,
+      type: roomA.type,
+    });
+    expect(request.item).toEqual({
+      id: item.id,
+      name: item.name,
+      unit: item.unit,
+    });
+
+    // Teacher B sees only their room's requests.
+    expect(await service.listMyWriteOffRequests(teacherB.authId)).toEqual([]);
+    expect(
+      (await service.listMyWriteOffRequests(teacherA.authId)).map(
+        (row) => row.id,
+      ),
+    ).toEqual([request.id]);
+
+    // Teacher A cannot report/request anything for Teacher B's room.
+    await expect(
+      requestWriteOff(roomB.id, item.id, 1, teacherA.authId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // Admin (not in charge) is also refused by the service ownership check.
+    await expect(
+      requestWriteOff(roomA.id, item.id, 1, admin.authId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('takes effect immediately when the in-charge assignment is removed', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Revoked' });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, teacher.id);
+    await requestWriteOff(location.id, item.id, 1, teacher.authId);
+
+    await assignInCharge(location.id, null);
+
+    expect(await service.listMyLabs(teacher.authId)).toEqual([]);
+    expect(await service.listMyWriteOffRequests(teacher.authId)).toEqual([]);
+    await expect(
+      requestWriteOff(location.id, item.id, 1, teacher.authId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    // Reports stay intact for the new owner/approvers.
+    expect(await service.listWriteOffRequests()).toHaveLength(1);
+  });
+
+  it('changes no stock when a request is created and blocks amounts already pending', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Reporter' });
+    const { item, location } = await roomWithItems(3);
+    await assignInCharge(location.id, teacher.id);
+
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      2,
+      teacher.authId,
+    );
+    expect(request.status).toBe(WriteOffRequestStatus.Pending);
+    expect(await roomQuantity(location.id, item.id)).toBe(3);
+    expect((await service.getItem(item.id)).quantity).toBe(0);
+
+    await expect(
+      requestWriteOff(location.id, item.id, 2, teacher.authId),
+    ).rejects.toBeInstanceOf(ConflictException);
+    // 2 pending of 3 leaves exactly 1 available.
+    await expect(
+      requestWriteOff(location.id, item.id, 1, teacher.authId),
+    ).resolves.toMatchObject({ status: WriteOffRequestStatus.Pending });
+    await expect(
+      requestWriteOff(location.id, item.id, 1, teacher.authId),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('allows only one of two concurrent requests that together exceed the room count', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Race Teacher' });
+    const { item, location } = await roomWithItems(3);
+    await assignInCharge(location.id, teacher.id);
+
+    const results = await Promise.allSettled([
+      requestWriteOff(location.id, item.id, 2, teacher.authId),
+      requestWriteOff(location.id, item.id, 2, teacher.authId),
+    ]);
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected');
+    expect((rejected as PromiseRejectedResult).reason).toBeInstanceOf(
+      ConflictException,
+    );
+    const pending = await prisma.inventoryWriteOffRequest.aggregate({
+      where: {
+        locationId: location.id,
+        itemId: item.id,
+        status: WriteOffRequestStatus.Pending,
+      },
+      _sum: { quantity: true },
+    });
+    expect(pending._sum.quantity).toBe(2);
+    expect(await roomQuantity(location.id, item.id)).toBe(3);
+  });
+
+  it('is idempotent by requestId for a write-off request and rejects a changed payload', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Idempotent' });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, teacher.id);
+    const requestId = reqId();
+
+    const [first, second] = await Promise.all([
+      requestWriteOff(location.id, item.id, 1, teacher.authId, { requestId }),
+      requestWriteOff(location.id, item.id, 1, teacher.authId, { requestId }),
+    ]);
+    expect(first.id).toBe(second.id);
+    expect(
+      await prisma.inventoryWriteOffRequest.count({ where: { requestId } }),
+    ).toBe(1);
+
+    // The retry with a trimmed-equivalent reason still returns the original.
+    const third = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      teacher.authId,
+      { requestId, reason: '  Broken in lab  ' },
+    );
+    expect(third.id).toBe(first.id);
+
+    await expect(
+      requestWriteOff(location.id, item.id, 2, teacher.authId, { requestId }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      requestWriteOff(location.id, item.id, 1, teacher.authId, {
+        requestId,
+        reason: 'Different reason',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('decides a request once under concurrent approvals and reuses the room write-off ledger', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, teacher.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      teacher.authId,
+    );
+
+    const results = await Promise.allSettled([
+      service.approveWriteOffRequest(
+        request.id,
+        { note: 'Approved' },
+        admin.authId,
+      ),
+      service.approveWriteOffRequest(request.id, {}, admin.authId),
+    ]);
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected');
+    expect((rejected as PromiseRejectedResult).reason).toBeInstanceOf(
+      ConflictException,
+    );
+
+    const saved = await prisma.inventoryWriteOffRequest.findUniqueOrThrow({
+      where: { id: request.id },
+    });
+    expect(saved.status).toBe(WriteOffRequestStatus.Approved);
+    expect(saved.decidedById).toBe(admin.id);
+    expect(saved.decidedAt).toBeTruthy();
+    expect(await roomQuantity(location.id, item.id)).toBe(1);
+    // Paired Return (+1) and WriteOff (-1) leave spare stock unchanged at 0.
+    expect((await service.getItem(item.id)).quantity).toBe(0);
+    const ledger = await prisma.inventoryTransaction.findMany({
+      where: { requestId: `writeoff-request-${request.id}` },
+      orderBy: { actionIndex: 'asc' },
+    });
+    expect(ledger.map((row) => [row.type, row.delta])).toEqual([
+      [InventoryTransactionType.Return, 1],
+      [InventoryTransactionType.WriteOff, -1],
+    ]);
+  });
+
+  it('lets only one of an approval and a rejection win a race', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, teacher.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      teacher.authId,
+    );
+
+    const results = await Promise.allSettled([
+      service.approveWriteOffRequest(request.id, {}, admin.authId),
+      service.rejectWriteOffRequest(
+        request.id,
+        { note: 'Not actually broken' },
+        admin.authId,
+      ),
+    ]);
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected');
+    expect((rejected as PromiseRejectedResult).reason).toBeInstanceOf(
+      ConflictException,
+    );
+
+    const saved = await prisma.inventoryWriteOffRequest.findUniqueOrThrow({
+      where: { id: request.id },
+    });
+    const ledgerCount = await prisma.inventoryTransaction.count({
+      where: { requestId: `writeoff-request-${request.id}` },
+    });
+    if (saved.status === WriteOffRequestStatus.Approved) {
+      expect(await roomQuantity(location.id, item.id)).toBe(1);
+      expect(ledgerCount).toBe(2);
+    } else {
+      expect(saved.status).toBe(WriteOffRequestStatus.Rejected);
+      expect(saved.decisionNote).toBe('Not actually broken');
+      expect(await roomQuantity(location.id, item.id)).toBe(2);
+      expect(ledgerCount).toBe(0);
+    }
+  });
+
+  it('leaves a request Pending when approval no longer has enough room stock', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, teacher.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      2,
+      teacher.authId,
+    );
+
+    // Admin writes off one unit directly before the request is approved.
+    await service.writeOffFromLocation(
+      location.id,
+      {
+        itemId: item.id,
+        quantity: 1,
+        note: 'Direct write-off',
+        requestId: reqId(),
+      },
+      admin.authId,
+    );
+    expect(await roomQuantity(location.id, item.id)).toBe(1);
+
+    await expect(
+      service.approveWriteOffRequest(request.id, {}, admin.authId),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const saved = await prisma.inventoryWriteOffRequest.findUniqueOrThrow({
+      where: { id: request.id },
+    });
+    expect(saved.status).toBe(WriteOffRequestStatus.Pending);
+    expect(saved.decidedAt).toBeNull();
+    expect(await roomQuantity(location.id, item.id)).toBe(1);
+    expect(
+      await prisma.inventoryTransaction.count({
+        where: { requestId: `writeoff-request-${request.id}` },
+      }),
+    ).toBe(0);
+  });
+
+  it('refuses self-approval and requires a note to reject', async () => {
+    const accountant = await seedUser({
+      role: 'Teacher',
+      name: 'Accountant In-Charge',
+      isAccountant: true,
+    });
+    const { item, location } = await roomWithItems(1);
+    await assignInCharge(location.id, accountant.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      accountant.authId,
+    );
+
+    await expect(
+      service.approveWriteOffRequest(request.id, {}, accountant.authId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.rejectWriteOffRequest(
+        request.id,
+        { note: '   ' },
+        accountant.authId,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const stillPending =
+      await prisma.inventoryWriteOffRequest.findUniqueOrThrow({
+        where: { id: request.id },
+      });
+    expect(stillPending.status).toBe(WriteOffRequestStatus.Pending);
+    expect(await roomQuantity(location.id, item.id)).toBe(1);
+
+    // A different approver may reject with a note.
+    const rejected = await service.rejectWriteOffRequest(
+      request.id,
+      { note: 'Return it instead' },
+      admin.authId,
+    );
+    expect(rejected.status).toBe(WriteOffRequestStatus.Rejected);
+    expect(rejected.decisionNote).toBe('Return it instead');
+    expect(rejected.requestedBy).toEqual({
+      id: accountant.id,
+      name: accountant.name,
+    });
+    expect(rejected.decidedBy).toEqual({ id: admin.id, name: admin.name });
+    await expect(
+      service.approveWriteOffRequest(request.id, {}, admin.authId),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('blocks deactivating a room while a write-off request is pending', async () => {
+    const teacher = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const { item, location } = await roomWithItems(1, { name: 'Empty Me' });
+    await assignInCharge(location.id, teacher.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      teacher.authId,
+    );
+
+    // Return the item so the room holds nothing; the pending request still
+    // blocks deactivation.
+    await service.sendBackToStore(
+      location.id,
+      { itemId: item.id, quantity: 1, requestId: reqId() },
+      admin.authId,
+    );
+    await expect(service.deactivateLocation(location.id)).rejects.toThrow(
+      /pending write-off requests/i,
+    );
+
+    await service.rejectWriteOffRequest(
+      request.id,
+      { note: 'No longer needed' },
+      admin.authId,
+    );
+    const deactivated = await service.deactivateLocation(location.id);
+    expect(deactivated.isActive).toBe(false);
+  });
+
+  it('notifies approvers and the requester after commit, without rolling back on failure', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const accountant = await seedUser({
+      role: 'Teacher',
+      name: 'Accountant',
+      isAccountant: true,
+    });
+    const inactiveAccountant = await seedUser({
+      role: 'Teacher',
+      name: 'Inactive Accountant',
+      isAccountant: true,
+      isActive: false,
+    });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, requester.id);
+    notifications.notifyUsers.mockClear();
+
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      requester.authId,
+    );
+
+    expect(notifications.notifyUsers).toHaveBeenCalledTimes(1);
+    const createCall = notifications.notifyUsers.mock.calls[0] as [
+      string[],
+      NotificationType,
+      string,
+      string,
+      Record<string, string>,
+    ];
+    expect(createCall[1]).toBe(NotificationType.InventoryWriteOffRequested);
+    expect(createCall[0].sort()).toEqual([admin.id, accountant.id].sort());
+    expect(createCall[0]).not.toContain(inactiveAccountant.id);
+    expect(createCall[0]).not.toContain(requester.id);
+    expect(createCall[4]).toEqual({
+      writeOffRequestId: request.id,
+      locationId: location.id,
+      itemId: item.id,
+    });
+
+    notifications.notifyUsers.mockClear();
+    await service.approveWriteOffRequest(request.id, {}, admin.authId);
+
+    expect(notifications.notifyUsers).toHaveBeenCalledTimes(1);
+    const decisionCall = notifications.notifyUsers.mock.calls[0] as [
+      string[],
+      NotificationType,
+      string,
+      string,
+      Record<string, string>,
+    ];
+    expect(decisionCall[0]).toEqual([requester.id]);
+    expect(decisionCall[1]).toBe(NotificationType.InventoryWriteOffDecided);
+    expect(decisionCall[4]).toEqual({
+      writeOffRequestId: request.id,
+      status: WriteOffRequestStatus.Approved,
+    });
+
+    // Notification failure never undoes the create or the approval.
+    const second = await roomWithItems(1);
+    await assignInCharge(second.location.id, requester.id);
+    notifications.notifyUsers.mockRejectedValueOnce(new Error('push down'));
+    const created = await requestWriteOff(
+      second.location.id,
+      second.item.id,
+      1,
+      requester.authId,
+    );
+    expect(created.status).toBe(WriteOffRequestStatus.Pending);
+    expect(logger.warn).toHaveBeenCalled();
+
+    notifications.notifyUsers.mockRejectedValueOnce(new Error('push down'));
+    const approved = await service.approveWriteOffRequest(
+      created.id,
+      {},
+      admin.authId,
+    );
+    expect(approved.status).toBe(WriteOffRequestStatus.Approved);
+    expect(await roomQuantity(second.location.id, second.item.id)).toBe(0);
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('filters approver requests by status and exposes requester/decider names', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, requester.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      requester.authId,
+    );
+
+    const pending = await service.listWriteOffRequests({
+      status: WriteOffRequestStatus.Pending,
+    });
+    expect(pending.map((row) => row.id)).toEqual([request.id]);
+    expect(pending[0].requestedBy).toEqual({
+      id: requester.id,
+      name: requester.name,
+    });
+    expect(pending[0].decidedBy).toBeNull();
+    expect(
+      await service.listWriteOffRequests({
+        status: WriteOffRequestStatus.Approved,
+      }),
+    ).toEqual([]);
   });
 });

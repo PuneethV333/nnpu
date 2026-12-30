@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const notificationTypeSchema = z.enum([
+export const KNOWN_NOTIFICATION_TYPES = [
   'AttendancePending',
   'AttendanceUpdated',
   'MarksPublished',
@@ -14,7 +14,18 @@ export const notificationTypeSchema = z.enum([
   'BookReservationReady',
   'LibraryFineAdded',
   'InventoryLowStock',
-]);
+  'InventoryWriteOffRequested',
+  'InventoryWriteOffDecided',
+] as const;
+
+/**
+ * A notification type this build does not know about is parsed as `Unknown`
+ * instead of failing the whole list. The server can add a type before every
+ * client has updated; one new row must not hide all the user's notifications.
+ */
+export const notificationTypeSchema = z
+  .enum([...KNOWN_NOTIFICATION_TYPES, 'Unknown'])
+  .catch('Unknown');
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 
 /** `GET /notification` returns a bare array, not a `{ data }` envelope. */

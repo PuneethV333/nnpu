@@ -33,13 +33,19 @@ import {
   ReturnInventoryDto,
   SendBackFromLocationDto,
   SetAccountantDto,
+  SetLocationInChargeDto,
+  ApproveWriteOffRequestDto,
+  CreateWriteOffRequestDto,
+  RejectWriteOffRequestDto,
   UpdateInventoryCategoryDto,
   UpdateInventoryItemDto,
   UpdateInventoryLocationDto,
   WriteOffFromLocationDto,
   WriteOffInventoryDto,
+  WriteOffRequestQueryDto,
 } from './dto';
 import { InventoryGuard } from './inventory.guard';
+import { InventoryInChargeGuard } from './inventory-in-charge.guard';
 import { InventoryService } from './inventory.service';
 
 @ApiTags('inventory')
@@ -63,6 +69,94 @@ export class InventoryController {
     @Body() dto: SetAccountantDto,
   ) {
     return this.inventoryService.setAccountant(params.userId, dto);
+  }
+
+  // ─────────────────────── lab in-charge (Admin only) ───────────────────────
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin')
+  @Patch('locations/:id/in-charge')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Assign an active teacher as in charge of a room, or clear the assignment (admin only)',
+  })
+  setLocationInCharge(
+    @Param() params: IdParamDto,
+    @Body() dto: SetLocationInChargeDto,
+  ) {
+    return this.inventoryService.setLocationInCharge(params.id, dto);
+  }
+
+  // ──────────────────────── lab in-charge (own rooms) ────────────────────────
+
+  @UseGuards(JwtAuthGuard, InventoryInChargeGuard)
+  @Get('my-labs')
+  @ApiOperation({
+    summary: 'Rooms in charge of the caller, with item counts only',
+  })
+  listMyLabs(@CurrentUser() user: JwtPayload) {
+    return this.inventoryService.listMyLabs(user);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryInChargeGuard)
+  @Get('my-labs/requests')
+  @ApiOperation({
+    summary: "Write-off requests for the caller's rooms only",
+  })
+  listMyWriteOffRequests(@CurrentUser() user: JwtPayload) {
+    return this.inventoryService.listMyWriteOffRequests(user);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryInChargeGuard)
+  @Post('write-off-requests')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary: "Report a broken or lost item in one of the caller's rooms",
+  })
+  createWriteOffRequest(
+    @Body() dto: CreateWriteOffRequestDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.createWriteOffRequest(user, dto);
+  }
+
+  // ─────────────────── write-off requests (Admin/accountant) ───────────────────
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Get('write-off-requests')
+  @ApiOperation({ summary: 'List room write-off requests for approvers' })
+  listWriteOffRequests(@Query() query: WriteOffRequestQueryDto) {
+    return this.inventoryService.listWriteOffRequests(query);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('write-off-requests/:id/approve')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Approve and apply a room write-off request (never your own request)',
+  })
+  approveWriteOffRequest(
+    @Param() params: IdParamDto,
+    @Body() dto: ApproveWriteOffRequestDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.approveWriteOffRequest(params.id, dto, user);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('write-off-requests/:id/reject')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Reject a room write-off request with a required note',
+  })
+  rejectWriteOffRequest(
+    @Param() params: IdParamDto,
+    @Body() dto: RejectWriteOffRequestDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.rejectWriteOffRequest(params.id, dto, user);
   }
 
   // ───────────────────────────── lookups ─────────────────────────────

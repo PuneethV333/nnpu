@@ -13,6 +13,7 @@ import { RolesGuard } from '@/auth/guard/roles.guard';
 import { PrismaService } from '@/prisma/prisma.service';
 import { InventoryController } from './inventory.controller';
 import { InventoryGuard } from './inventory.guard';
+import { InventoryInChargeGuard } from './inventory-in-charge.guard';
 import { InventoryService } from './inventory.service';
 
 type Actor = {
@@ -21,7 +22,7 @@ type Actor = {
   role: 'Admin' | 'Teacher' | 'Student';
 };
 
-type Access = 'admin' | 'inventory';
+type Access = 'admin' | 'inventory' | 'in-charge';
 
 type Endpoint = {
   name: string;
@@ -40,6 +41,38 @@ const ENDPOINTS: Endpoint[] = [
     path: '/inventory/accountants/user-1',
     access: 'admin',
     body: { isAccountant: true },
+  },
+  {
+    name: 'set location in-charge',
+    method: 'patch',
+    path: '/inventory/locations/location-1/in-charge',
+    access: 'admin',
+    body: { inChargeId: 'teacher-1' },
+  },
+  {
+    name: 'list my labs',
+    method: 'get',
+    path: '/inventory/my-labs',
+    access: 'in-charge',
+  },
+  {
+    name: 'list my write-off requests',
+    method: 'get',
+    path: '/inventory/my-labs/requests',
+    access: 'in-charge',
+  },
+  {
+    name: 'create write-off request',
+    method: 'post',
+    path: '/inventory/write-off-requests',
+    access: 'in-charge',
+    body: {
+      locationId: 'location-1',
+      itemId: 'item-1',
+      quantity: 1,
+      reason: 'Broken',
+      requestId,
+    },
   },
   {
     name: 'list staff',
@@ -122,6 +155,26 @@ const ENDPOINTS: Endpoint[] = [
       note: 'Broken',
       requestId,
     },
+  },
+  {
+    name: 'list write-off requests',
+    method: 'get',
+    path: '/inventory/write-off-requests',
+    access: 'inventory',
+  },
+  {
+    name: 'approve write-off request',
+    method: 'post',
+    path: '/inventory/write-off-requests/request-1/approve',
+    access: 'inventory',
+    body: {},
+  },
+  {
+    name: 'reject write-off request',
+    method: 'post',
+    path: '/inventory/write-off-requests/request-1/reject',
+    access: 'inventory',
+    body: { note: 'Not broken' },
   },
   {
     name: 'list categories',
@@ -259,6 +312,13 @@ const ENDPOINTS: Endpoint[] = [
 
 const SERVICE_METHODS = [
   'setAccountant',
+  'setLocationInCharge',
+  'listMyLabs',
+  'listMyWriteOffRequests',
+  'createWriteOffRequest',
+  'listWriteOffRequests',
+  'approveWriteOffRequest',
+  'rejectWriteOffRequest',
   'listStaff',
   'listLocations',
   'createLocation',
@@ -336,6 +396,7 @@ describe('Inventory access restrictions', () => {
         { provide: Reflector, useValue: new Reflector() },
         RolesGuard,
         InventoryGuard,
+        InventoryInChargeGuard,
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -374,27 +435,26 @@ describe('Inventory access restrictions', () => {
     prisma.user.findUnique.mockReset();
   });
 
-  const setActor = (
-    actor: Actor | null,
-    row?: {
-      role: Actor['role'];
-      isActive: boolean;
-      isAccountant: boolean;
-    },
-  ) => {
+  type AccessRow = {
+    role: Actor['role'];
+    isActive: boolean;
+    isAccountant: boolean;
+    inventoryRooms?: Array<{ id: string }>;
+  };
+
+  const setActor = (actor: Actor | null, row?: AccessRow) => {
     currentActor = actor;
-    if (row) prisma.user.findUnique.mockResolvedValue(row);
+    if (row) {
+      prisma.user.findUnique.mockResolvedValue({
+        inventoryRooms: [],
+        ...row,
+      });
+    }
   };
 
   const assertEndpointAccess = async (
     actor: Actor | null,
-    row:
-      | {
-          role: Actor['role'];
-          isActive: boolean;
-          isAccountant: boolean;
-        }
-      | undefined,
+    row: AccessRow | undefined,
     allows: (endpoint: Endpoint) => boolean,
   ) => {
     setActor(actor, row);
@@ -426,19 +486,45 @@ describe('Inventory access restrictions', () => {
     }
   };
 
-  it('Admin: every inventory route, including accountant assignment', async () => {
+  it('Admin: every inventory route, including accountant and in-charge assignment, but not teacher lab routes', async () => {
     await assertEndpointAccess(
       { userId: 'admin-1', authId: 'admin-auth', role: 'Admin' },
       { role: 'Admin', isActive: true, isAccountant: false },
-      () => true,
+      (endpoint) => endpoint.access !== 'in-charge',
     );
   });
 
-  it('accountant teacher: every inventory route except Admin-only assignment', async () => {
+  it('accountant teacher: inventory routes only, not Admin-only or in-charge routes', async () => {
     await assertEndpointAccess(
       { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
       { role: 'Teacher', isActive: true, isAccountant: true },
       (endpoint) => endpoint.access === 'inventory',
+    );
+  });
+
+  it('in-charge teacher: only the in-charge routes', async () => {
+    await assertEndpointAccess(
+      { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
+      {
+        role: 'Teacher',
+        isActive: true,
+        isAccountant: false,
+        inventoryRooms: [{ id: 'location-1' }],
+      },
+      (endpoint) => endpoint.access === 'in-charge',
+    );
+  });
+
+  it('accountant who is also in-charge: inventory and in-charge routes, not Admin-only', async () => {
+    await assertEndpointAccess(
+      { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
+      {
+        role: 'Teacher',
+        isActive: true,
+        isAccountant: true,
+        inventoryRooms: [{ id: 'location-1' }],
+      },
+      (endpoint) => endpoint.access !== 'admin',
     );
   });
 
@@ -479,6 +565,7 @@ describe('Inventory access restrictions', () => {
       role: 'Teacher',
       isActive: true,
       isAccountant: false,
+      inventoryRooms: [],
     });
     await request(serverHolder.server()).get('/inventory/items').expect(403);
   });
@@ -489,5 +576,51 @@ describe('Inventory access restrictions', () => {
       { role: 'Teacher', isActive: false, isAccountant: true },
     );
     await request(serverHolder.server()).get('/inventory/items').expect(403);
+  });
+
+  it('blocks an in-charge immediately after the room assignment is removed', async () => {
+    const actor: Actor = {
+      userId: 'teacher-1',
+      authId: 'teacher-auth',
+      role: 'Teacher',
+    };
+    setActor(actor, {
+      role: 'Teacher',
+      isActive: true,
+      isAccountant: false,
+      inventoryRooms: [{ id: 'location-1' }],
+    });
+    await request(serverHolder.server()).get('/inventory/my-labs').expect(200);
+
+    setActor(actor, {
+      role: 'Teacher',
+      isActive: true,
+      isAccountant: false,
+      inventoryRooms: [],
+    });
+    await request(serverHolder.server()).get('/inventory/my-labs').expect(403);
+    await request(serverHolder.server())
+      .post('/inventory/write-off-requests')
+      .send({
+        locationId: 'location-1',
+        itemId: 'item-1',
+        quantity: 1,
+        reason: 'Broken',
+        requestId,
+      })
+      .expect(403);
+  });
+
+  it('rejects a deactivated in-charge even while the JWT is still valid', async () => {
+    setActor(
+      { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
+      {
+        role: 'Teacher',
+        isActive: false,
+        isAccountant: false,
+        inventoryRooms: [{ id: 'location-1' }],
+      },
+    );
+    await request(serverHolder.server()).get('/inventory/my-labs').expect(403);
   });
 });

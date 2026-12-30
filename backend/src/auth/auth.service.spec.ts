@@ -362,6 +362,7 @@ describe('AuthService', () => {
         isActive: true,
         isLibrarian: false,
         isAccountant: true,
+        isInCharge: false,
         details: { name: 'Test', profilePic: null, email: 'test@test.com' },
         section: {
           name: 'A',
@@ -385,6 +386,7 @@ describe('AuthService', () => {
         isActive: true,
         isLibrarian: false,
         isAccountant: true,
+        isInCharge: false,
         details: { name: 'Test', profilePic: null, email: 'test@test.com' },
         school: { id: 'school-1', name: 'School' },
         section: {
@@ -407,6 +409,57 @@ describe('AuthService', () => {
         expectedProfile,
         300,
       );
+    });
+
+    it('sets isInCharge only for an active teacher with at least one room', async () => {
+      const baseUser = {
+        id: 'user-1',
+        isActive: true,
+        isLibrarian: false,
+        isAccountant: false,
+        details: null,
+        section: null,
+        teachingAssignments: [],
+        classTeacherOf: null,
+        combination: null,
+        language: null,
+        school: null,
+      };
+      const cases: Array<{
+        role: 'Teacher' | 'Admin' | 'Student';
+        isActive?: boolean;
+        rooms: Array<{ id: string }>;
+        expected: boolean;
+      }> = [
+        { role: 'Teacher', rooms: [{ id: 'room-1' }], expected: true },
+        { role: 'Teacher', rooms: [], expected: false },
+        {
+          role: 'Teacher',
+          isActive: false,
+          rooms: [{ id: 'room-1' }],
+          expected: false,
+        },
+        { role: 'Admin', rooms: [{ id: 'room-1' }], expected: false },
+        { role: 'Student', rooms: [], expected: false },
+      ];
+
+      for (const entry of cases) {
+        redis.get.mockResolvedValue(null);
+        (prisma.auth.findUnique as jest.Mock).mockResolvedValue(
+          identity({ role: entry.role }),
+        );
+        (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+          ...baseUser,
+          role: entry.role,
+          isActive: entry.isActive ?? true,
+          inventoryRooms: entry.rooms,
+        });
+
+        const { data } = await service.getMe(mockAuth.authId);
+        expect((data as { isInCharge?: boolean }).isInCharge).toBe(
+          entry.expected,
+        );
+      }
     });
   });
 

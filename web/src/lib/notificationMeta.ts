@@ -1,5 +1,6 @@
 import {
   Award,
+  Bell,
   BookOpen,
   Calendar,
   CheckCircle2,
@@ -65,4 +66,23 @@ export const NOTIFICATION_META: Record<
     icon: PackageOpen,
     color: '#DC2626',
   },
+  InventoryWriteOffRequested: {
+    label: 'Write-off requested',
+    icon: PackageOpen,
+    color: '#D97706',
+  },
+  InventoryWriteOffDecided: {
+    label: 'Write-off decided',
+    icon: CheckCircle2,
+    color: '#16A34A',
+  },
+  Unknown: {
+    label: 'Notification',
+    icon: Bell,
+    color: '#6B7280',
+  },
 };
+
+/** Meta for a type, with a generic fallback for anything unmapped. */
+export const notificationMetaFor = (type: NotificationType) =>
+  NOTIFICATION_META[type] ?? NOTIFICATION_META.Unknown;

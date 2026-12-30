@@ -48,6 +48,9 @@ model User {
   finesSettled        LibraryFine[]           @relation("FineSettledBy")
   inventoryIssuedToMe InventoryTransaction[]  @relation("InventoryIssuedTo")
   inventoryRecorded   InventoryTransaction[]  @relation("InventoryRecordedBy")
+  inventoryRooms      InventoryLocation[]     @relation("InventoryRoomInCharge")
+  writeOffsRequested  InventoryWriteOffRequest[] @relation("WriteOffRequestedBy")
+  writeOffsDecided    InventoryWriteOffRequest[] @relation("WriteOffDecidedBy")
 }
 
 model Auth {
@@ -510,6 +513,8 @@ enum NotificationType {
   LibraryFineAdded
   SmsSenderAlert
   InventoryLowStock
+  InventoryWriteOffRequested
+  InventoryWriteOffDecided
 }
 
 enum Platform {
@@ -722,13 +727,19 @@ enum InventoryLocationType {
 
 /// A physical room or area that can hold issued returnable items.
 model InventoryLocation {
-  id           String                  @id @default(cuid())
-  name         String                  @unique
-  type         InventoryLocationType
-  isActive     Boolean                 @default(true)
-  createdAt    DateTime                @default(now())
-  updatedAt    DateTime                @updatedAt
-  transactions InventoryTransaction[]  @relation("InventoryLocationTransactions")
+  id               String                     @id @default(cuid())
+  name             String                     @unique
+  type             InventoryLocationType
+  isActive         Boolean                    @default(true)
+  /// Teacher responsible for this room. Set by an Admin.
+  inChargeId       String?
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  inCharge         User?                      @relation("InventoryRoomInCharge", fields: [inChargeId], references: [id])
+  transactions     InventoryTransaction[]     @relation("InventoryLocationTransactions")
+  writeOffRequests InventoryWriteOffRequest[]
+
+  @@index([inChargeId])
 }
 
 model InventoryCategory {
@@ -740,22 +751,23 @@ model InventoryCategory {
 }
 
 model InventoryItem {
-  id           String                 @id @default(cuid())
-  categoryId   String?
-  name         String                 @unique
+  id               String                     @id @default(cuid())
+  categoryId       String?
+  name             String                     @unique
   /// "piece", "box", "ream", "litre"
-  unit         String
+  unit             String
   /// Spare stock in the store. Changed only in the same DB transaction as a ledger row.
-  quantity     Int                    @default(0)
-  reorderLevel Int                    @default(0)
+  quantity         Int                        @default(0)
+  reorderLevel     Int                        @default(0)
   /// True for things that come back (projector), false for consumables (chalk).
-  isReturnable Boolean                @default(false)
-  isActive     Boolean                @default(true)
-  shelf        String?
-  createdAt    DateTime               @default(now())
-  updatedAt    DateTime               @updatedAt
-  category     InventoryCategory?     @relation(fields: [categoryId], references: [id])
-  transactions InventoryTransaction[]
+  isReturnable     Boolean                    @default(false)
+  isActive         Boolean                    @default(true)
+  shelf            String?
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  category         InventoryCategory?         @relation(fields: [categoryId], references: [id])
+  transactions     InventoryTransaction[]
+  writeOffRequests InventoryWriteOffRequest[]
 
   @@index([categoryId])
 }
@@ -811,4 +823,35 @@ enum InventoryTransactionType {
   Return
   WriteOff
   Adjustment
+}
+
+/// An in-charge's report of broken or lost units. Changes no stock until approved.
+model InventoryWriteOffRequest {
+  id            String                @id @default(cuid())
+  locationId    String
+  itemId        String
+  quantity      Int
+  reason        String
+  status        WriteOffRequestStatus @default(Pending)
+  requestedById String
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  requestId     String                @unique
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  location      InventoryLocation     @relation(fields: [locationId], references: [id])
+  item          InventoryItem         @relation(fields: [itemId], references: [id])
+  requestedBy   User                  @relation("WriteOffRequestedBy", fields: [requestedById], references: [id])
+  decidedBy     User?                 @relation("WriteOffDecidedBy", fields: [decidedById], references: [id])
+
+  @@index([locationId, itemId, status])
+  @@index([status, createdAt])
+  @@index([requestedById])
+}
+
+enum WriteOffRequestStatus {
+  Pending
+  Approved
+  Rejected
 }

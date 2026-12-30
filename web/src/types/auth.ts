@@ -82,6 +82,11 @@ export const MeResponseSchema = z.object({
     isActive: z.boolean(),
     isLibrarian: z.boolean().optional(),
     isAccountant: z.boolean().optional(),
+    /**
+     * Optional with a false default so a new client still signs in against a
+     * backend that predates the lab in-charge feature.
+     */
+    isInCharge: z.boolean().optional().default(false),
     details: ProfileDetailsSchema.nullable(),
     school: ProfileSchoolSchema.nullable(),
     section: ProfileSectionSchema.nullable(),

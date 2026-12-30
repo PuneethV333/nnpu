@@ -6,15 +6,22 @@ import {
   inventoryItemSchema,
   inventoryLocationArraySchema,
   inventoryLocationDetailSchema,
+  inventoryInChargeRoomArraySchema,
+  inventoryMyWriteOffRequestArraySchema,
+  inventoryMyWriteOffRequestSchema,
   inventoryStaffArraySchema,
+  inventoryWriteOffRequestArraySchema,
+  inventoryWriteOffRequestSchema,
   inventorySummarySchema,
   inventoryTransactionArraySchema,
   inventoryTransactionPageSchema,
   inventoryTransactionSchema,
   setAccountantResponseSchema,
   type AdjustInventoryBody,
+  type ApproveWriteOffRequestBody,
   type CreateInventoryItemBody,
   type CreateInventoryLocationBody,
+  type CreateWriteOffRequestBody,
   type InventoryItemQuery,
   type MoveInventoryFromLocationBody,
   type RoomItemActionBody,
@@ -23,9 +30,11 @@ import {
   type InventoryTransactionQuery,
   type IssueInventoryBody,
   type PurchaseInventoryBody,
+  type RejectWriteOffRequestBody,
   type ReturnInventoryBody,
   type UpdateInventoryItemBody,
   type WriteOffInventoryBody,
+  type WriteOffRequestQuery,
 } from '@/types/inventory';
 import { deleteResponseSchema } from '@/types/library';
 
@@ -222,4 +231,61 @@ export const writeOffInventoryFromLocation = async (
     body,
   );
   return inventoryTransactionArraySchema.parse(res.data);
+};
+
+// ───────────────────────── lab in-charge / write-off requests ─────────────────────────
+
+export const setInventoryLocationInCharge = async (
+  id: string,
+  inChargeId: string | null,
+) => {
+  const res = await api.patch(`/inventory/locations/${id}/in-charge`, {
+    inChargeId,
+  });
+  return inventoryLocationDetailSchema.parse(res.data);
+};
+
+export const listMyLabs = async () => {
+  const res = await api.get('/inventory/my-labs');
+  return inventoryInChargeRoomArraySchema.parse(res.data);
+};
+
+export const listMyWriteOffRequests = async () => {
+  const res = await api.get('/inventory/my-labs/requests');
+  return inventoryMyWriteOffRequestArraySchema.parse(res.data);
+};
+
+export const createWriteOffRequest = async (
+  body: CreateWriteOffRequestBody,
+) => {
+  const res = await api.post('/inventory/write-off-requests', body);
+  return inventoryMyWriteOffRequestSchema.parse(res.data);
+};
+
+export const listWriteOffRequests = async (
+  params: WriteOffRequestQuery = {},
+) => {
+  const res = await api.get('/inventory/write-off-requests', {
+    params: cleanParams(params),
+  });
+  return inventoryWriteOffRequestArraySchema.parse(res.data);
+};
+
+export const approveWriteOffRequest = async (
+  id: string,
+  body: ApproveWriteOffRequestBody = {},
+) => {
+  const res = await api.post(
+    `/inventory/write-off-requests/${id}/approve`,
+    body,
+  );
+  return inventoryWriteOffRequestSchema.parse(res.data);
+};
+
+export const rejectWriteOffRequest = async (
+  id: string,
+  body: RejectWriteOffRequestBody,
+) => {
+  const res = await api.post(`/inventory/write-off-requests/${id}/reject`, body);
+  return inventoryWriteOffRequestSchema.parse(res.data);
 };

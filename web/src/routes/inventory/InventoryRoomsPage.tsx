@@ -60,11 +60,12 @@ export default function InventoryRoomsPage() {
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-muted bg-surface text-xs font-semibold tracking-wide text-subtle uppercase">
                 <tr>
                   <th className="px-4 py-3">Room</th>
                   <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">In charge</th>
                   <th className="px-4 py-3 text-right">Different items</th>
                   <th className="px-4 py-3 text-right">Total units</th>
                   <th className="px-4 py-3">Status</th>
@@ -86,6 +87,9 @@ export default function InventoryRoomsPage() {
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {location.type}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {location.inCharge?.name ?? 'Unassigned'}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {location.itemCount}

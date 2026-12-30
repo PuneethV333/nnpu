@@ -126,6 +126,9 @@ function InventoryRoomsContent() {
                       {location.totalUnits} unit
                       {location.totalUnits === 1 ? '' : 's'}
                     </Text>
+                    <Text className="text-xs text-gray-400 mt-0.5">
+                      In charge: {location.inCharge?.name ?? 'Unassigned'}
+                    </Text>
                   </View>
                   <Feather name="chevron-right" size={18} color="#9CA3AF" />
                 </View>

@@ -36,6 +36,7 @@ const StudentPerformancePage = lazy(
   () => import('@/routes/StudentPerformancePage'),
 );
 const ProfilePage = lazy(() => import('@/routes/ProfilePage'));
+const MyLabsPage = lazy(() => import('@/routes/MyLabsPage'));
 const ChangePasswordPage = lazy(() => import('@/routes/ChangePasswordPage'));
 const RequireLibraryStaff = lazy(() =>
   import('@/components/library/RequireLibraryStaff').then((module) => ({
@@ -95,6 +96,9 @@ const InventoryHistoryPage = lazy(
 );
 const InventoryOutstandingPage = lazy(
   () => import('@/routes/inventory/InventoryOutstandingPage'),
+);
+const InventoryWriteOffRequestsPage = lazy(
+  () => import('@/routes/inventory/InventoryWriteOffRequestsPage'),
 );
 
 const StudentHomePage = lazy(() => import('@/routes/student/StudentHomePage'));
@@ -250,6 +254,10 @@ export default function App() {
                         path="outstanding"
                         element={<InventoryOutstandingPage />}
                       />
+                      <Route
+                        path="write-off-requests"
+                        element={<InventoryWriteOffRequestsPage />}
+                      />
                     </Route>
                   </Route>
 
@@ -261,6 +269,7 @@ export default function App() {
 
                   <Route element={<RequireRole roles={['Teacher']} />}>
                     <Route path="/classes" element={<ClassesPage />} />
+                    <Route path="/my-labs" element={<MyLabsPage />} />
                   </Route>
 
                   <Route element={<RequireRole roles={['Admin', 'Student']} />}>

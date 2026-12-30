@@ -14,7 +14,7 @@ import { Notification, NotificationArray } from '@/src/types/notification';
 import { EmptyState, ErrorState } from '@/components/ui/Feedback';
 import { NotificationListSkeleton } from '@/components/ui/skeletons';
 import { useTabBarClearance } from '@/src/hooks/useTabBarClearance';
-import { NOTIFICATION_TYPE_META } from '@/components/notifications/notificationMeta';
+import { notificationMetaFor } from '@/components/notifications/notificationMeta';
 
 const formatTimestamp = (d: Date) => {
   const now = new Date();
@@ -46,7 +46,7 @@ const NotificationRow = ({
   >
     <View className="w-9 h-9 rounded-full bg-white border border-gray-200 items-center justify-center mt-0.5">
       <Feather
-        name={NOTIFICATION_TYPE_META[item.type]?.icon ?? 'bell'}
+        name={notificationMetaFor(item.type).icon}
         size={16}
         color="#374151"
       />

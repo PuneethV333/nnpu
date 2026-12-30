@@ -18,4 +18,11 @@ export const NOTIFICATION_TYPE_META: Record<
   BookReservationReady: { label: 'Book ready for pickup', icon: 'bookmark', color: '#16A34A' },
   LibraryFineAdded: { label: 'Library fine added', icon: 'credit-card', color: '#D97706' },
   InventoryLowStock: { label: 'Inventory low stock', icon: 'package', color: '#DC2626' },
+  InventoryWriteOffRequested: { label: 'Write-off requested', icon: 'clipboard', color: '#D97706' },
+  InventoryWriteOffDecided: { label: 'Write-off decided', icon: 'check-circle', color: '#16A34A' },
+  Unknown: { label: 'Notification', icon: 'bell', color: '#6B7280' },
 };
+
+/** Meta for a type, with a generic fallback for anything unmapped. */
+export const notificationMetaFor = (type: Notification['type']) =>
+  NOTIFICATION_TYPE_META[type] ?? NOTIFICATION_TYPE_META.Unknown;

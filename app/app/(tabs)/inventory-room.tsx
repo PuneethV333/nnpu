@@ -78,7 +78,7 @@ function InventoryRoomContent() {
     if (location.isActive) {
       Alert.alert(
         'Deactivate room',
-        `Deactivate ${location.name}? A room still holding items cannot be deactivated; return, move or write them off first.`,
+        `Deactivate ${location.name}? A room still holding items or with pending write-off requests cannot be deactivated.`,
         [
           { text: 'Cancel', style: 'cancel' },
           {
@@ -197,7 +197,8 @@ function InventoryRoomContent() {
           </Text>
           <Text className="text-xs text-gray-500 mt-1">
             Across {location.itemCount} different item
-            {location.itemCount === 1 ? '' : 's'}
+            {location.itemCount === 1 ? '' : 's'} · In charge:{' '}
+            {location.inCharge?.name ?? 'Unassigned'}
           </Text>
         </Card>
 
@@ -205,7 +206,7 @@ function InventoryRoomContent() {
           <View className="flex-row" style={{ gap: 8 }}>
             <View className="flex-1">
               <PrimaryButton
-                label="Rename"
+                label="Edit room"
                 icon="edit-2"
                 tone="neutral"
                 onPress={() => setEditing(true)}

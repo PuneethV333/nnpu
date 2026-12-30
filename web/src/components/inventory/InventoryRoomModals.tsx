@@ -14,9 +14,12 @@ import {
   useMoveInventoryFromLocation,
   usePlaceInventoryInLocation,
   useSendInventoryBackFromLocation,
+  useSetInventoryLocationInCharge,
   useUpdateInventoryLocation,
   useWriteOffInventoryFromLocation,
 } from '@/hooks/useInventory';
+import { useGetTeachers } from '@/hooks/useUsers';
+import { useAuth } from '@/hooks/useAuth';
 import { friendlyErrorMessage } from '@/lib/queryRetry';
 import { newRequestId, parsePositiveInt } from '@/lib/inventory';
 import type {
@@ -42,32 +45,64 @@ export const InventoryLocationFormModal = ({
 }) => {
   const createLocation = useCreateInventoryLocation();
   const updateLocation = useUpdateInventoryLocation();
+  const setInCharge = useSetInventoryLocationInCharge();
+  const { role } = useAuth();
+  const isAdmin = role === 'Admin';
+  const teachersQuery = useGetTeachers();
+  const teachers = teachersQuery.data ?? [];
   const [name, setName] = useState(location?.name ?? '');
   const [type, setType] = useState<InventoryLocationType>(
     location?.type ?? 'Lab',
   );
+  const [inChargeId, setInChargeId] = useState(location?.inCharge?.id ?? '');
+  // If the room is created but assigning its in-charge fails, the retry must
+  // reuse the created room rather than trying to create the same name again.
+  const [createdLocationId, setCreatedLocationId] = useState<string | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
-  const saving = createLocation.isPending || updateLocation.isPending;
+  const saving =
+    createLocation.isPending ||
+    updateLocation.isPending ||
+    setInCharge.isPending;
 
-  const submit = () => {
+  const submit = async () => {
     setError(null);
     const trimmed = name.trim();
     if (!trimmed) {
       setError('Room name is required.');
       return;
     }
-    const onSuccess = () => {
-      onSaved(location ? 'Room updated.' : 'Room added.');
+    try {
+      let locationId = location?.id ?? createdLocationId ?? undefined;
+      if (location) {
+        await updateLocation.mutateAsync({ id: location.id, name: trimmed });
+      } else if (createdLocationId) {
+        await updateLocation.mutateAsync({
+          id: createdLocationId,
+          name: trimmed,
+        });
+      } else {
+        const created = await createLocation.mutateAsync({
+          name: trimmed,
+          type,
+        });
+        locationId = created.id;
+        setCreatedLocationId(created.id);
+      }
+      if (isAdmin && locationId) {
+        const nextInCharge = inChargeId || null;
+        if (nextInCharge !== (location?.inCharge?.id ?? null)) {
+          await setInCharge.mutateAsync({
+            id: locationId,
+            inChargeId: nextInCharge,
+          });
+        }
+      }
+      onSaved(location || createdLocationId ? 'Room updated.' : 'Room added.');
       onClose();
-    };
-    const onError = (err: unknown) => setError(friendlyErrorMessage(err));
-    if (location) {
-      updateLocation.mutate(
-        { id: location.id, name: trimmed },
-        { onSuccess, onError },
-      );
-    } else {
-      createLocation.mutate({ name: trimmed, type }, { onSuccess, onError });
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
     }
   };
 
@@ -75,7 +110,7 @@ export const InventoryLocationFormModal = ({
     <Modal
       open
       onClose={() => !saving && onClose()}
-      title={location ? 'Rename room' : 'Add room'}
+      title={location ? 'Edit room' : 'Add room'}
       subtitle="Rooms and labs hold issued returnable items."
       footer={
         <div className="flex justify-end gap-2">
@@ -83,7 +118,7 @@ export const InventoryLocationFormModal = ({
             Cancel
           </Button>
           <Button loading={saving} onClick={submit}>
-            {location ? 'Save name' : 'Add room'}
+            {location ? 'Save room' : 'Add room'}
           </Button>
         </div>
       }
@@ -121,6 +156,30 @@ export const InventoryLocationFormModal = ({
                 </option>
               ))}
             </Select>
+          </div>
+        ) : null}
+        {isAdmin ? (
+          <div>
+            <FieldLabel htmlFor="inventory-room-in-charge">
+              Lab in-charge
+            </FieldLabel>
+            <Select
+              id="inventory-room-in-charge"
+              value={inChargeId}
+              onChange={(event) => setInChargeId(event.target.value)}
+              disabled={saving || teachersQuery.isLoading}
+            >
+              <option value="">No in-charge</option>
+              {teachers.map((teacher) => (
+                <option key={teacher.id} value={teacher.id}>
+                  {teacher.name}
+                </option>
+              ))}
+            </Select>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Only an active teacher can be assigned. Removing the in-charge
+              takes effect immediately.
+            </p>
           </div>
         ) : null}
       </div>
