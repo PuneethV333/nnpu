@@ -12,6 +12,7 @@ import {
   useInventoryBack,
 } from '@/components/inventory/InventoryHeader';
 import { WriteOffDecisionSheet } from '@/components/inventory/WriteOffDecisionSheet';
+import { AddInventoryFineSheet } from '@/components/inventory/AddInventoryFineSheet';
 import {
   Banner,
   Card,
@@ -28,6 +29,11 @@ import { useAuth } from '@/src/hooks/useAuth';
 import { useWriteOffRequests } from '@/src/hooks/useInventory';
 import { useTabBarClearance } from '@/src/hooks/useTabBarClearance';
 import { friendlyErrorMessage } from '@/src/libs/errorMessage';
+import {
+  formatStudentSection,
+  inventoryFineStatusTone,
+} from '@/src/libs/inventory';
+import { formatIstDateTime, formatRupees } from '@/src/libs/library';
 import type {
   InventoryWriteOffRequest,
   InventoryWriteOffRequestStatus,
@@ -65,6 +71,8 @@ function InventoryWriteOffRequestsContent() {
     request: InventoryWriteOffRequest;
     mode: 'approve' | 'reject';
   } | null>(null);
+  const [addFineRequest, setAddFineRequest] =
+    useState<InventoryWriteOffRequest | null>(null);
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
@@ -127,6 +135,9 @@ function InventoryWriteOffRequestsContent() {
           <View style={{ gap: 10 }}>
             {requests.map((request) => {
               const ownRequest = request.requestedBy.id === user?.id;
+              const hasActiveFine = request.fines.some(
+                (fine) => fine.status !== 'Waived',
+              );
               return (
                 <Card key={request.id} className="p-4">
                   <View className="flex-row items-start justify-between">
@@ -152,10 +163,52 @@ function InventoryWriteOffRequestsContent() {
                     <Text className="mt-2 text-xs text-gray-500">
                       {request.status} by{' '}
                       {request.decidedBy.name ?? 'Unknown'}
+                      {request.decidedAt
+                        ? ` on ${formatIstDateTime(request.decidedAt)}`
+                        : ''}
                       {request.decisionNote
                         ? ` — ${request.decisionNote}`
                         : ''}
                     </Text>
+                  ) : null}
+                  {request.fines.length > 0 ? (
+                    <View
+                      className="mt-3 pt-2 border-t border-gray-100"
+                      style={{ gap: 6 }}
+                    >
+                      {request.fines.map((fine) => (
+                        <View
+                          key={fine.id}
+                          className="flex-row items-start justify-between"
+                          style={{ gap: 8 }}
+                        >
+                          <View className="flex-1">
+                            <Text className="text-xs text-gray-700">
+                              {fine.student.name ?? 'Unnamed student'} ·{' '}
+                              {formatStudentSection(fine.student.section)} ·{' '}
+                              {formatRupees(fine.amount)}
+                            </Text>
+                            <Text className="text-[11px] text-gray-400 mt-0.5">
+                              Added {formatIstDateTime(fine.createdAt)}
+                            </Text>
+                          </View>
+                          <Pill
+                            label={fine.status}
+                            color={inventoryFineStatusTone[fine.status]}
+                          />
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  {request.status === 'Approved' && !hasActiveFine ? (
+                    <View className="mt-3">
+                      <PrimaryButton
+                        label="Fine a student"
+                        tone="neutral"
+                        icon="plus"
+                        onPress={() => setAddFineRequest(request)}
+                      />
+                    </View>
                   ) : null}
                   {request.status === 'Pending' ? (
                     ownRequest ? (
@@ -193,9 +246,18 @@ function InventoryWriteOffRequestsContent() {
 
       {decision ? (
         <WriteOffDecisionSheet
+          key={`${decision.request.id}-${decision.mode}`}
           request={decision.request}
           mode={decision.mode}
           onClose={() => setDecision(null)}
+          onSuccess={(message) => setNotice(message)}
+        />
+      ) : null}
+
+      {addFineRequest ? (
+        <AddInventoryFineSheet
+          request={addFineRequest}
+          onClose={() => setAddFineRequest(null)}
           onSuccess={(message) => setNotice(message)}
         />
       ) : null}

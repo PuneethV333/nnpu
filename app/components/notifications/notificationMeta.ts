@@ -20,6 +20,7 @@ export const NOTIFICATION_TYPE_META: Record<
   InventoryLowStock: { label: 'Inventory low stock', icon: 'package', color: '#DC2626' },
   InventoryWriteOffRequested: { label: 'Write-off requested', icon: 'clipboard', color: '#D97706' },
   InventoryWriteOffDecided: { label: 'Write-off decided', icon: 'check-circle', color: '#16A34A' },
+  InventoryFineAdded: { label: 'Inventory fine added', icon: 'credit-card', color: '#D97706' },
   Unknown: { label: 'Notification', icon: 'bell', color: '#6B7280' },
 };
 

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Lock,
   LogOut,
+  PackageOpen,
   ReceiptText,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -143,6 +144,16 @@ export default function StudentProfilePage() {
           <ReceiptText className="size-[18px] text-label" aria-hidden="true" />
           <span className="flex-1 text-[15px] font-medium text-label">
             Library fines
+          </span>
+          <ChevronRight className="size-[18px] text-subtle" aria-hidden="true" />
+        </Link>
+        <Link
+          to="/inventory-fines"
+          className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"
+        >
+          <PackageOpen className="size-[18px] text-label" aria-hidden="true" />
+          <span className="flex-1 text-[15px] font-medium text-label">
+            Inventory fines
           </span>
           <ChevronRight className="size-[18px] text-subtle" aria-hidden="true" />
         </Link>

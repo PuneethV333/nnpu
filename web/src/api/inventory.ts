@@ -9,7 +9,11 @@ import {
   inventoryInChargeRoomArraySchema,
   inventoryMyWriteOffRequestArraySchema,
   inventoryMyWriteOffRequestSchema,
+  inventoryFinesResponseSchema,
+  inventoryMyFinesResponseSchema,
+  inventoryStaffFineSchema,
   inventoryStaffArraySchema,
+  inventoryStudentSearchResultArraySchema,
   inventoryWriteOffRequestArraySchema,
   inventoryWriteOffRequestSchema,
   inventorySummarySchema,
@@ -19,12 +23,17 @@ import {
   setAccountantResponseSchema,
   type AdjustInventoryBody,
   type ApproveWriteOffRequestBody,
+  type CreateInventoryFineBody,
   type CreateInventoryItemBody,
   type CreateInventoryLocationBody,
   type CreateWriteOffRequestBody,
+  type InventoryFineQuery,
   type InventoryItemQuery,
+  type InventoryStudentQuery,
   type MoveInventoryFromLocationBody,
+  type PayInventoryFineBody,
   type RoomItemActionBody,
+  type WaiveInventoryFineBody,
   type WriteOffFromLocationBody,
   type InventorySummary,
   type InventoryTransactionQuery,
@@ -288,4 +297,51 @@ export const rejectWriteOffRequest = async (
 ) => {
   const res = await api.post(`/inventory/write-off-requests/${id}/reject`, body);
   return inventoryWriteOffRequestSchema.parse(res.data);
+};
+
+// ───────────────────────────── inventory fines ─────────────────────────────
+
+export const searchInventoryStudents = async (
+  params: InventoryStudentQuery = {},
+) => {
+  const res = await api.get('/inventory/students', {
+    params: cleanParams(params),
+  });
+  return inventoryStudentSearchResultArraySchema.parse(res.data);
+};
+
+export const addInventoryFineToWriteOffRequest = async (
+  id: string,
+  body: CreateInventoryFineBody,
+) => {
+  const res = await api.post(`/inventory/write-off-requests/${id}/fine`, body);
+  return inventoryStaffFineSchema.parse(res.data);
+};
+
+export const listInventoryFines = async (params: InventoryFineQuery = {}) => {
+  const res = await api.get('/inventory/fines', {
+    params: cleanParams(params),
+  });
+  return inventoryFinesResponseSchema.parse(res.data);
+};
+
+export const payInventoryFine = async (
+  id: string,
+  body: PayInventoryFineBody = {},
+) => {
+  const res = await api.post(`/inventory/fines/${id}/pay`, body);
+  return inventoryStaffFineSchema.parse(res.data);
+};
+
+export const waiveInventoryFine = async (
+  id: string,
+  body: WaiveInventoryFineBody,
+) => {
+  const res = await api.post(`/inventory/fines/${id}/waive`, body);
+  return inventoryStaffFineSchema.parse(res.data);
+};
+
+export const listMyInventoryFines = async () => {
+  const res = await api.get('/inventory/my-fines');
+  return inventoryMyFinesResponseSchema.parse(res.data);
 };

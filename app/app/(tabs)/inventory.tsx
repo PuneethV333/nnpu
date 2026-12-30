@@ -296,6 +296,13 @@ function InventoryScreenContent() {
           description="Approve or reject reports from lab in-charges"
           onPress={() => router.push('/inventory-write-off-requests')}
         />
+        <ShortcutCard
+          icon="credit-card"
+          color="#D97706"
+          title="Fines"
+          description="Collect cash payments or waive inventory fines"
+          onPress={() => router.push('/inventory-fines')}
+        />
 
         <SectionTitle title="Low stock" />
         {lowStockQuery.isLoading ? (

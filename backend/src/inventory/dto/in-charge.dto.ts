@@ -10,9 +10,10 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { IsBoundedId } from '@/common/decorators/is-bounded-id.decorator';
-import { WriteOffRequestStatus } from '@/generated/prisma';
+import { InventoryFineStatus, WriteOffRequestStatus } from '@/generated/prisma';
 
 const trimString = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -66,6 +67,19 @@ export class WriteOffRequestQueryDto {
   status?: WriteOffRequestStatus;
 }
 
+export class CreateInventoryFineDto {
+  @ApiProperty({ description: 'Active student user id to fine' })
+  @IsBoundedId()
+  studentId!: string;
+
+  @ApiProperty({ example: 250, description: 'Whole rupees' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000_000)
+  amount!: number;
+}
+
 export class ApproveWriteOffRequestDto {
   @ApiPropertyOptional({ example: 'Confirmed with lab assistant' })
   @IsOptional()
@@ -73,10 +87,53 @@ export class ApproveWriteOffRequestDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @ApiPropertyOptional({
+    type: CreateInventoryFineDto,
+    description: 'Optional student fine created in the same transaction',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CreateInventoryFineDto)
+  fine?: CreateInventoryFineDto;
 }
 
 export class RejectWriteOffRequestDto {
   @ApiProperty({ example: 'Not actually broken; return to store instead' })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  note!: string;
+}
+
+export class InventoryStudentQueryDto {
+  @ApiPropertyOptional({ example: 'Ananya or nnpu1' })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}
+
+export class InventoryFineQueryDto {
+  @ApiPropertyOptional({ enum: InventoryFineStatus })
+  @IsOptional()
+  @IsEnum(InventoryFineStatus)
+  status?: InventoryFineStatus;
+}
+
+export class PayInventoryFineDto {
+  @ApiPropertyOptional({ example: 'Cash received at the counter' })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+export class WaiveInventoryFineDto {
+  @ApiProperty({ example: 'Student returned the item in usable condition' })
   @Transform(trimString)
   @IsString()
   @IsNotEmpty()

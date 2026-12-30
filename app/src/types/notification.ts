@@ -16,6 +16,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
   'InventoryLowStock',
   'InventoryWriteOffRequested',
   'InventoryWriteOffDecided',
+  'InventoryFineAdded',
 ] as const;
 
 /**

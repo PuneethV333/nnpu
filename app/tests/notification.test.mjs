@@ -21,11 +21,14 @@ test('unknown notification types render generically without failing the list', (
     { ...base, type: 'SomeFutureNotification' },
     { ...base, id: 'n2', type: 'InventoryWriteOffRequested' },
     { ...base, id: 'n3', type: 'InventoryWriteOffDecided' },
+    { ...base, id: 'n4', type: 'InventoryFineAdded' },
   ]);
-  assert.equal(parsed.length, 3);
+  assert.equal(parsed.length, 4);
   assert.equal(parsed[0].type, 'Unknown');
   assert.equal(parsed[1].type, 'InventoryWriteOffRequested');
   assert.equal(parsed[2].type, 'InventoryWriteOffDecided');
+  assert.equal(parsed[3].type, 'InventoryFineAdded');
+  assert.equal(notificationMetaFor('InventoryFineAdded').label, 'Inventory fine added');
   assert.equal(notificationTypeEnum.parse('FutureType'), 'Unknown');
   assert.equal(notificationMetaFor('Unknown').label, 'Notification');
   assert.equal(notificationMetaFor('FutureType').label, 'Notification');

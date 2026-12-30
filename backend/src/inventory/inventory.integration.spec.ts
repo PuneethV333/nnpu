@@ -97,7 +97,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
     profileRedis.del.mockReset();
 
     await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "InventoryWriteOffRequest", "InventoryTransaction", "InventoryItem", "InventoryCategory", "InventoryLocation", "Notification", "DeviceToken", "Auth", "PersonalDetails", "User" CASCADE',
+      'TRUNCATE TABLE "InventoryFine", "InventoryWriteOffRequest", "InventoryTransaction", "InventoryItem", "InventoryCategory", "InventoryLocation", "Notification", "DeviceToken", "Auth", "PersonalDetails", "User", "Section", "Class", "AcademicYear" CASCADE',
     );
     admin = await seedUser({ role: 'Admin', name: 'Admin User' });
   });
@@ -139,6 +139,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       name?: string;
       isActive?: boolean;
       isAccountant?: boolean;
+      sectionId?: string;
     } = {},
   ): Promise<{ id: string; authId: string; name: string }> {
     const sequence = ++userSequence;
@@ -151,6 +152,7 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
         role: options.role ?? 'Teacher',
         isActive: options.isActive ?? true,
         isAccountant: options.isAccountant ?? false,
+        ...(options.sectionId ? { sectionId: options.sectionId } : {}),
         details: { create: { name, email: `${id}@example.test` } },
         auth: {
           create: { authId, password: 'not-used-in-inventory-tests' },
@@ -158,6 +160,33 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
       },
     });
     return { id, authId, name };
+  }
+
+  async function seedSection(
+    options: {
+      year?: string;
+      className?: string;
+      name?: string;
+    } = {},
+  ) {
+    const academicYear = await prisma.academicYear.create({
+      data: {
+        label: options.year ?? '2026-27',
+        startDate: new Date('2026-06-01'),
+        endDate: new Date('2027-04-30'),
+      },
+    });
+    const classRow = await prisma.class.create({
+      data: { name: options.className ?? '1st PUC' },
+    });
+    return prisma.section.create({
+      data: {
+        name: options.name ?? '1-SCI-A',
+        session: 'SCI-A',
+        classId: classRow.id,
+        academicYearId: academicYear.id,
+      },
+    });
   }
 
   async function createItem(
@@ -1887,5 +1916,560 @@ describeWithDatabase('InventoryService against PostgreSQL', () => {
         status: WriteOffRequestStatus.Approved,
       }),
     ).toEqual([]);
+  });
+
+  // ─────────────────────────── inventory fines ───────────────────────────
+
+  it('creates a fine in the approval transaction and keeps in-charge views amount-free', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const section = await seedSection();
+    const student = await seedUser({
+      role: 'Student',
+      name: 'Ananya Rao',
+      sectionId: section.id,
+    });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, requester.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      requester.authId,
+    );
+    notifications.notifyUsers.mockClear();
+
+    const approved = await service.approveWriteOffRequest(
+      request.id,
+      { note: 'Confirmed', fine: { studentId: student.id, amount: 250 } },
+      admin.authId,
+    );
+
+    expect(approved.status).toBe(WriteOffRequestStatus.Approved);
+    expect(approved.fines).toHaveLength(1);
+    const fine = approved.fines[0];
+    expect(fine).toMatchObject({
+      writeOffRequestId: request.id,
+      studentId: student.id,
+      amount: 250,
+      status: 'Pending',
+      note: null,
+      createdById: admin.id,
+      settledById: null,
+      settledAt: null,
+      student: {
+        id: student.id,
+        authId: student.authId,
+        name: 'Ananya Rao',
+        section: {
+          id: section.id,
+          name: '1-SCI-A',
+          className: '1st PUC',
+          academicYearLabel: '2026-27',
+        },
+      },
+      createdBy: { id: admin.id, name: admin.name },
+      settledBy: null,
+    });
+    expect(await roomQuantity(location.id, item.id)).toBe(1);
+    expect(
+      await prisma.inventoryFine.count({
+        where: { writeOffRequestId: request.id },
+      }),
+    ).toBe(1);
+
+    const inChargeRequests = await service.listMyWriteOffRequests(
+      requester.authId,
+    );
+    expect(inChargeRequests).toHaveLength(1);
+    expect(inChargeRequests[0]).not.toHaveProperty('fines');
+    expect(JSON.stringify(inChargeRequests[0])).not.toContain('250');
+
+    const fineCall = notifications.notifyUsers.mock.calls.find(
+      (call) => call[1] === NotificationType.InventoryFineAdded,
+    );
+    expect(fineCall?.[0]).toEqual([student.id]);
+    expect(fineCall?.[4]).toEqual({
+      inventoryFineId: fine.id,
+      writeOffRequestId: request.id,
+    });
+    const decisionCall = notifications.notifyUsers.mock.calls.find(
+      (call) => call[1] === NotificationType.InventoryWriteOffDecided,
+    );
+    expect(decisionCall?.[0]).toEqual([requester.id]);
+  });
+
+  it('rejects invalid fine targets and rolls back approval when stock is short', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const student = await seedUser({ role: 'Student', name: 'Valid Student' });
+    const inactiveStudent = await seedUser({
+      role: 'Student',
+      name: 'Inactive Student',
+      isActive: false,
+    });
+    const teacher = await seedUser({ role: 'Teacher', name: 'Not Student' });
+    const { item, location } = await roomWithItems(2);
+    await assignInCharge(location.id, requester.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      2,
+      requester.authId,
+    );
+
+    await expect(
+      service.approveWriteOffRequest(
+        request.id,
+        { fine: { studentId: teacher.id, amount: 50 } },
+        admin.authId,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.approveWriteOffRequest(
+        request.id,
+        { fine: { studentId: inactiveStudent.id, amount: 50 } },
+        admin.authId,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.approveWriteOffRequest(
+        request.id,
+        { fine: { studentId: 'missing-student', amount: 50 } },
+        admin.authId,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(
+      await prisma.inventoryFine.count({
+        where: { writeOffRequestId: request.id },
+      }),
+    ).toBe(0);
+
+    await service.writeOffFromLocation(
+      location.id,
+      {
+        itemId: item.id,
+        quantity: 1,
+        note: 'Direct write-off',
+        requestId: reqId(),
+      },
+      admin.authId,
+    );
+    await expect(
+      service.approveWriteOffRequest(
+        request.id,
+        { fine: { studentId: student.id, amount: 100 } },
+        admin.authId,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const saved = await prisma.inventoryWriteOffRequest.findUniqueOrThrow({
+      where: { id: request.id },
+    });
+    expect(saved.status).toBe(WriteOffRequestStatus.Pending);
+    expect(saved.decidedAt).toBeNull();
+    expect(
+      await prisma.inventoryFine.count({
+        where: { writeOffRequestId: request.id },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.inventoryTransaction.count({
+        where: { requestId: `writeoff-request-${request.id}` },
+      }),
+    ).toBe(0);
+  });
+
+  it('creates only one non-waived fine for concurrent approval and add-fine attempts', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const studentA = await seedUser({ role: 'Student', name: 'Student A' });
+    const studentB = await seedUser({ role: 'Student', name: 'Student B' });
+
+    const first = await roomWithItems(1);
+    await assignInCharge(first.location.id, requester.id);
+    const approvalRequest = await requestWriteOff(
+      first.location.id,
+      first.item.id,
+      1,
+      requester.authId,
+    );
+    const approvalResults = await Promise.allSettled([
+      service.approveWriteOffRequest(
+        approvalRequest.id,
+        { fine: { studentId: studentA.id, amount: 100 } },
+        admin.authId,
+      ),
+      service.approveWriteOffRequest(
+        approvalRequest.id,
+        { fine: { studentId: studentB.id, amount: 200 } },
+        admin.authId,
+      ),
+    ]);
+    expect(
+      approvalResults.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    const approvalRejected = approvalResults.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(approvalRejected?.reason).toBeInstanceOf(ConflictException);
+    expect(
+      await prisma.inventoryFine.count({
+        where: { writeOffRequestId: approvalRequest.id },
+      }),
+    ).toBe(1);
+
+    const second = await roomWithItems(1);
+    await assignInCharge(second.location.id, requester.id);
+    const addRequest = await requestWriteOff(
+      second.location.id,
+      second.item.id,
+      1,
+      requester.authId,
+    );
+    await expect(
+      service.addFineToWriteOffRequest(
+        addRequest.id,
+        { studentId: studentA.id, amount: 50 },
+        admin.authId,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await service.approveWriteOffRequest(addRequest.id, {}, admin.authId);
+
+    const addResults = await Promise.allSettled([
+      service.addFineToWriteOffRequest(
+        addRequest.id,
+        { studentId: studentA.id, amount: 75 },
+        admin.authId,
+      ),
+      service.addFineToWriteOffRequest(
+        addRequest.id,
+        { studentId: studentB.id, amount: 80 },
+        admin.authId,
+      ),
+    ]);
+    expect(
+      addResults.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    const addRejected = addResults.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(addRejected?.reason).toBeInstanceOf(ConflictException);
+    expect(
+      await prisma.inventoryFine.count({
+        where: { writeOffRequestId: addRequest.id },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.inventoryFine.count({
+        where: {
+          writeOffRequestId: addRequest.id,
+          status: { not: 'Waived' },
+        },
+      }),
+    ).toBe(1);
+
+    await expect(
+      service.addFineToWriteOffRequest(
+        addRequest.id,
+        { studentId: studentA.id, amount: 0 },
+        admin.authId,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      prisma.inventoryFine.create({
+        data: {
+          writeOffRequestId: addRequest.id,
+          studentId: studentA.id,
+          amount: 0,
+          createdById: admin.id,
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('keeps a waived fine as history and lets another student be fined, including concurrent attempts', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const studentA = await seedUser({ role: 'Student', name: 'First Student' });
+    const studentB = await seedUser({
+      role: 'Student',
+      name: 'Second Student',
+    });
+    const { item, location } = await roomWithItems(1);
+    await assignInCharge(location.id, requester.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      requester.authId,
+    );
+    const approved = await service.approveWriteOffRequest(
+      request.id,
+      { fine: { studentId: studentA.id, amount: 120 } },
+      admin.authId,
+    );
+    const fineA = approved.fines[0];
+    expect(fineA?.status).toBe('Pending');
+
+    await expect(
+      service.waiveFine(fineA.id, { note: '   ' }, admin.authId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const waived = await service.waiveFine(
+      fineA.id,
+      { note: 'Item was found' },
+      admin.authId,
+    );
+    expect(waived).toMatchObject({
+      status: 'Waived',
+      note: 'Item was found',
+      settledBy: { id: admin.id, name: admin.name },
+    });
+    expect(waived.settledAt).toBeTruthy();
+
+    const historyOnly = await service.listFines();
+    expect(historyOnly.items.map((fine) => fine.id)).toContain(fineA.id);
+    expect(historyOnly.totalDue).toBe(0);
+    const afterWaive = await service.listWriteOffRequests({
+      status: WriteOffRequestStatus.Approved,
+    });
+    expect(afterWaive[0]?.fines.map((fine) => fine.status)).toEqual(['Waived']);
+
+    const concurrent = await Promise.allSettled([
+      service.addFineToWriteOffRequest(
+        request.id,
+        { studentId: studentB.id, amount: 180 },
+        admin.authId,
+      ),
+      service.addFineToWriteOffRequest(
+        request.id,
+        { studentId: studentB.id, amount: 180 },
+        admin.authId,
+      ),
+    ]);
+    expect(
+      concurrent.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    const rejected = concurrent.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(rejected?.reason).toBeInstanceOf(ConflictException);
+
+    const stored = await prisma.inventoryFine.findMany({
+      where: { writeOffRequestId: request.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(stored).toHaveLength(2);
+    expect(stored.filter((fine) => fine.status !== 'Waived')).toHaveLength(1);
+    const active = stored.find((fine) => fine.status !== 'Waived');
+    expect(active).toMatchObject({
+      studentId: studentB.id,
+      amount: 180,
+      status: 'Pending',
+    });
+
+    const allFines = await service.listFines();
+    expect(allFines.items).toHaveLength(2);
+    expect(allFines.totalDue).toBe(180);
+    const requestView = await service.listWriteOffRequests({
+      status: WriteOffRequestStatus.Approved,
+    });
+    expect(requestView[0]?.fines).toHaveLength(2);
+    expect(
+      requestView[0]?.fines.some(
+        (fine) => fine.status === 'Waived' && fine.studentId === studentA.id,
+      ),
+    ).toBe(true);
+  });
+
+  it('lets only one of concurrent pay and waive settle a pending fine', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const student = await seedUser({ role: 'Student', name: 'Student' });
+    const { item, location } = await roomWithItems(1);
+    await assignInCharge(location.id, requester.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      requester.authId,
+    );
+    const approved = await service.approveWriteOffRequest(
+      request.id,
+      { fine: { studentId: student.id, amount: 150 } },
+      admin.authId,
+    );
+    const fine = approved.fines[0];
+    expect(fine).toBeDefined();
+
+    await expect(
+      service.waiveFine(fine.id, { note: '   ' }, admin.authId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(
+      (await prisma.inventoryFine.findUniqueOrThrow({ where: { id: fine.id } }))
+        .status,
+    ).toBe('Pending');
+
+    const results = await Promise.allSettled([
+      service.payFine(fine.id, {}, admin.authId),
+      service.waiveFine(fine.id, { note: 'Hardship' }, admin.authId),
+    ]);
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    const rejected = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(rejected?.reason).toBeInstanceOf(ConflictException);
+
+    const saved = await prisma.inventoryFine.findUniqueOrThrow({
+      where: { id: fine.id },
+    });
+    expect(['Paid', 'Waived']).toContain(saved.status);
+    expect(saved.settledById).toBe(admin.id);
+    expect(saved.settledAt).toBeTruthy();
+    if (saved.status === 'Waived') {
+      expect(saved.note).toBe('Hardship');
+    } else {
+      expect(saved.note).toBeNull();
+    }
+
+    await expect(
+      service.payFine(fine.id, {}, admin.authId),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.waiveFine(fine.id, { note: 'Again' }, admin.authId),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('shows each student only their own fines and denies staff use of my-fines', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const studentA = await seedUser({ role: 'Student', name: 'Student A' });
+    const studentB = await seedUser({ role: 'Student', name: 'Student B' });
+
+    const first = await roomWithItems(1, { name: 'Lab One' });
+    await assignInCharge(first.location.id, requester.id);
+    const requestA = await requestWriteOff(
+      first.location.id,
+      first.item.id,
+      1,
+      requester.authId,
+    );
+    const approvedA = await service.approveWriteOffRequest(
+      requestA.id,
+      { fine: { studentId: studentA.id, amount: 100 } },
+      admin.authId,
+    );
+    const fineA = approvedA.fines[0];
+
+    const second = await roomWithItems(1, { name: 'Lab Two' });
+    await assignInCharge(second.location.id, requester.id);
+    const requestB = await requestWriteOff(
+      second.location.id,
+      second.item.id,
+      1,
+      requester.authId,
+    );
+    const approvedB = await service.approveWriteOffRequest(
+      requestB.id,
+      { fine: { studentId: studentB.id, amount: 200 } },
+      admin.authId,
+    );
+    const fineB = approvedB.fines[0];
+
+    const mineA = await service.listMyFines(studentA.authId);
+    expect(mineA.totalDue).toBe(100);
+    expect(mineA.items.map((fine) => fine.id)).toEqual([fineA.id]);
+    expect(mineA.items[0]).toMatchObject({
+      amount: 100,
+      status: 'Pending',
+      writeOffRequest: {
+        id: requestA.id,
+        quantity: 1,
+        item: { name: first.item.name },
+        location: { id: first.location.id, name: 'Lab One' },
+      },
+    });
+
+    const mineB = await service.listMyFines(studentB.authId);
+    expect(mineB.totalDue).toBe(200);
+    expect(mineB.items.map((fine) => fine.id)).toEqual([fineB.id]);
+
+    await expect(service.listMyFines(admin.authId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(service.listMyFines(requester.authId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('searches only active students with class context for fine confirmation', async () => {
+    const section = await seedSection({
+      year: '2026-27',
+      className: '1st PUC',
+      name: '1-SCI-A',
+    });
+    const active = await seedUser({
+      role: 'Student',
+      name: 'Ananya Rao',
+      sectionId: section.id,
+    });
+    await seedUser({
+      role: 'Student',
+      name: 'Inactive Ananya',
+      isActive: false,
+      sectionId: section.id,
+    });
+    await seedUser({ role: 'Teacher', name: 'Ananya Teacher' });
+
+    expect(await service.searchStudents({ search: 'ananya' })).toEqual([
+      {
+        userId: active.id,
+        authId: active.authId,
+        name: 'Ananya Rao',
+        section: {
+          id: section.id,
+          name: '1-SCI-A',
+          className: '1st PUC',
+          academicYearLabel: '2026-27',
+        },
+      },
+    ]);
+    expect(
+      (await service.searchStudents({ search: active.authId })).map(
+        (student) => student.userId,
+      ),
+    ).toEqual([active.id]);
+    expect(await service.searchStudents({ search: 'no-such-student' })).toEqual(
+      [],
+    );
+  });
+
+  it('does not roll back a fine when the student notification fails', async () => {
+    const requester = await seedUser({ role: 'Teacher', name: 'Requester' });
+    const student = await seedUser({ role: 'Student', name: 'Student' });
+    const { item, location } = await roomWithItems(1);
+    await assignInCharge(location.id, requester.id);
+    const request = await requestWriteOff(
+      location.id,
+      item.id,
+      1,
+      requester.authId,
+    );
+    notifications.notifyUsers.mockImplementation((...args: unknown[]) => {
+      if (args[1] === NotificationType.InventoryFineAdded) {
+        return Promise.reject(new Error('push down'));
+      }
+      return Promise.resolve();
+    });
+
+    const approved = await service.approveWriteOffRequest(
+      request.id,
+      { fine: { studentId: student.id, amount: 90 } },
+      admin.authId,
+    );
+    expect(approved.status).toBe(WriteOffRequestStatus.Approved);
+    expect(approved.fines).toHaveLength(1);
+    expect(
+      await prisma.inventoryFine.count({
+        where: { writeOffRequestId: request.id },
+      }),
+    ).toBe(1);
+    expect(logger.warn).toHaveBeenCalled();
   });
 });

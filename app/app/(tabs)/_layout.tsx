@@ -346,6 +346,22 @@ export default function TabsLayout() {
       />
 
       <Tabs.Screen
+        name="inventory-fines"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Inventory fines",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-my-fines"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "My inventory fines",
+        }}
+      />
+
+      <Tabs.Screen
         name="my-labs"
         options={{
           tabBarItemStyle: { display: "none" },

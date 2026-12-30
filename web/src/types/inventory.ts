@@ -225,6 +225,122 @@ export type InventoryWriteOffRequestStatus = z.infer<
   typeof inventoryWriteOffRequestStatusSchema
 >;
 
+export const inventoryFineStatusSchema = z.enum([
+  'Pending',
+  'Paid',
+  'Waived',
+]);
+export type InventoryFineStatus = z.infer<typeof inventoryFineStatusSchema>;
+
+export const inventoryFineStudentSchema = z.object({
+  id: z.string(),
+  authId: z.string().nullable(),
+  name: z.string().nullable(),
+  section: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      className: z.string(),
+      academicYearLabel: z.string(),
+    })
+    .nullable(),
+});
+export type InventoryFineStudent = z.infer<
+  typeof inventoryFineStudentSchema
+>;
+
+export const inventoryFinePersonSchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+});
+export type InventoryFinePerson = z.infer<typeof inventoryFinePersonSchema>;
+
+export const inventoryFineRequestSchema = z.object({
+  id: z.string(),
+  quantity: z.number(),
+  reason: z.string(),
+  status: inventoryWriteOffRequestStatusSchema,
+  item: z.object({ id: z.string(), name: z.string(), unit: z.string() }),
+  location: z.object({
+    id: z.string(),
+    name: z.string(),
+    type: inventoryLocationTypeSchema,
+  }),
+});
+export type InventoryFineRequest = z.infer<typeof inventoryFineRequestSchema>;
+
+export const inventoryFineSchema = z.object({
+  id: z.string(),
+  writeOffRequestId: z.string(),
+  studentId: z.string(),
+  amount: z.number(),
+  status: inventoryFineStatusSchema,
+  note: z.string().nullable(),
+  createdById: z.string(),
+  settledById: z.string().nullable(),
+  settledAt: timestamp.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  student: inventoryFineStudentSchema,
+  createdBy: inventoryFinePersonSchema,
+  settledBy: inventoryFinePersonSchema.nullable(),
+});
+export type InventoryFine = z.infer<typeof inventoryFineSchema>;
+
+export const inventoryStaffFineSchema = inventoryFineSchema.extend({
+  writeOffRequest: inventoryFineRequestSchema,
+});
+export type InventoryStaffFine = z.infer<typeof inventoryStaffFineSchema>;
+
+export const inventoryMyFineSchema = z.object({
+  id: z.string(),
+  writeOffRequestId: z.string(),
+  amount: z.number(),
+  status: inventoryFineStatusSchema,
+  note: z.string().nullable(),
+  settledAt: timestamp.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  writeOffRequest: inventoryFineRequestSchema,
+});
+export type InventoryMyFine = z.infer<typeof inventoryMyFineSchema>;
+
+export const inventoryFinesResponseSchema = z.object({
+  items: z.array(inventoryStaffFineSchema),
+  totalDue: z.number(),
+});
+export type InventoryFinesResponse = z.infer<
+  typeof inventoryFinesResponseSchema
+>;
+
+export const inventoryMyFinesResponseSchema = z.object({
+  items: z.array(inventoryMyFineSchema),
+  totalDue: z.number(),
+});
+export type InventoryMyFinesResponse = z.infer<
+  typeof inventoryMyFinesResponseSchema
+>;
+
+export const inventoryStudentSearchResultSchema = z.object({
+  userId: z.string(),
+  authId: z.string().nullable(),
+  name: z.string().nullable(),
+  section: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      className: z.string(),
+      academicYearLabel: z.string(),
+    })
+    .nullable(),
+});
+export type InventoryStudentSearchResult = z.infer<
+  typeof inventoryStudentSearchResultSchema
+>;
+export const inventoryStudentSearchResultArraySchema = z.array(
+  inventoryStudentSearchResultSchema,
+);
+
 export const inventoryInChargeRoomItemSchema = z.object({
   itemId: z.string(),
   name: z.string(),
@@ -286,7 +402,7 @@ export const inventoryMyWriteOffRequestArraySchema = z.array(
   inventoryMyWriteOffRequestSchema,
 );
 
-/** What admins/accountants see, including who asked and who decided. */
+/** What admins/accountants see, including who asked, who decided and fines. */
 export const inventoryWriteOffRequestSchema =
   inventoryWriteOffRequestBaseSchema.extend({
     requestedBy: z.object({
@@ -299,6 +415,7 @@ export const inventoryWriteOffRequestSchema =
         name: z.string().nullable(),
       })
       .nullable(),
+    fines: z.array(inventoryFineSchema),
   });
 export type InventoryWriteOffRequest = z.infer<
   typeof inventoryWriteOffRequestSchema
@@ -423,10 +540,32 @@ export type WriteOffRequestQuery = {
   status?: InventoryWriteOffRequestStatus;
 };
 
+export type CreateInventoryFineBody = {
+  studentId: string;
+  amount: number;
+};
+
 export type ApproveWriteOffRequestBody = {
   note?: string;
+  fine?: CreateInventoryFineBody;
 };
 
 export type RejectWriteOffRequestBody = {
+  note: string;
+};
+
+export type InventoryFineQuery = {
+  status?: InventoryFineStatus;
+};
+
+export type InventoryStudentQuery = {
+  search?: string;
+};
+
+export type PayInventoryFineBody = {
+  note?: string;
+};
+
+export type WaiveInventoryFineBody = {
   note: string;
 };

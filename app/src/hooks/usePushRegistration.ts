@@ -10,19 +10,22 @@ import {
   resolvePermission,
 } from '$/config/notifications';
 
-const LIBRARY_PUSH_TYPES = [
+const PUSH_TYPES = [
   'BookIssued',
   'BookDueSoon',
   'BookOverdue',
   'BookReservationReady',
   'LibraryFineAdded',
   'InventoryLowStock',
+  'InventoryWriteOffRequested',
+  'InventoryWriteOffDecided',
+  'InventoryFineAdded',
 ] as const;
 
-type LibraryPushType = (typeof LIBRARY_PUSH_TYPES)[number];
+type PushType = (typeof PUSH_TYPES)[number];
 
-const isLibraryPushType = (value: string): value is LibraryPushType =>
-  (LIBRARY_PUSH_TYPES as readonly string[]).includes(value);
+const isPushType = (value: string): value is PushType =>
+  (PUSH_TYPES as readonly string[]).includes(value);
 
 const pickString = (value: unknown): string =>
   typeof value === 'string' && value.trim() ? value.trim() : '';
@@ -31,6 +34,8 @@ type PushPayload = {
   data: Record<string, unknown> | undefined;
   canManageLibrary: boolean;
   canManageInventory: boolean;
+  isStudent?: boolean;
+  isLabInCharge?: boolean;
 };
 
 /**
@@ -43,12 +48,31 @@ export const resolvePushRoute = ({
   data,
   canManageLibrary,
   canManageInventory,
+  isStudent,
+  isLabInCharge,
 }: PushPayload): Href => {
   const type = pickString(data?.type);
-  if (!isLibraryPushType(type)) return '/notification';
+  if (!isPushType(type)) return '/notification';
 
   if (type === 'InventoryLowStock') {
     return canManageInventory ? '/inventory' : '/notification';
+  }
+
+  if (type === 'InventoryWriteOffRequested') {
+    return canManageInventory ? '/inventory-write-off-requests' : '/notification';
+  }
+
+  if (type === 'InventoryWriteOffDecided') {
+    if (canManageInventory) return '/inventory-write-off-requests';
+    return isLabInCharge ? '/my-labs' : '/notification';
+  }
+
+  if (type === 'InventoryFineAdded') {
+    if (isStudent === false) return '/notification';
+    const fineId = pickString(data?.inventoryFineId);
+    return fineId
+      ? { pathname: '/inventory-my-fines', params: { fineId } }
+      : '/inventory-my-fines';
   }
 
   if (type === 'BookReservationReady') {
@@ -102,6 +126,9 @@ export const usePushRegistration = () => {
   const canManageInventory =
     role === 'Admin' ||
     (role === 'Teacher' && user?.isAccountant === true);
+  const isStudent = role === 'Student';
+  const isLabInCharge =
+    role === 'Teacher' && user?.isInCharge === true;
 
   // Guards against a second in-flight registration while one is still running
   // (React 18 strict mode double-invokes effects in dev).
@@ -179,10 +206,12 @@ export const usePushRegistration = () => {
           data: request.content.data,
           canManageLibrary,
           canManageInventory,
+          isStudent,
+          isLabInCharge,
         }),
       );
     },
-    [router, canManageLibrary, canManageInventory],
+    [router, canManageLibrary, canManageInventory, isStudent, isLabInCharge],
   );
 
   // Tap while the app is running (foreground or backgrounded). Scoped to this
