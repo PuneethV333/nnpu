@@ -4,6 +4,7 @@ import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useCanAccessLibrary } from '@/hooks/useLibrary';
+import { useCanAccessInventory } from '@/hooks/useInventory';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useToast } from '@/hooks/useToast';
 import { SchoolLogo } from '@/components/SchoolLogo';
@@ -30,6 +31,7 @@ const ADMIN_NAV = [
   { to: '/attendance', label: 'Attendance' },
   { to: '/announcements', label: 'Announcements' },
   { to: '/fees', label: 'Fees' },
+  { to: '/inventory', label: 'Inventory' },
   { to: '/school', label: 'College' },
   { to: '/timetable', label: 'Timetable' },
   { to: '/calendar-admin', label: 'Calendar' },
@@ -42,6 +44,7 @@ const TEACHER_NAV = [
   { to: '/attendance', label: 'Attendance' },
   { to: '/classes', label: 'Classes' },
   { to: '/marks', label: 'Marks' },
+  { to: '/inventory', label: 'Inventory' },
   { to: '/announcements', label: 'Announcements' },
 ];
 
@@ -89,6 +92,7 @@ export const AppShell = () => {
   const notifications = useNotifications();
   const activeRequests = useIsFetching() + useIsMutating();
   const canOpenLibrary = useCanAccessLibrary();
+  const canOpenInventory = useCanAccessInventory();
   const baseNavItems =
     role === 'Admin'
       ? ADMIN_NAV
@@ -98,9 +102,11 @@ export const AppShell = () => {
           ? STUDENT_NAV
           : null;
   const navItems =
-    baseNavItems?.filter(
-      (item) => item.to !== '/library' || canOpenLibrary,
-    ) ?? null;
+    baseNavItems?.filter((item) => {
+      if (item.to === '/library') return canOpenLibrary;
+      if (item.to === '/inventory') return canOpenInventory;
+      return true;
+    }) ?? null;
 
   const unread = (notifications.data ?? []).filter((n) => !n.isRead).length;
   const name = user?.details?.name ?? '';

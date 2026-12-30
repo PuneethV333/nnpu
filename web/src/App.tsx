@@ -66,6 +66,30 @@ const DeskCataloguePage = lazy(
 const LibraryPoliciesPage = lazy(
   () => import('@/routes/library/LibraryPoliciesPage'),
 );
+const RequireInventoryStaff = lazy(() =>
+  import('@/components/inventory/RequireInventoryStaff').then((module) => ({
+    default: module.RequireInventoryStaff,
+  })),
+);
+const InventoryLayout = lazy(() => import('@/routes/inventory/InventoryLayout'));
+const InventoryOverviewPage = lazy(
+  () => import('@/routes/inventory/InventoryOverviewPage'),
+);
+const InventoryItemsPage = lazy(
+  () => import('@/routes/inventory/InventoryItemsPage'),
+);
+const InventoryItemPage = lazy(
+  () => import('@/routes/inventory/InventoryItemPage'),
+);
+const InventoryCategoriesPage = lazy(
+  () => import('@/routes/inventory/InventoryCategoriesPage'),
+);
+const InventoryHistoryPage = lazy(
+  () => import('@/routes/inventory/InventoryHistoryPage'),
+);
+const InventoryOutstandingPage = lazy(
+  () => import('@/routes/inventory/InventoryOutstandingPage'),
+);
 
 const StudentHomePage = lazy(() => import('@/routes/student/StudentHomePage'));
 const StudentAttendancePage = lazy(
@@ -185,6 +209,32 @@ export default function App() {
                       <Route
                         path="desk/catalogue"
                         element={<DeskCataloguePage />}
+                      />
+                    </Route>
+                  </Route>
+
+                  <Route
+                    path="/inventory"
+                    element={<RequireInventoryStaff />}
+                  >
+                    <Route element={<InventoryLayout />}>
+                      <Route index element={<InventoryOverviewPage />} />
+                      <Route path="items" element={<InventoryItemsPage />} />
+                      <Route
+                        path="items/:itemId"
+                        element={<InventoryItemPage />}
+                      />
+                      <Route
+                        path="categories"
+                        element={<InventoryCategoriesPage />}
+                      />
+                      <Route
+                        path="history"
+                        element={<InventoryHistoryPage />}
+                      />
+                      <Route
+                        path="outstanding"
+                        element={<InventoryOutstandingPage />}
                       />
                     </Route>
                   </Route>
