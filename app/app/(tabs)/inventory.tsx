@@ -289,6 +289,13 @@ function InventoryScreenContent() {
           description="Record returns against issued stock"
           onPress={() => router.push('/inventory-outstanding')}
         />
+        <ShortcutCard
+          icon="clipboard"
+          color="#DC2626"
+          title="Write-off requests"
+          description="Approve or reject reports from lab in-charges"
+          onPress={() => router.push('/inventory-write-off-requests')}
+        />
 
         <SectionTitle title="Low stock" />
         {lowStockQuery.isLoading ? (

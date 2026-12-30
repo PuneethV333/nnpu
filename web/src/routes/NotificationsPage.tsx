@@ -4,7 +4,7 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { useToast } from '@/hooks/useToast';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useMarkNotificationRead } from '@/hooks/useProfile';
-import { NOTIFICATION_META } from '@/lib/notificationMeta';
+import { notificationMetaFor } from '@/lib/notificationMeta';
 import { errorMessage } from '@/lib/errorMessage';
 import { cn } from '@/lib/cn';
 import type { Notification } from '@/types/notification';
@@ -51,7 +51,7 @@ const NotificationRow = ({
   item: Notification;
   onOpen: () => void;
 }) => {
-  const meta = NOTIFICATION_META[item.type];
+  const meta = notificationMetaFor(item.type);
   const Icon = meta.icon;
 
   return (
@@ -126,7 +126,7 @@ export default function NotificationsPage() {
     setSelected(item);
   };
 
-  const selectedMeta = selected ? NOTIFICATION_META[selected.type] : null;
+  const selectedMeta = selected ? notificationMetaFor(selected.type) : null;
   const SelectedIcon = selectedMeta?.icon;
 
   return (

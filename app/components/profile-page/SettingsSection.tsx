@@ -13,6 +13,8 @@ const SettingsSection = () => {
   const canManageInventory =
     role === 'Admin' ||
     (role === 'Teacher' && user?.isAccountant === true);
+  const isLabInCharge =
+    role === 'Teacher' && user?.isInCharge === true;
   const canBorrow = role === 'Student';
 
   const handleLogout = () => {
@@ -47,7 +49,8 @@ const SettingsSection = () => {
       | "book-open"
       | "bookmark"
       | "credit-card"
-      | "package";
+      | "package"
+      | "clipboard";
     label: string;
     onPress: () => void;
     danger?: boolean;
@@ -100,6 +103,16 @@ const SettingsSection = () => {
             icon: "package" as const,
             label: "Inventory",
             onPress: () => router.push("/inventory"),
+            showChevron: true,
+          },
+        ]
+      : []),
+    ...(isLabInCharge
+      ? [
+          {
+            icon: "clipboard" as const,
+            label: "My Labs",
+            onPress: () => router.push("/my-labs"),
             showChevron: true,
           },
         ]

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Camera,
   ChevronRight,
+  FlaskConical,
   Library,
   Lock,
   LogOut,
@@ -172,6 +173,21 @@ export default function ProfilePage() {
             <Library className="size-[18px] text-accent" aria-hidden="true" />
             <span className="flex-1 text-[15px] font-semibold text-accent">
               {isAdmin ? 'Library policies & access' : 'Manage Library'}
+            </span>
+            <ChevronRight
+              className="size-[18px] text-subtle"
+              aria-hidden="true"
+            />
+          </Link>
+        ) : null}
+        {isTeacher && user.isInCharge ? (
+          <Link
+            to="/my-labs"
+            className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"
+          >
+            <FlaskConical className="size-[18px] text-accent" aria-hidden="true" />
+            <span className="flex-1 text-[15px] font-semibold text-accent">
+              My Labs
             </span>
             <ChevronRight
               className="size-[18px] text-subtle"

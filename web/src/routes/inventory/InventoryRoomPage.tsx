@@ -134,7 +134,7 @@ export default function InventoryRoomPage() {
               icon={Edit3}
               onClick={() => setEditing(true)}
             >
-              Rename
+              Edit room
             </Button>
             {location.isActive ? (
               <Button
@@ -180,7 +180,7 @@ export default function InventoryRoomPage() {
         </Banner>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-4">
         <StatCard
           label="Status"
           value={
@@ -189,6 +189,10 @@ export default function InventoryRoomPage() {
               color={location.isActive ? '#16A34A' : '#6B7280'}
             />
           }
+        />
+        <StatCard
+          label="Lab in-charge"
+          value={location.inCharge?.name ?? 'Unassigned'}
         />
         <StatCard label="Different items" value={location.itemCount} />
         <StatCard label="Total units held" value={location.totalUnits} />
@@ -322,7 +326,7 @@ export default function InventoryRoomPage() {
         }
         message={
           confirmActive === 'deactivate'
-            ? `Deactivate ${location.name}? A room still holding items cannot be deactivated; return, move or write them off first.`
+            ? `Deactivate ${location.name}? A room still holding items or with pending write-off requests cannot be deactivated.`
             : `Reactivate ${location.name}? Items can be placed or moved into it again.`
         }
         confirmLabel={

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,6 +10,7 @@ import {
   InventoryTransactionType,
   NotificationType,
   Prisma,
+  WriteOffRequestStatus,
 } from '@/generated/prisma';
 import { LoggerService } from '@/logger/logger.service';
 import { NotificationService } from '@/notification/notification.service';
@@ -20,9 +22,11 @@ import { profileCacheKey } from '@/common/utils/cache-keys';
 import { istDateEndExclusive, istDateStart } from './inventory-date.util';
 import type {
   AdjustInventoryDto,
+  ApproveWriteOffRequestDto,
   CreateInventoryCategoryDto,
   CreateInventoryItemDto,
   CreateInventoryLocationDto,
+  CreateWriteOffRequestDto,
   InventoryItemQueryDto,
   InventorySummaryQueryDto,
   InventoryTransactionQueryDto,
@@ -30,14 +34,17 @@ import type {
   MoveFromLocationDto,
   PlaceInLocationInventoryDto,
   PurchaseInventoryDto,
+  RejectWriteOffRequestDto,
   ReturnInventoryDto,
   SendBackFromLocationDto,
   SetAccountantDto,
+  SetLocationInChargeDto,
   UpdateInventoryCategoryDto,
   UpdateInventoryItemDto,
   UpdateInventoryLocationDto,
   WriteOffFromLocationDto,
   WriteOffInventoryDto,
+  WriteOffRequestQueryDto,
 } from './dto';
 
 const itemInclude = {
@@ -68,6 +75,21 @@ type TransactionRow = Prisma.InventoryTransactionGetPayload<{
   include: typeof transactionInclude;
 }>;
 
+const writeOffRequestInclude = {
+  location: { select: { id: true, name: true, type: true } },
+  item: { select: { id: true, name: true, unit: true } },
+  requestedBy: {
+    select: { id: true, details: { select: { name: true } } },
+  },
+  decidedBy: {
+    select: { id: true, details: { select: { name: true } } },
+  },
+} satisfies Prisma.InventoryWriteOffRequestInclude;
+
+type WriteOffRequestRow = Prisma.InventoryWriteOffRequestGetPayload<{
+  include: typeof writeOffRequestInclude;
+}>;
+
 type StockRow = {
   id: string;
   name: string;
@@ -94,6 +116,7 @@ type LocationLockRow = {
   name: string;
   type: InventoryLocationType;
   isActive: boolean;
+  inChargeId: string | null;
 };
 
 type LocationSummaryRow = {
@@ -103,8 +126,45 @@ type LocationSummaryRow = {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+  inChargeId: string | null;
+  inChargeName: string | null;
   itemCount: number;
   totalUnits: number;
+};
+
+type LocationSummary = Omit<
+  LocationSummaryRow,
+  'inChargeId' | 'inChargeName'
+> & {
+  inCharge: { id: string; name: string | null } | null;
+};
+
+type InChargeRoomItem = {
+  itemId: string;
+  name: string;
+  unit: string;
+  quantity: number;
+};
+
+type InChargeRoom = {
+  id: string;
+  name: string;
+  type: InventoryLocationType;
+  isActive: boolean;
+  itemCount: number;
+  totalUnits: number;
+  items: InChargeRoomItem[];
+};
+
+type WriteOffRequestLockRow = {
+  id: string;
+  locationId: string;
+  itemId: string;
+  quantity: number;
+  reason: string;
+  status: WriteOffRequestStatus;
+  requestedById: string;
+  requestId: string;
 };
 
 type LocationHoldingRow = {
@@ -414,7 +474,7 @@ export class InventoryService {
     const locked = new Map<string, LocationLockRow>();
     for (const id of sorted) {
       const rows = await tx.$queryRaw<LocationLockRow[]>(Prisma.sql`
-        SELECT "id", "name", "type", "isActive"
+        SELECT "id", "name", "type", "isActive", "inChargeId"
         FROM "InventoryLocation"
         WHERE "id" = ${id}
         FOR UPDATE
@@ -616,6 +676,55 @@ export class InventoryService {
     return { userId, isAccountant: dto.isAccountant };
   }
 
+  async setLocationInCharge(locationId: string, dto: SetLocationInChargeDto) {
+    const location = await this.prisma.inventoryLocation.findUnique({
+      where: { id: locationId },
+      select: {
+        id: true,
+        inChargeId: true,
+        inCharge: { select: { auth: { select: { authId: true } } } },
+      },
+    });
+    if (!location) throw new NotFoundException('Location not found');
+
+    let newAuthId: string | null = null;
+    if (dto.inChargeId !== null) {
+      const teacher = await this.prisma.user.findUnique({
+        where: { id: dto.inChargeId },
+        select: {
+          id: true,
+          role: true,
+          isActive: true,
+          auth: { select: { authId: true } },
+        },
+      });
+      if (!teacher) throw new NotFoundException('User not found');
+      if (teacher.role !== 'Teacher' || !teacher.isActive) {
+        throw new BadRequestException(
+          'Only an active teacher can be in charge of a room',
+        );
+      }
+      newAuthId = teacher.auth?.authId ?? null;
+    }
+
+    if (location.inChargeId !== dto.inChargeId) {
+      await this.prisma.inventoryLocation.update({
+        where: { id: locationId },
+        data: { inChargeId: dto.inChargeId },
+      });
+    }
+
+    const oldAuthId = location.inCharge?.auth?.authId ?? null;
+    const authIds = new Set(
+      [oldAuthId, newAuthId].filter((value): value is string => !!value),
+    );
+    for (const authId of authIds) {
+      await this.profileRedis.del(profileCacheKey(authId));
+    }
+
+    return this.getLocation(locationId);
+  }
+
   async listStaff(): Promise<Array<{ id: string; name: string | null }>> {
     const rows = await this.prisma.user.findMany({
       where: { isActive: true, role: { in: ['Teacher', 'Admin'] } },
@@ -631,8 +740,8 @@ export class InventoryService {
   private async listLocationSummaries(
     client: IdClient,
     id?: string,
-  ): Promise<LocationSummaryRow[]> {
-    return client.$queryRaw<LocationSummaryRow[]>(Prisma.sql`
+  ): Promise<LocationSummary[]> {
+    const rows = await client.$queryRaw<LocationSummaryRow[]>(Prisma.sql`
       SELECT
         l."id",
         l."name",
@@ -640,9 +749,13 @@ export class InventoryService {
         l."isActive",
         l."createdAt",
         l."updatedAt",
+        l."inChargeId",
+        pd."name" AS "inChargeName",
         COALESCE(h."itemCount", 0)::int AS "itemCount",
         COALESCE(h."totalUnits", 0)::int AS "totalUnits"
       FROM "InventoryLocation" l
+      LEFT JOIN "User" ic ON ic."id" = l."inChargeId"
+      LEFT JOIN "PersonalDetails" pd ON pd."userId" = ic."id"
       LEFT JOIN (
         SELECT
           "locationId",
@@ -657,6 +770,13 @@ export class InventoryService {
       ${id ? Prisma.sql`WHERE l."id" = ${id}` : Prisma.empty}
       ORDER BY l."name" ASC, l."id" ASC
     `);
+    return rows.map((row) => {
+      const { inChargeId, inChargeName, ...summary } = row;
+      return {
+        ...summary,
+        inCharge: inChargeId ? { id: inChargeId, name: inChargeName } : null,
+      };
+    });
   }
 
   async listLocations() {
@@ -749,6 +869,14 @@ export class InventoryService {
       const locked = await this.lockLocations(tx, [id]);
       const location = locked.get(id);
       if (!location) throw new NotFoundException('Location not found');
+      const pendingRequests = await tx.inventoryWriteOffRequest.count({
+        where: { locationId: id, status: WriteOffRequestStatus.Pending },
+      });
+      if (pendingRequests > 0) {
+        throw new ConflictException(
+          'Location has pending write-off requests; decide them before deactivating',
+        );
+      }
       const held = await this.roomHeldQuantity(tx, id);
       if (held > 0) {
         throw new ConflictException(
@@ -1013,6 +1141,87 @@ export class InventoryService {
     return rows.map((row) => this.toTransactionView(row));
   }
 
+  /**
+   * Writes off room stock for a location that the caller has already locked.
+   * Kept separate from the idempotent public path so approving a write-off
+   * request can reuse the exact same ledger logic inside its own transaction.
+   */
+  private async applyRoomWriteOffLocked(
+    tx: Prisma.TransactionClient,
+    params: {
+      actor: ActingUser;
+      locationId: string;
+      itemId: string;
+      quantity: number;
+      note: string;
+      requestId: string;
+      fingerprint: string;
+    },
+  ): Promise<ActionResult> {
+    const { actor, locationId, itemId, quantity, note, requestId } = params;
+    const item = await tx.inventoryItem.findUnique({
+      where: { id: itemId },
+      select: { id: true },
+    });
+    if (!item) throw new NotFoundException('Item not found');
+
+    const { allocations, remaining } = await this.consumeRoomIssues(
+      tx,
+      locationId,
+      itemId,
+      quantity,
+    );
+    if (remaining > 0) {
+      throw new ConflictException('Location does not hold enough of this item');
+    }
+
+    // The paired Return (+n) and WriteOff (-n) leave spare stock unchanged.
+    const added = await this.incrementStock(tx, itemId, quantity, false);
+    if (!added) throw new NotFoundException('Item not found');
+    const removed = await this.decrementStock(tx, itemId, quantity, false);
+    if (!removed) {
+      throw new ConflictException('Stock changed while writing off this item');
+    }
+
+    const created: TransactionRow[] = [];
+    let actionIndex = 0;
+    for (const allocation of allocations) {
+      created.push(
+        await tx.inventoryTransaction.create({
+          data: {
+            itemId,
+            type: InventoryTransactionType.Return,
+            delta: allocation.quantity,
+            issueId: allocation.issueId,
+            locationId,
+            recordedById: actor.userId,
+            requestId,
+            actionIndex: actionIndex++,
+            requestFingerprint: params.fingerprint,
+          },
+          include: transactionInclude,
+        }),
+      );
+    }
+    created.push(
+      await tx.inventoryTransaction.create({
+        data: {
+          itemId,
+          type: InventoryTransactionType.WriteOff,
+          delta: -quantity,
+          locationId,
+          note,
+          recordedById: actor.userId,
+          requestId,
+          actionIndex: actionIndex,
+          requestFingerprint: params.fingerprint,
+        },
+        include: transactionInclude,
+      }),
+    );
+    return { rows: created, lowStock: null };
+  }
+
   async writeOffFromLocation(
     locationId: string,
     dto: WriteOffFromLocationDto,
@@ -1040,84 +1249,504 @@ export class InventoryService {
           fingerprint,
         );
         if (duplicate) return duplicate;
+        return this.applyRoomWriteOffLocked(tx, {
+          actor,
+          locationId,
+          itemId: dto.itemId,
+          quantity: dto.quantity,
+          note,
+          requestId: dto.requestId,
+          fingerprint,
+        });
+      },
+    );
+    return rows.map((row) => this.toTransactionView(row));
+  }
+
+  // ─────────────────── lab in-charge / write-off requests ───────────────────
+
+  private matchesWriteOffRequestFingerprint(
+    row: {
+      requestedById: string;
+      locationId: string;
+      itemId: string;
+      quantity: number;
+      reason: string;
+    },
+    params: {
+      actorId: string;
+      locationId: string;
+      itemId: string;
+      quantity: number;
+      reason: string;
+    },
+  ): boolean {
+    return (
+      row.requestedById === params.actorId &&
+      row.locationId === params.locationId &&
+      row.itemId === params.itemId &&
+      row.quantity === params.quantity &&
+      row.reason.trim() === params.reason.trim()
+    );
+  }
+
+  private toInChargeRequestView(row: {
+    id: string;
+    locationId: string;
+    itemId: string;
+    quantity: number;
+    reason: string;
+    status: WriteOffRequestStatus;
+    decisionNote: string | null;
+    decidedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+    location: { id: string; name: string; type: InventoryLocationType };
+    item: { id: string; name: string; unit: string };
+  }) {
+    return {
+      id: row.id,
+      locationId: row.locationId,
+      location: row.location,
+      itemId: row.itemId,
+      item: row.item,
+      quantity: row.quantity,
+      reason: row.reason,
+      status: row.status,
+      decisionNote: row.decisionNote,
+      decidedAt: row.decidedAt,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  private toApproverRequestView(row: {
+    id: string;
+    locationId: string;
+    itemId: string;
+    quantity: number;
+    reason: string;
+    status: WriteOffRequestStatus;
+    decisionNote: string | null;
+    decidedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+    location: { id: string; name: string; type: InventoryLocationType };
+    item: { id: string; name: string; unit: string };
+    requestedBy: {
+      id: string;
+      details: { name: string | null } | null;
+    };
+    decidedBy: {
+      id: string;
+      details: { name: string | null } | null;
+    } | null;
+  }) {
+    return {
+      ...this.toInChargeRequestView(row),
+      requestedBy: {
+        id: row.requestedBy.id,
+        name: row.requestedBy.details?.name ?? null,
+      },
+      decidedBy: row.decidedBy
+        ? {
+            id: row.decidedBy.id,
+            name: row.decidedBy.details?.name ?? null,
+          }
+        : null,
+    };
+  }
+
+  private async getWriteOffRequestRow(id: string) {
+    const row = await this.prisma.inventoryWriteOffRequest.findUnique({
+      where: { id },
+      include: writeOffRequestInclude,
+    });
+    if (!row) throw new NotFoundException('Write-off request not found');
+    return row;
+  }
+
+  private async notifyWriteOffApprovers(params: {
+    requestId: string;
+    requesterId: string;
+    locationId: string;
+    itemId: string;
+    quantity: number;
+    itemName: string;
+    unit: string;
+    locationName: string;
+  }): Promise<void> {
+    try {
+      const recipients = await this.prisma.user.findMany({
+        where: {
+          isActive: true,
+          id: { not: params.requesterId },
+          OR: [{ role: 'Admin' }, { role: 'Teacher', isAccountant: true }],
+        },
+        select: { id: true },
+      });
+      const ids = recipients.map((row) => row.id);
+      if (ids.length === 0) return;
+
+      await this.notifications.notifyUsers(
+        ids,
+        NotificationType.InventoryWriteOffRequested,
+        'Write-off request',
+        `${params.quantity} ${params.unit} of "${params.itemName}" reported in ${params.locationName}.`,
+        {
+          writeOffRequestId: params.requestId,
+          locationId: params.locationId,
+          itemId: params.itemId,
+        },
+      );
+    } catch (err) {
+      this.logger.warn(
+        `[inventory] write-off request notification failed request=${params.requestId}: ${String(err)}`,
+      );
+    }
+  }
+
+  private async notifyWriteOffDecision(params: {
+    requestId: string;
+    requesterId: string;
+    status: WriteOffRequestStatus;
+    quantity: number;
+    itemName: string;
+    unit: string;
+    locationName: string;
+  }): Promise<void> {
+    try {
+      const approved = params.status === WriteOffRequestStatus.Approved;
+      await this.notifications.notifyUsers(
+        [params.requesterId],
+        NotificationType.InventoryWriteOffDecided,
+        approved ? 'Write-off request approved' : 'Write-off request rejected',
+        `Your request for ${params.quantity} ${params.unit} of "${params.itemName}" in ${params.locationName} was ${approved ? 'approved' : 'rejected'}.`,
+        {
+          writeOffRequestId: params.requestId,
+          status: params.status,
+        },
+      );
+    } catch (err) {
+      this.logger.warn(
+        `[inventory] write-off decision notification failed request=${params.requestId}: ${String(err)}`,
+      );
+    }
+  }
+
+  private async findWriteOffRequestByRequestId(requestId: string) {
+    return this.prisma.inventoryWriteOffRequest.findUnique({
+      where: { requestId },
+      include: writeOffRequestInclude,
+    });
+  }
+
+  private async duplicateWriteOffRequestIfExists(
+    requestId: string,
+    params: {
+      actorId: string;
+      locationId: string;
+      itemId: string;
+      quantity: number;
+      reason: string;
+    },
+  ) {
+    const existing = await this.findWriteOffRequestByRequestId(requestId);
+    if (!existing) return null;
+    if (!this.matchesWriteOffRequestFingerprint(existing, params)) {
+      throw new ConflictException(
+        'requestId has already been used for a different request',
+      );
+    }
+    return existing;
+  }
+
+  async listMyLabs(userRef: UserRef): Promise<InChargeRoom[]> {
+    const actor = await this.resolveActingUser(userRef);
+    const locations = await this.prisma.inventoryLocation.findMany({
+      where: { inChargeId: actor.userId },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, type: true, isActive: true },
+    });
+    if (locations.length === 0) return [];
+
+    const holdings = await this.prisma.$queryRaw<
+      Array<{
+        locationId: string;
+        itemId: string;
+        name: string;
+        unit: string;
+        quantity: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        t."locationId" AS "locationId",
+        t."itemId" AS "itemId",
+        i."name" AS "name",
+        i."unit" AS "unit",
+        (-SUM(t."delta") - SUM(t."returnedQuantity"))::int AS "quantity"
+      FROM "InventoryTransaction" t
+      JOIN "InventoryItem" i ON i."id" = t."itemId"
+      WHERE t."type" = 'Issue'::"InventoryTransactionType"
+        AND t."locationId" IN (${Prisma.join(locations.map((row) => row.id))})
+      GROUP BY t."locationId", t."itemId", i."name", i."unit"
+      HAVING (-SUM(t."delta") - SUM(t."returnedQuantity")) > 0
+      ORDER BY i."name" ASC, t."itemId" ASC
+    `);
+
+    const byLocation = new Map<string, InChargeRoomItem[]>();
+    for (const row of holdings) {
+      const items = byLocation.get(row.locationId) ?? [];
+      items.push({
+        itemId: row.itemId,
+        name: row.name,
+        unit: row.unit,
+        quantity: row.quantity,
+      });
+      byLocation.set(row.locationId, items);
+    }
+
+    return locations.map((location) => {
+      const items = byLocation.get(location.id) ?? [];
+      return {
+        ...location,
+        itemCount: items.length,
+        totalUnits: items.reduce((total, item) => total + item.quantity, 0),
+        items,
+      };
+    });
+  }
+
+  async listMyWriteOffRequests(userRef: UserRef) {
+    const actor = await this.resolveActingUser(userRef);
+    const rows = await this.prisma.inventoryWriteOffRequest.findMany({
+      where: { location: { inChargeId: actor.userId } },
+      include: writeOffRequestInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((row) => this.toInChargeRequestView(row));
+  }
+
+  async createWriteOffRequest(userRef: UserRef, dto: CreateWriteOffRequestDto) {
+    const actor = await this.resolveActingUser(userRef);
+    const reason = this.requiredNote(dto.reason);
+    const params = {
+      actorId: actor.userId,
+      locationId: dto.locationId,
+      itemId: dto.itemId,
+      quantity: dto.quantity,
+      reason,
+    };
+
+    let created = false;
+    let resultRow: WriteOffRequestRow;
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const locked = await this.lockLocations(tx, [dto.locationId]);
+        const location = locked.get(dto.locationId);
+        if (!location) throw new NotFoundException('Location not found');
+        if (location.inChargeId !== actor.userId) {
+          throw new ForbiddenException('You are not in charge of this room');
+        }
+
+        const existing = await tx.inventoryWriteOffRequest.findUnique({
+          where: { requestId: dto.requestId },
+          include: writeOffRequestInclude,
+        });
+        if (existing) {
+          if (!this.matchesWriteOffRequestFingerprint(existing, params)) {
+            throw new ConflictException(
+              'requestId has already been used for a different request',
+            );
+          }
+          return { row: existing, created: false };
+        }
+
         const item = await tx.inventoryItem.findUnique({
           where: { id: dto.itemId },
           select: { id: true },
         });
         if (!item) throw new NotFoundException('Item not found');
 
-        const { allocations, remaining } = await this.consumeRoomIssues(
+        const held = await this.roomHeldQuantity(
           tx,
-          locationId,
+          dto.locationId,
           dto.itemId,
-          dto.quantity,
         );
-        if (remaining > 0) {
+        const pending = await tx.inventoryWriteOffRequest.aggregate({
+          where: {
+            locationId: dto.locationId,
+            itemId: dto.itemId,
+            status: WriteOffRequestStatus.Pending,
+          },
+          _sum: { quantity: true },
+        });
+        const available = held - (pending._sum.quantity ?? 0);
+        if (dto.quantity > available) {
           throw new ConflictException(
-            'Location does not hold enough of this item',
+            'Requested quantity exceeds the room count not already pending write-off',
           );
         }
 
-        // The paired Return (+n) and WriteOff (-n) leave spare stock unchanged.
-        const added = await this.incrementStock(
-          tx,
-          dto.itemId,
-          dto.quantity,
-          false,
+        const row = await tx.inventoryWriteOffRequest.create({
+          data: {
+            locationId: dto.locationId,
+            itemId: dto.itemId,
+            quantity: dto.quantity,
+            reason,
+            requestedById: actor.userId,
+            requestId: dto.requestId,
+          },
+          include: writeOffRequestInclude,
+        });
+        return { row, created: true };
+      });
+      resultRow = result.row;
+      created = result.created;
+    } catch (err) {
+      if (this.isUniqueError(err)) {
+        const original = await this.duplicateWriteOffRequestIfExists(
+          dto.requestId,
+          params,
         );
-        if (!added) throw new NotFoundException('Item not found');
-        const removed = await this.decrementStock(
-          tx,
-          dto.itemId,
-          dto.quantity,
-          false,
-        );
-        if (!removed) {
-          throw new ConflictException(
-            'Stock changed while writing off this item',
-          );
-        }
+        if (original) return this.toInChargeRequestView(original);
+        throw new ConflictException('requestId has already been used');
+      }
+      throw err;
+    }
 
-        const created: TransactionRow[] = [];
-        let actionIndex = 0;
-        for (const allocation of allocations) {
-          created.push(
-            await tx.inventoryTransaction.create({
-              data: {
-                itemId: dto.itemId,
-                type: InventoryTransactionType.Return,
-                delta: allocation.quantity,
-                issueId: allocation.issueId,
-                locationId,
-                recordedById: actor.userId,
-                requestId: dto.requestId,
-                actionIndex: actionIndex++,
-                requestFingerprint: fingerprint,
-              },
-              include: transactionInclude,
-            }),
-          );
-        }
-        created.push(
-          await tx.inventoryTransaction.create({
-            data: {
-              itemId: dto.itemId,
-              type: InventoryTransactionType.WriteOff,
-              delta: -dto.quantity,
-              locationId,
-              note,
-              recordedById: actor.userId,
-              requestId: dto.requestId,
-              actionIndex: actionIndex,
-              requestFingerprint: fingerprint,
-            },
-            include: transactionInclude,
-          }),
+    if (created) {
+      await this.notifyWriteOffApprovers({
+        requestId: resultRow.id,
+        requesterId: resultRow.requestedById,
+        locationId: resultRow.locationId,
+        itemId: resultRow.itemId,
+        quantity: resultRow.quantity,
+        itemName: resultRow.item.name,
+        unit: resultRow.item.unit,
+        locationName: resultRow.location.name,
+      });
+    }
+    return this.toInChargeRequestView(resultRow);
+  }
+
+  async listWriteOffRequests(query: WriteOffRequestQueryDto = {}) {
+    const where: Prisma.InventoryWriteOffRequestWhereInput = {};
+    if (query.status) where.status = query.status;
+    const rows = await this.prisma.inventoryWriteOffRequest.findMany({
+      where,
+      include: writeOffRequestInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((row) => this.toApproverRequestView(row));
+  }
+
+  async approveWriteOffRequest(
+    requestId: string,
+    dto: ApproveWriteOffRequestDto,
+    userRef: UserRef,
+  ) {
+    return this.decideWriteOffRequest(requestId, userRef, {
+      status: WriteOffRequestStatus.Approved,
+      note: this.optionalText(dto.note),
+    });
+  }
+
+  async rejectWriteOffRequest(
+    requestId: string,
+    dto: RejectWriteOffRequestDto,
+    userRef: UserRef,
+  ) {
+    return this.decideWriteOffRequest(requestId, userRef, {
+      status: WriteOffRequestStatus.Rejected,
+      note: this.requiredNote(dto.note),
+    });
+  }
+
+  private async decideWriteOffRequest(
+    requestId: string,
+    userRef: UserRef,
+    decision: {
+      status: Exclude<WriteOffRequestStatus, 'Pending'>;
+      note: string | null;
+    },
+  ) {
+    const actor = await this.resolveActingUser(userRef);
+    const request = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<WriteOffRequestLockRow[]>(Prisma.sql`
+        SELECT
+          "id",
+          "locationId",
+          "itemId",
+          "quantity",
+          "reason",
+          "status",
+          "requestedById",
+          "requestId"
+        FROM "InventoryWriteOffRequest"
+        WHERE "id" = ${requestId}
+        FOR UPDATE
+      `);
+      const row = locked[0];
+      if (!row) throw new NotFoundException('Write-off request not found');
+      if (row.status !== WriteOffRequestStatus.Pending) {
+        throw new ConflictException(
+          'Write-off request has already been decided',
         );
-        return { rows: created, lowStock: null };
-      },
-    );
-    return rows.map((row) => this.toTransactionView(row));
+      }
+      if (row.requestedById === actor.userId) {
+        throw new ForbiddenException(
+          'You cannot decide your own write-off request',
+        );
+      }
+
+      if (decision.status === WriteOffRequestStatus.Approved) {
+        const locations = await this.lockLocations(tx, [row.locationId]);
+        if (!locations.has(row.locationId)) {
+          throw new NotFoundException('Location not found');
+        }
+        const ledgerRequestId = `writeoff-request-${row.id}`;
+        const fingerprint = this.requestFingerprint({
+          action: 'RoomWriteOffApproval',
+          requestId: row.id,
+          locationId: row.locationId,
+          itemId: row.itemId,
+          quantity: row.quantity,
+        });
+        await this.applyRoomWriteOffLocked(tx, {
+          actor,
+          locationId: row.locationId,
+          itemId: row.itemId,
+          quantity: row.quantity,
+          note: decision.note ?? row.reason,
+          requestId: ledgerRequestId,
+          fingerprint,
+        });
+      }
+
+      await tx.inventoryWriteOffRequest.update({
+        where: { id: row.id },
+        data: {
+          status: decision.status,
+          decidedById: actor.userId,
+          decidedAt: new Date(),
+          decisionNote: decision.note,
+        },
+      });
+      return row;
+    });
+
+    const row = await this.getWriteOffRequestRow(requestId);
+    await this.notifyWriteOffDecision({
+      requestId: row.id,
+      requesterId: row.requestedById,
+      status: decision.status,
+      quantity: request.quantity,
+      itemName: row.item.name,
+      unit: row.item.unit,
+      locationName: row.location.name,
+    });
+    return this.toApproverRequestView(row);
   }
 
   // ───────────────────────────── categories ─────────────────────────────

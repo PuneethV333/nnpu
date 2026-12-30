@@ -383,6 +383,7 @@ export class AuthService {
         classTeacherOf: { include: { class: true } },
         combination: true,
         school: true,
+        inventoryRooms: { select: { id: true }, take: 1 },
       },
     });
 
@@ -396,6 +397,12 @@ export class AuthService {
       isActive: user.isActive,
       isLibrarian: user.isLibrarian,
       isAccountant: user.isAccountant,
+      // Defaults to false: an older backend without the relation, or a
+      // non-teacher, must not read as a lab in-charge.
+      isInCharge:
+        user.role === 'Teacher' &&
+        user.isActive &&
+        (user.inventoryRooms?.length ?? 0) > 0,
       details: user.details
         ? {
             name: user.details.name,

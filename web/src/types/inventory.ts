@@ -31,6 +31,14 @@ export type InventoryLocationType = z.infer<
   typeof inventoryLocationTypeSchema
 >;
 
+export const inventoryLocationInChargeSchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+});
+export type InventoryLocationInCharge = z.infer<
+  typeof inventoryLocationInChargeSchema
+>;
+
 export const inventoryLocationSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -38,6 +46,9 @@ export const inventoryLocationSchema = z.object({
   isActive: z.boolean(),
   itemCount: z.number(),
   totalUnits: z.number(),
+  // Optional so a new client can still read a backend that predates the
+  // lab in-charge feature.
+  inCharge: inventoryLocationInChargeSchema.nullable().optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -203,6 +214,99 @@ export type SetAccountantResponse = z.infer<
   typeof setAccountantResponseSchema
 >;
 
+// ───────────────────────── lab in-charge / write-off requests ─────────────────────────
+
+export const inventoryWriteOffRequestStatusSchema = z.enum([
+  'Pending',
+  'Approved',
+  'Rejected',
+]);
+export type InventoryWriteOffRequestStatus = z.infer<
+  typeof inventoryWriteOffRequestStatusSchema
+>;
+
+export const inventoryInChargeRoomItemSchema = z.object({
+  itemId: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  quantity: z.number(),
+});
+export type InventoryInChargeRoomItem = z.infer<
+  typeof inventoryInChargeRoomItemSchema
+>;
+
+export const inventoryInChargeRoomSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: inventoryLocationTypeSchema,
+  isActive: z.boolean(),
+  itemCount: z.number(),
+  totalUnits: z.number(),
+  items: z.array(inventoryInChargeRoomItemSchema),
+});
+export type InventoryInChargeRoom = z.infer<typeof inventoryInChargeRoomSchema>;
+export const inventoryInChargeRoomArraySchema = z.array(
+  inventoryInChargeRoomSchema,
+);
+
+const inventoryWriteOffItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  unit: z.string(),
+});
+
+const inventoryWriteOffLocationSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: inventoryLocationTypeSchema,
+});
+
+const inventoryWriteOffRequestBaseSchema = z.object({
+  id: z.string(),
+  locationId: z.string(),
+  location: inventoryWriteOffLocationSchema,
+  itemId: z.string(),
+  item: inventoryWriteOffItemSchema,
+  quantity: z.number(),
+  reason: z.string(),
+  status: inventoryWriteOffRequestStatusSchema,
+  decisionNote: z.string().nullable(),
+  decidedAt: timestamp.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+
+/** What an in-charge teacher sees for their own rooms' requests. */
+export const inventoryMyWriteOffRequestSchema =
+  inventoryWriteOffRequestBaseSchema;
+export type InventoryMyWriteOffRequest = z.infer<
+  typeof inventoryMyWriteOffRequestSchema
+>;
+export const inventoryMyWriteOffRequestArraySchema = z.array(
+  inventoryMyWriteOffRequestSchema,
+);
+
+/** What admins/accountants see, including who asked and who decided. */
+export const inventoryWriteOffRequestSchema =
+  inventoryWriteOffRequestBaseSchema.extend({
+    requestedBy: z.object({
+      id: z.string(),
+      name: z.string().nullable(),
+    }),
+    decidedBy: z
+      .object({
+        id: z.string(),
+        name: z.string().nullable(),
+      })
+      .nullable(),
+  });
+export type InventoryWriteOffRequest = z.infer<
+  typeof inventoryWriteOffRequestSchema
+>;
+export const inventoryWriteOffRequestArraySchema = z.array(
+  inventoryWriteOffRequestSchema,
+);
+
 // ───────────────────────────── request bodies ─────────────────────────────
 
 export type InventoryItemQuery = {
@@ -301,4 +405,28 @@ export type AdjustInventoryBody = {
   quantity: number;
   note: string;
   requestId: string;
+};
+
+export type SetLocationInChargeBody = {
+  inChargeId: string | null;
+};
+
+export type CreateWriteOffRequestBody = {
+  locationId: string;
+  itemId: string;
+  quantity: number;
+  reason: string;
+  requestId: string;
+};
+
+export type WriteOffRequestQuery = {
+  status?: InventoryWriteOffRequestStatus;
+};
+
+export type ApproveWriteOffRequestBody = {
+  note?: string;
+};
+
+export type RejectWriteOffRequestBody = {
+  note: string;
 };

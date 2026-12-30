@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const notificationTypeEnum = z.enum([
+export const KNOWN_NOTIFICATION_TYPES = [
   'AttendancePending',
   'AttendanceUpdated',
   'MarksPublished',
@@ -14,7 +14,17 @@ export const notificationTypeEnum = z.enum([
   'BookReservationReady',
   'LibraryFineAdded',
   'InventoryLowStock',
-]);
+  'InventoryWriteOffRequested',
+  'InventoryWriteOffDecided',
+] as const;
+
+/**
+ * Unknown types fall back to `Unknown` rather than failing the whole list, so
+ * a server-side addition does not hide every other notification.
+ */
+export const notificationTypeEnum = z
+  .enum([...KNOWN_NOTIFICATION_TYPES, 'Unknown'])
+  .catch('Unknown');
 
 export const notificationSchema = z.object({
   id: z.string(),

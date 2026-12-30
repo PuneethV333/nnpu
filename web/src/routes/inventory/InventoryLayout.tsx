@@ -17,6 +17,7 @@ const LINKS = [
   { to: '/inventory/categories', label: 'Categories' },
   { to: '/inventory/history', label: 'History' },
   { to: '/inventory/outstanding', label: 'Outstanding' },
+  { to: '/inventory/write-off-requests', label: 'Write-offs' },
 ];
 
 export default function InventoryLayout() {

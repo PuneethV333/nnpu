@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
 import {
   adjustInventory,
+  approveWriteOffRequest,
   createInventoryCategory,
+  createWriteOffRequest,
   createInventoryItem,
   createInventoryLocation,
   deactivateInventoryItem,
@@ -16,6 +18,9 @@ import {
   listInventoryItems,
   listInventoryLocations,
   listInventoryStaff,
+  listMyLabs,
+  listMyWriteOffRequests,
+  listWriteOffRequests,
   listInventoryTransactions,
   listOutstandingIssues,
   moveInventoryFromLocation,
@@ -23,9 +28,11 @@ import {
   purchaseInventory,
   reactivateInventoryItem,
   reactivateInventoryLocation,
+  rejectWriteOffRequest,
   returnInventory,
   sendInventoryBackFromLocation,
   setAccountant,
+  setInventoryLocationInCharge,
   updateInventoryCategory,
   updateInventoryItem,
   updateInventoryLocation,
@@ -34,18 +41,22 @@ import {
 } from '@/src/api/inventory';
 import type {
   AdjustInventoryBody,
+  ApproveWriteOffRequestBody,
   CreateInventoryItemBody,
   CreateInventoryLocationBody,
+  CreateWriteOffRequestBody,
   InventoryItemQuery,
   InventoryTransactionQuery,
   IssueInventoryBody,
   MoveInventoryFromLocationBody,
   PurchaseInventoryBody,
+  RejectWriteOffRequestBody,
   ReturnInventoryBody,
   RoomItemActionBody,
   UpdateInventoryItemBody,
   WriteOffFromLocationBody,
   WriteOffInventoryBody,
+  WriteOffRequestQuery,
 } from '@/src/types/inventory';
 
 /** Admin or an active Teacher whose `isAccountant` flag is set. */
@@ -58,6 +69,12 @@ export const useCanAccessInventory = () => {
 export const useIsInventoryStaff = () => {
   const { user, role } = useAuth();
   return role === 'Teacher' && user?.isAccountant === true;
+};
+
+/** Teacher assigned in charge of at least one room (`/auth/me.isInCharge`). */
+export const useCanAccessInChargeLabs = () => {
+  const { user, role } = useAuth();
+  return role === 'Teacher' && user?.isInCharge === true;
 };
 
 const useInvalidateInventory = () => {
@@ -154,6 +171,36 @@ export const useInventoryLocation = (id: string) => {
     queryKey: ['inventory', 'location', id],
     queryFn: () => getInventoryLocation(id),
     enabled: isAuthenticated && !!id,
+  });
+};
+
+export const useMyLabs = (enabled = true) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'my-labs'],
+    queryFn: listMyLabs,
+    enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useMyWriteOffRequests = (enabled = true) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'my-write-off-requests'],
+    queryFn: listMyWriteOffRequests,
+    enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useWriteOffRequests = (
+  params: WriteOffRequestQuery = {},
+  enabled = true,
+) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'write-off-requests', params],
+    queryFn: () => listWriteOffRequests(params),
+    enabled: isAuthenticated && enabled,
   });
 };
 
@@ -279,4 +326,40 @@ export const useWriteOffInventoryFromLocation = () =>
       locationId: string;
       body: WriteOffFromLocationBody;
     }) => writeOffInventoryFromLocation(locationId, body),
+  );
+
+export const useSetInventoryLocationInCharge = () => {
+  const invalidate = useInvalidateInventory();
+  return useMutation({
+    mutationFn: ({
+      id,
+      inChargeId,
+    }: {
+      id: string;
+      inChargeId: string | null;
+    }) => setInventoryLocationInCharge(id, inChargeId),
+    onSuccess: () => invalidate(),
+  });
+};
+
+export const useCreateWriteOffRequest = () =>
+  useInventoryMutation((body: CreateWriteOffRequestBody) =>
+    createWriteOffRequest(body),
+  );
+
+export const useApproveWriteOffRequest = () =>
+  useInventoryMutation(
+    ({
+      id,
+      body = {},
+    }: {
+      id: string;
+      body?: ApproveWriteOffRequestBody;
+    }) => approveWriteOffRequest(id, body),
+  );
+
+export const useRejectWriteOffRequest = () =>
+  useInventoryMutation(
+    ({ id, body }: { id: string; body: RejectWriteOffRequestBody }) =>
+      rejectWriteOffRequest(id, body),
   );

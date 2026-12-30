@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useGetNotification, useMarkNotificationRead } from '@/src/hooks/useNotifications';
 import { useTabBarClearance } from '@/src/hooks/useTabBarClearance';
 import { CenteredLoader, ErrorState } from '@/components/ui/Feedback';
-import { NOTIFICATION_TYPE_META } from '@/components/notifications/notificationMeta';
+import { notificationMetaFor } from '@/components/notifications/notificationMeta';
 
 const formatFullTimestamp = (d: Date) =>
   `${d.toLocaleDateString('en-IN', {
@@ -32,7 +32,7 @@ const NotificationDetailPage = () => {
     }
   }, [data, markRead]);
 
-  const meta = data ? NOTIFICATION_TYPE_META[data.type] : null;
+  const meta = data ? notificationMetaFor(data.type) : null;
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>

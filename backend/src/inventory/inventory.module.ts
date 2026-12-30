@@ -6,6 +6,7 @@ import { PrismaModule } from '@/prisma/prisma.module';
 import { RedisModule } from '@/redis/redis.module';
 import { InventoryController } from './inventory.controller';
 import { InventoryGuard } from './inventory.guard';
+import { InventoryInChargeGuard } from './inventory-in-charge.guard';
 import { InventoryService } from './inventory.service';
 
 @Module({
@@ -17,7 +18,7 @@ import { InventoryService } from './inventory.service';
     RedisModule,
   ],
   controllers: [InventoryController],
-  providers: [InventoryService, InventoryGuard],
+  providers: [InventoryService, InventoryGuard, InventoryInChargeGuard],
   exports: [InventoryService],
 })
 export class InventoryModule {}

@@ -336,6 +336,22 @@ export default function TabsLayout() {
           title: "Outstanding issues",
         }}
       />
+
+      <Tabs.Screen
+        name="inventory-write-off-requests"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Write-off requests",
+        }}
+      />
+
+      <Tabs.Screen
+        name="my-labs"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "My Labs",
+        }}
+      />
     </Tabs>
   );
 }
