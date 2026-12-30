@@ -93,6 +93,7 @@ export class UsersService {
       select: {
         id: true,
         isLibrarian: true,
+        isAccountant: true,
         details: { select: { name: true } },
         subjectsTaught: { select: { subjectId: true } },
       },
@@ -103,6 +104,7 @@ export class UsersService {
         id: t.id,
         name: t.details?.name ?? null,
         isLibrarian: t.isLibrarian,
+        isAccountant: t.isAccountant,
         // Carried so the picker can mark the teachers who were recorded as
         // teaching the subject being staffed. Without this the subjects captured
         // when a teacher is created would be write-only.

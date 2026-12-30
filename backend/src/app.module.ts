@@ -35,6 +35,7 @@ import { SentryModule } from './sentry/sentry.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { StudentPerformanceModule } from './student-performance/student-performance.module';
 import { LibraryModule } from './library/library.module';
+import { InventoryModule } from './inventory/inventory.module';
 
 @Module({
   imports: [
@@ -270,6 +271,7 @@ import { LibraryModule } from './library/library.module';
     ObservabilityModule,
     StudentPerformanceModule,
     LibraryModule,
+    InventoryModule,
   ],
   controllers: [AppController],
   providers: [
