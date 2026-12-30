@@ -22,6 +22,8 @@ import {
 } from '@/src/hooks/useInventory';
 import { useTabBarClearance } from '@/src/hooks/useTabBarClearance';
 import { friendlyErrorMessage } from '@/src/libs/errorMessage';
+import { formatStudentSection } from '@/src/libs/inventory';
+import { formatRupees } from '@/src/libs/library';
 import type {
   InventoryInChargeRoom,
   InventoryInChargeRoomItem,
@@ -232,6 +234,14 @@ export default function MyLabsScreen() {
                 <Text className="mt-2 text-sm text-gray-700">
                   {request.reason}
                 </Text>
+                {request.proposedFine ? (
+                  <Text className="mt-2 text-xs text-gray-500">
+                    Proposed fine:{' '}
+                    {request.proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+                    {formatStudentSection(request.proposedFine.student.section)} ·{' '}
+                    {formatRupees(request.proposedFine.amount)}
+                  </Text>
+                ) : null}
                 {request.decisionNote ? (
                   <View className="mt-2 rounded-lg bg-gray-50 p-2">
                     <Text className="text-xs text-gray-600">

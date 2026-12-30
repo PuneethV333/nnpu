@@ -100,6 +100,9 @@ const InventoryOutstandingPage = lazy(
 const InventoryWriteOffRequestsPage = lazy(
   () => import('@/routes/inventory/InventoryWriteOffRequestsPage'),
 );
+const InventoryFinesPage = lazy(
+  () => import('@/routes/inventory/InventoryFinesPage'),
+);
 
 const StudentHomePage = lazy(() => import('@/routes/student/StudentHomePage'));
 const StudentAttendancePage = lazy(
@@ -114,6 +117,9 @@ const StudentTimetablePage = lazy(
 );
 const StudentProfilePage = lazy(
   () => import('@/routes/student/StudentProfilePage'),
+);
+const StudentInventoryFinesPage = lazy(
+  () => import('@/routes/student/StudentInventoryFinesPage'),
 );
 
 /** Role-specific page selection for routes shared by more than one role. */
@@ -258,6 +264,7 @@ export default function App() {
                         path="write-off-requests"
                         element={<InventoryWriteOffRequestsPage />}
                       />
+                      <Route path="fines" element={<InventoryFinesPage />} />
                     </Route>
                   </Route>
 
@@ -275,6 +282,13 @@ export default function App() {
                   <Route element={<RequireRole roles={['Admin', 'Student']} />}>
                     <Route path="/fees" element={<FeesRoute />} />
                     <Route path="/timetable" element={<TimetableRoute />} />
+                  </Route>
+
+                  <Route element={<RequireRole roles={['Student']} />}>
+                    <Route
+                      path="/inventory-fines"
+                      element={<StudentInventoryFinesPage />}
+                    />
                   </Route>
 
                   <Route element={<RequireRole roles={['Admin']} />}>

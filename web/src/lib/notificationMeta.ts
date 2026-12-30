@@ -76,6 +76,11 @@ export const NOTIFICATION_META: Record<
     icon: CheckCircle2,
     color: '#16A34A',
   },
+  InventoryFineAdded: {
+    label: 'Inventory fine added',
+    icon: CreditCard,
+    color: '#D97706',
+  },
   Unknown: {
     label: 'Notification',
     icon: Bell,

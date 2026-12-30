@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, RefreshCw, X } from 'lucide-react';
+import { Check, Plus, RefreshCw, X } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -20,8 +20,15 @@ import {
 } from '@/components/ui/Primitives';
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
+import { AddInventoryFineModal } from '@/components/inventory/AddInventoryFineModal';
+import { FineConfirmSummary } from '@/components/inventory/FineStudentSelector';
 import { friendlyErrorMessage } from '@/lib/queryRetry';
-import { formatInventoryDateTime } from '@/lib/inventory';
+import {
+  formatInventoryDateTime,
+  formatStudentSection,
+  inventoryFineStatusTone,
+} from '@/lib/inventory';
+import { formatRupees } from '@/lib/library';
 import type {
   InventoryWriteOffRequest,
   InventoryWriteOffRequestStatus,
@@ -51,6 +58,7 @@ const DecisionModal = ({
   const approve = useApproveWriteOffRequest();
   const reject = useRejectWriteOffRequest();
   const saving = approve.isPending || reject.isPending;
+  const proposedFine = request.proposedFine;
 
   const submit = async () => {
     setError(null);
@@ -66,7 +74,13 @@ const DecisionModal = ({
           body: trimmed ? { note: trimmed } : {},
         });
         onSuccess(
-          `Approved write-off of ${request.quantity} ${request.item.unit} of ${request.item.name}.`,
+          `Approved write-off of ${request.quantity} ${request.item.unit} of ${request.item.name}.${
+            proposedFine
+              ? ` Created a ${formatRupees(proposedFine.amount)} fine for ${
+                  proposedFine.student.name ?? 'student'
+                }.`
+              : ''
+          }`,
         );
       } else {
         await reject.mutateAsync({ id: request.id, body: { note: trimmed } });
@@ -85,7 +99,9 @@ const DecisionModal = ({
       open
       onClose={() => !saving && onClose()}
       title={
-        mode === 'approve' ? 'Approve write-off request' : 'Reject write-off request'
+        mode === 'approve'
+          ? 'Approve write-off request'
+          : 'Reject write-off request'
       }
       subtitle={`${request.location.name} · ${request.quantity} ${request.item.unit} of ${request.item.name}`}
       footer={
@@ -96,9 +112,13 @@ const DecisionModal = ({
           <Button
             variant={mode === 'reject' ? 'danger' : 'primary'}
             loading={saving}
-            onClick={submit}
+            onClick={() => void submit()}
           >
-            {mode === 'approve' ? 'Approve' : 'Reject'}
+            {mode === 'reject'
+              ? 'Reject'
+              : proposedFine
+                ? 'Approve & create fine'
+                : 'Approve'}
           </Button>
         </div>
       }
@@ -117,6 +137,27 @@ const DecisionModal = ({
             Approving writes off {request.quantity} {request.item.unit} from{' '}
             {request.location.name}. Stock is checked again before applying.
           </p>
+        ) : null}
+        {proposedFine ? (
+          mode === 'approve' ? (
+            <>
+              <FineConfirmSummary
+                student={proposedFine.student}
+                amount={proposedFine.amount}
+                note={note.trim() || null}
+              />
+              <p className="text-sm text-muted-foreground">
+                Approving creates this pending fine in the same transaction.
+                The student will be notified.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Proposed fine: {proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+              {formatStudentSection(proposedFine.student.section)} ·{' '}
+              {formatRupees(proposedFine.amount)}
+            </p>
+          )
         ) : null}
         <div>
           <FieldLabel htmlFor="write-off-decision-note">
@@ -151,6 +192,8 @@ export default function InventoryWriteOffRequestsPage() {
     request: InventoryWriteOffRequest;
     mode: 'approve' | 'reject';
   } | null>(null);
+  const [addFineRequest, setAddFineRequest] =
+    useState<InventoryWriteOffRequest | null>(null);
 
   return (
     <div className="space-y-5">
@@ -214,6 +257,9 @@ export default function InventoryWriteOffRequestsPage() {
         <div className="space-y-3">
           {requests.map((request) => {
             const ownRequest = request.requestedBy.id === user?.id;
+            const hasActiveFine = request.fines.some(
+              (fine) => fine.status !== 'Waived',
+            );
             return (
               <Card key={request.id}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -233,6 +279,14 @@ export default function InventoryWriteOffRequestsPage() {
                   />
                 </div>
                 <p className="mt-2 text-sm text-label">{request.reason}</p>
+                {request.proposedFine && request.fines.length === 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Proposed fine:{' '}
+                    {request.proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+                    {formatStudentSection(request.proposedFine.student.section)}{' '}
+                    · {formatRupees(request.proposedFine.amount)}
+                  </p>
+                ) : null}
                 {request.decidedBy ? (
                   <p className="mt-2 text-xs text-muted-foreground">
                     {request.status} by {request.decidedBy.name ?? 'Unknown'}
@@ -241,6 +295,38 @@ export default function InventoryWriteOffRequestsPage() {
                       : ''}
                     {request.decisionNote ? ` — ${request.decisionNote}` : ''}
                   </p>
+                ) : null}
+                {request.fines.length > 0 ? (
+                  <div className="mt-3 space-y-1 border-t border-muted pt-2">
+                    {request.fines.map((fine) => (
+                      <div
+                        key={fine.id}
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="text-muted-foreground">
+                          {fine.student.name ?? 'Unnamed student'} ·{' '}
+                          {formatStudentSection(fine.student.section)} ·{' '}
+                          {formatRupees(fine.amount)}
+                        </span>
+                        <Pill
+                          label={fine.status}
+                          color={inventoryFineStatusTone[fine.status]}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {request.status === 'Approved' && !hasActiveFine ? (
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={Plus}
+                      onClick={() => setAddFineRequest(request)}
+                    >
+                      Fine a student
+                    </Button>
+                  </div>
                 ) : null}
                 {request.status === 'Pending' ? (
                   <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
@@ -267,7 +353,9 @@ export default function InventoryWriteOffRequestsPage() {
                             setDecision({ request, mode: 'approve' })
                           }
                         >
-                          Approve
+                          {request.proposedFine
+                            ? 'Approve & create fine'
+                            : 'Approve'}
                         </Button>
                       </>
                     )}
@@ -281,9 +369,18 @@ export default function InventoryWriteOffRequestsPage() {
 
       {decision ? (
         <DecisionModal
+          key={`${decision.request.id}-${decision.mode}`}
           request={decision.request}
           mode={decision.mode}
           onClose={() => setDecision(null)}
+          onSuccess={(message) => setNotice(message)}
+        />
+      ) : null}
+
+      {addFineRequest ? (
+        <AddInventoryFineModal
+          request={addFineRequest}
+          onClose={() => setAddFineRequest(null)}
           onSuccess={(message) => setNotice(message)}
         />
       ) : null}

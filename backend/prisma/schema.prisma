@@ -51,6 +51,10 @@ model User {
   inventoryRooms      InventoryLocation[]     @relation("InventoryRoomInCharge")
   writeOffsRequested  InventoryWriteOffRequest[] @relation("WriteOffRequestedBy")
   writeOffsDecided    InventoryWriteOffRequest[] @relation("WriteOffDecidedBy")
+  writeOffsFineStudent InventoryWriteOffRequest[] @relation("WriteOffFineStudent")
+  inventoryFines      InventoryFine[]           @relation("InventoryFineStudent")
+  inventoryFinesCreated InventoryFine[]         @relation("InventoryFineCreatedBy")
+  inventoryFinesSettled InventoryFine[]         @relation("InventoryFineSettledBy")
 }
 
 model Auth {
@@ -515,6 +519,7 @@ enum NotificationType {
   InventoryLowStock
   InventoryWriteOffRequested
   InventoryWriteOffDecided
+  InventoryFineAdded
 }
 
 enum Platform {
@@ -837,6 +842,10 @@ model InventoryWriteOffRequest {
   decidedById   String?
   decidedAt     DateTime?
   decisionNote  String?
+  /// Student and whole-rupee fine proposed by the lab in-charge when reporting.
+  /// A real InventoryFine row is only created if an admin approves the report.
+  fineStudentId String?
+  fineAmount    Int?
   requestId     String                @unique
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
@@ -844,14 +853,48 @@ model InventoryWriteOffRequest {
   item          InventoryItem         @relation(fields: [itemId], references: [id])
   requestedBy   User                  @relation("WriteOffRequestedBy", fields: [requestedById], references: [id])
   decidedBy     User?                 @relation("WriteOffDecidedBy", fields: [decidedById], references: [id])
+  fineStudent   User?                 @relation("WriteOffFineStudent", fields: [fineStudentId], references: [id])
+  fines         InventoryFine[]
 
   @@index([locationId, itemId, status])
   @@index([status, createdAt])
   @@index([requestedById])
+  @@index([fineStudentId])
 }
 
 enum WriteOffRequestStatus {
   Pending
   Approved
   Rejected
+}
+
+enum InventoryFineStatus {
+  Pending
+  Paid
+  Waived
+}
+
+/// A fine assigned to a student for an approved write-off report. Rows are
+/// never deleted: a waived fine remains as history and does not block a new
+/// fine for the same report. Whole rupees.
+model InventoryFine {
+  id                String               @id @default(cuid())
+  writeOffRequestId String
+  studentId         String
+  amount            Int
+  status            InventoryFineStatus  @default(Pending)
+  createdById       String
+  settledById       String?
+  settledAt         DateTime?
+  note              String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  writeOffRequest   InventoryWriteOffRequest @relation(fields: [writeOffRequestId], references: [id])
+  student           User                 @relation("InventoryFineStudent", fields: [studentId], references: [id])
+  createdBy         User                 @relation("InventoryFineCreatedBy", fields: [createdById], references: [id])
+  settledBy         User?                @relation("InventoryFineSettledBy", fields: [settledById], references: [id])
+
+  @@unique([writeOffRequestId], map: "InventoryFine_one_active_per_write_off", where: raw("(status <> 'Waived'::\"InventoryFineStatus\")"))
+  @@index([studentId, status])
+  @@index([writeOffRequestId, createdAt])
 }

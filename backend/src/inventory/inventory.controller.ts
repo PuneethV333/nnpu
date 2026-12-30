@@ -35,8 +35,13 @@ import {
   SetAccountantDto,
   SetLocationInChargeDto,
   ApproveWriteOffRequestDto,
+  CreateInventoryFineDto,
   CreateWriteOffRequestDto,
+  InventoryFineQueryDto,
+  InventoryStudentQueryDto,
+  PayInventoryFineDto,
   RejectWriteOffRequestDto,
+  WaiveInventoryFineDto,
   UpdateInventoryCategoryDto,
   UpdateInventoryItemDto,
   UpdateInventoryLocationDto,
@@ -159,7 +164,78 @@ export class InventoryController {
     return this.inventoryService.rejectWriteOffRequest(params.id, dto, user);
   }
 
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('write-off-requests/:id/fine')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Add a student fine to an approved write-off request that has no active fine',
+  })
+  addFineToWriteOffRequest(
+    @Param() params: IdParamDto,
+    @Body() dto: CreateInventoryFineDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.addFineToWriteOffRequest(params.id, dto, user);
+  }
+
+  // ───────────────────────────── fines ─────────────────────────────
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Get('fines')
+  @ApiOperation({
+    summary: 'List student fines created from write-off reports',
+  })
+  listFines(@Query() query: InventoryFineQueryDto) {
+    return this.inventoryService.listFines(query);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('fines/:id/pay')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({ summary: 'Mark a pending inventory fine paid in cash' })
+  payFine(
+    @Param() params: IdParamDto,
+    @Body() dto: PayInventoryFineDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.payFine(params.id, dto, user);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('fines/:id/waive')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Waive a pending inventory fine with a required note',
+  })
+  waiveFine(
+    @Param() params: IdParamDto,
+    @Body() dto: WaiveInventoryFineDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.waiveFine(params.id, dto, user);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Student')
+  @Get('my-fines')
+  @ApiOperation({ summary: "The signed-in student's own inventory fines" })
+  listMyFines(@CurrentUser() user: JwtPayload) {
+    return this.inventoryService.listMyFines(user);
+  }
+
   // ───────────────────────────── lookups ─────────────────────────────
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin', 'Teacher')
+  @Get('students')
+  @ApiOperation({
+    summary:
+      'Search active students available to fine (Admin and Teacher, matching the roster endpoint)',
+  })
+  searchStudents(@Query() query: InventoryStudentQueryDto) {
+    return this.inventoryService.searchStudents(query);
+  }
 
   @UseGuards(JwtAuthGuard, InventoryGuard)
   @Get('staff')

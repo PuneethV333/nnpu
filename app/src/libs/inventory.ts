@@ -1,4 +1,8 @@
-import type { InventoryTransactionType } from '@/src/types/inventory';
+import type {
+  InventoryFineStatus,
+  InventoryFineStudent,
+  InventoryTransactionType,
+} from '@/src/types/inventory';
 
 /**
  * One idempotency id per form session.
@@ -59,4 +63,17 @@ export const transactionTypeTone: Record<InventoryTransactionType, string> = {
   Return: '#0891B2',
   WriteOff: '#DC2626',
   Adjustment: '#D97706',
+};
+
+export const inventoryFineStatusTone: Record<InventoryFineStatus, string> = {
+  Pending: '#D97706',
+  Paid: '#16A34A',
+  Waived: '#6B7280',
+};
+
+export const formatStudentSection = (
+  section: InventoryFineStudent['section'] | null | undefined,
+): string => {
+  if (!section) return 'No class/section';
+  return `${section.className} · ${section.name} · ${section.academicYearLabel}`;
 };

@@ -6,11 +6,14 @@ import {
   Field,
   PrimaryButton,
 } from '@/components/ui/Primitives';
+import { FineConfirmSummary } from '@/components/inventory/FineStudentSelector';
 import {
   useApproveWriteOffRequest,
   useRejectWriteOffRequest,
 } from '@/src/hooks/useInventory';
 import { friendlyErrorMessage } from '@/src/libs/errorMessage';
+import { formatStudentSection } from '@/src/libs/inventory';
+import { formatRupees } from '@/src/libs/library';
 import type { InventoryWriteOffRequest } from '@/src/types/inventory';
 
 export const WriteOffDecisionSheet = ({
@@ -29,6 +32,7 @@ export const WriteOffDecisionSheet = ({
   const approve = useApproveWriteOffRequest();
   const reject = useRejectWriteOffRequest();
   const saving = approve.isPending || reject.isPending;
+  const proposedFine = request.proposedFine;
 
   const submit = async () => {
     setError(null);
@@ -44,7 +48,15 @@ export const WriteOffDecisionSheet = ({
           body: trimmed ? { note: trimmed } : {},
         });
         onSuccess(
-          `Approved write-off of ${request.quantity} ${request.item.unit} of ${request.item.name}.`,
+          `Approved write-off of ${request.quantity} ${request.item.unit} of ${
+            request.item.name
+          }.${
+            proposedFine
+              ? ` Created a ${formatRupees(proposedFine.amount)} fine for ${
+                  proposedFine.student.name ?? 'student'
+                }.`
+              : ''
+          }`,
         );
       } else {
         await reject.mutateAsync({ id: request.id, body: { note: trimmed } });
@@ -77,14 +89,37 @@ export const WriteOffDecisionSheet = ({
           </Banner>
         </View>
       ) : null}
+
       <Text className="mb-3 text-sm text-gray-600">
-        Reported by {request.requestedBy.name ?? 'a teacher'}: “{request.reason}”
+        Reported by {request.requestedBy.name ?? 'a teacher'}: “{request.reason}
+        ”
       </Text>
       {mode === 'approve' ? (
         <Text className="mb-3 text-sm text-gray-600">
           Approving writes off {request.quantity} {request.item.unit} from{' '}
           {request.location.name}. Stock is checked again before applying.
         </Text>
+      ) : null}
+      {proposedFine ? (
+        mode === 'approve' ? (
+          <>
+            <FineConfirmSummary
+              student={proposedFine.student}
+              amount={proposedFine.amount}
+              note={note.trim() || null}
+            />
+            <Text className="text-sm text-gray-600 mb-4">
+              Approving creates this pending fine in the same transaction. The
+              student will be notified.
+            </Text>
+          </>
+        ) : (
+          <Text className="mb-3 text-sm text-gray-600">
+            Proposed fine: {proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+            {formatStudentSection(proposedFine.student.section)} ·{' '}
+            {formatRupees(proposedFine.amount)}
+          </Text>
+        )
       ) : null}
       <Field
         label={mode === 'reject' ? 'Reason for rejection' : 'Note (optional)'}
@@ -99,9 +134,15 @@ export const WriteOffDecisionSheet = ({
         multiline
       />
       <PrimaryButton
-        label={mode === 'approve' ? 'Approve' : 'Reject'}
+        label={
+          mode === 'reject'
+            ? 'Reject'
+            : proposedFine
+              ? 'Approve & create fine'
+              : 'Approve'
+        }
         tone={mode === 'reject' ? 'red' : undefined}
-        onPress={submit}
+        onPress={() => void submit()}
         loading={saving}
         disabled={saving}
       />

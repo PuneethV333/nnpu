@@ -15,7 +15,11 @@ import {
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/Feedback';
 import { WriteOffRequestModal } from '@/components/inventory/WriteOffRequestModal';
 import { friendlyErrorMessage } from '@/lib/queryRetry';
-import { formatInventoryDateTime } from '@/lib/inventory';
+import {
+  formatInventoryDateTime,
+  formatStudentSection,
+} from '@/lib/inventory';
+import { formatRupees } from '@/lib/library';
 import type {
   InventoryInChargeRoom,
   InventoryInChargeRoomItem,
@@ -196,6 +200,13 @@ export default function MyLabsPage() {
                 />
               </div>
               <p className="mt-2 text-sm text-label">{request.reason}</p>
+              {request.proposedFine ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Proposed fine: {request.proposedFine.student.name ?? 'Unnamed student'} ·{' '}
+                  {formatStudentSection(request.proposedFine.student.section)} ·{' '}
+                  {formatRupees(request.proposedFine.amount)}
+                </p>
+              ) : null}
               {request.decisionNote ? (
                 <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
                   Decision note: {request.decisionNote}

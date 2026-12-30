@@ -95,6 +95,12 @@ const SettingsSection = () => {
             onPress: () => router.push("/library-fines"),
             showChevron: true,
           },
+          {
+            icon: "package" as const,
+            label: "Inventory fines",
+            onPress: () => router.push("/inventory-my-fines"),
+            showChevron: true,
+          },
         ]
       : []),
     ...(canManageInventory

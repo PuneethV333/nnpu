@@ -24,14 +24,18 @@ import type {
   AdjustInventoryDto,
   ApproveWriteOffRequestDto,
   CreateInventoryCategoryDto,
+  CreateInventoryFineDto,
   CreateInventoryItemDto,
   CreateInventoryLocationDto,
   CreateWriteOffRequestDto,
+  InventoryFineQueryDto,
   InventoryItemQueryDto,
+  InventoryStudentQueryDto,
   InventorySummaryQueryDto,
   InventoryTransactionQueryDto,
   IssueInventoryDto,
   MoveFromLocationDto,
+  PayInventoryFineDto,
   PlaceInLocationInventoryDto,
   PurchaseInventoryDto,
   RejectWriteOffRequestDto,
@@ -42,6 +46,7 @@ import type {
   UpdateInventoryCategoryDto,
   UpdateInventoryItemDto,
   UpdateInventoryLocationDto,
+  WaiveInventoryFineDto,
   WriteOffFromLocationDto,
   WriteOffInventoryDto,
   WriteOffRequestQueryDto,
@@ -75,6 +80,52 @@ type TransactionRow = Prisma.InventoryTransactionGetPayload<{
   include: typeof transactionInclude;
 }>;
 
+const fineStudentSelect = {
+  id: true,
+  details: { select: { name: true } },
+  auth: { select: { authId: true } },
+  section: {
+    select: {
+      id: true,
+      name: true,
+      class: { select: { name: true } },
+      academicYear: { select: { label: true } },
+    },
+  },
+} satisfies Prisma.UserSelect;
+
+const fineInclude = {
+  student: { select: fineStudentSelect },
+  createdBy: {
+    select: { id: true, details: { select: { name: true } } },
+  },
+  settledBy: {
+    select: { id: true, details: { select: { name: true } } },
+  },
+} satisfies Prisma.InventoryFineInclude;
+
+const fineRequestSelect = {
+  id: true,
+  quantity: true,
+  reason: true,
+  status: true,
+  item: { select: { id: true, name: true, unit: true } },
+  location: { select: { id: true, name: true, type: true } },
+} satisfies Prisma.InventoryWriteOffRequestSelect;
+
+const staffFineInclude = {
+  ...fineInclude,
+  writeOffRequest: { select: fineRequestSelect },
+} satisfies Prisma.InventoryFineInclude;
+
+type FineRow = Prisma.InventoryFineGetPayload<{
+  include: typeof fineInclude;
+}>;
+
+type StaffFineRow = Prisma.InventoryFineGetPayload<{
+  include: typeof staffFineInclude;
+}>;
+
 const writeOffRequestInclude = {
   location: { select: { id: true, name: true, type: true } },
   item: { select: { id: true, name: true, unit: true } },
@@ -83,6 +134,11 @@ const writeOffRequestInclude = {
   },
   decidedBy: {
     select: { id: true, details: { select: { name: true } } },
+  },
+  fineStudent: { select: fineStudentSelect },
+  fines: {
+    include: fineInclude,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   },
 } satisfies Prisma.InventoryWriteOffRequestInclude;
 
@@ -165,6 +221,8 @@ type WriteOffRequestLockRow = {
   status: WriteOffRequestStatus;
   requestedById: string;
   requestId: string;
+  fineStudentId: string | null;
+  fineAmount: number | null;
 };
 
 type LocationHoldingRow = {
@@ -193,6 +251,7 @@ type ActionResult = {
 type ActingUser = {
   userId: string;
   role: string;
+  isActive: boolean;
 };
 
 type IdClient = Pick<
@@ -217,7 +276,11 @@ export class InventoryService {
       userRef,
       'user not found',
     );
-    return { userId: identity.userId, role: identity.role };
+    return {
+      userId: identity.userId,
+      role: identity.role,
+      isActive: identity.isActive,
+    };
   }
 
   private isUniqueError(error: unknown): boolean {
@@ -286,6 +349,66 @@ export class InventoryService {
       ...row,
       remainingQuantity:
         row.type === 'Issue' ? -row.delta - row.returnedQuantity : null,
+    };
+  }
+
+  private toFineView(row: FineRow) {
+    return {
+      id: row.id,
+      writeOffRequestId: row.writeOffRequestId,
+      studentId: row.studentId,
+      amount: row.amount,
+      status: row.status,
+      note: row.note,
+      createdById: row.createdById,
+      settledById: row.settledById,
+      settledAt: row.settledAt,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      student: {
+        id: row.student.id,
+        authId: row.student.auth?.authId ?? null,
+        name: row.student.details?.name ?? null,
+        section: row.student.section
+          ? {
+              id: row.student.section.id,
+              name: row.student.section.name,
+              className: row.student.section.class.name,
+              academicYearLabel: row.student.section.academicYear.label,
+            }
+          : null,
+      },
+      createdBy: {
+        id: row.createdBy.id,
+        name: row.createdBy.details?.name ?? null,
+      },
+      settledBy: row.settledBy
+        ? {
+            id: row.settledBy.id,
+            name: row.settledBy.details?.name ?? null,
+          }
+        : null,
+    };
+  }
+
+  private toStaffFineView(row: StaffFineRow) {
+    return {
+      ...this.toFineView(row),
+      writeOffRequest: row.writeOffRequest,
+    };
+  }
+
+  private toMyFineView(row: StaffFineRow) {
+    return {
+      id: row.id,
+      writeOffRequestId: row.writeOffRequestId,
+      amount: row.amount,
+      status: row.status,
+      note: row.note,
+      settledAt: row.settledAt,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      writeOffRequest: row.writeOffRequest,
     };
   }
 
@@ -1272,6 +1395,8 @@ export class InventoryService {
       itemId: string;
       quantity: number;
       reason: string;
+      fineStudentId: string | null;
+      fineAmount: number | null;
     },
     params: {
       actorId: string;
@@ -1279,6 +1404,8 @@ export class InventoryService {
       itemId: string;
       quantity: number;
       reason: string;
+      fineStudentId: string | null;
+      fineAmount: number | null;
     },
   ): boolean {
     return (
@@ -1286,8 +1413,47 @@ export class InventoryService {
       row.locationId === params.locationId &&
       row.itemId === params.itemId &&
       row.quantity === params.quantity &&
-      row.reason.trim() === params.reason.trim()
+      row.reason.trim() === params.reason.trim() &&
+      row.fineStudentId === params.fineStudentId &&
+      row.fineAmount === params.fineAmount
     );
+  }
+
+  private toProposedFineView(row: {
+    fineStudentId: string | null;
+    fineAmount: number | null;
+    fineStudent: {
+      id: string;
+      details: { name: string | null } | null;
+      auth: { authId: string } | null;
+      section: {
+        id: string;
+        name: string;
+        class: { name: string };
+        academicYear: { label: string };
+      } | null;
+    } | null;
+  }) {
+    if (!row.fineStudentId || !row.fineAmount || !row.fineStudent) {
+      return null;
+    }
+    return {
+      studentId: row.fineStudentId,
+      amount: row.fineAmount,
+      student: {
+        userId: row.fineStudent.id,
+        authId: row.fineStudent.auth?.authId ?? null,
+        name: row.fineStudent.details?.name ?? null,
+        section: row.fineStudent.section
+          ? {
+              id: row.fineStudent.section.id,
+              name: row.fineStudent.section.name,
+              className: row.fineStudent.section.class.name,
+              academicYearLabel: row.fineStudent.section.academicYear.label,
+            }
+          : null,
+      },
+    };
   }
 
   private toInChargeRequestView(row: {
@@ -1301,8 +1467,21 @@ export class InventoryService {
     decidedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
+    fineStudentId: string | null;
+    fineAmount: number | null;
     location: { id: string; name: string; type: InventoryLocationType };
     item: { id: string; name: string; unit: string };
+    fineStudent: {
+      id: string;
+      details: { name: string | null } | null;
+      auth: { authId: string } | null;
+      section: {
+        id: string;
+        name: string;
+        class: { name: string };
+        academicYear: { label: string };
+      } | null;
+    } | null;
   }) {
     return {
       id: row.id,
@@ -1317,31 +1496,11 @@ export class InventoryService {
       decidedAt: row.decidedAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      proposedFine: this.toProposedFineView(row),
     };
   }
 
-  private toApproverRequestView(row: {
-    id: string;
-    locationId: string;
-    itemId: string;
-    quantity: number;
-    reason: string;
-    status: WriteOffRequestStatus;
-    decisionNote: string | null;
-    decidedAt: Date | null;
-    createdAt: Date;
-    updatedAt: Date;
-    location: { id: string; name: string; type: InventoryLocationType };
-    item: { id: string; name: string; unit: string };
-    requestedBy: {
-      id: string;
-      details: { name: string | null } | null;
-    };
-    decidedBy: {
-      id: string;
-      details: { name: string | null } | null;
-    } | null;
-  }) {
+  private toApproverRequestView(row: WriteOffRequestRow) {
     return {
       ...this.toInChargeRequestView(row),
       requestedBy: {
@@ -1354,6 +1513,7 @@ export class InventoryService {
             name: row.decidedBy.details?.name ?? null,
           }
         : null,
+      fines: row.fines.map((fine) => this.toFineView(fine)),
     };
   }
 
@@ -1434,6 +1594,58 @@ export class InventoryService {
     }
   }
 
+  private assertFineAmount(amount: number): void {
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new BadRequestException(
+        'Fine amount must be a positive whole number of rupees',
+      );
+    }
+  }
+
+  private async assertActiveStudent(
+    tx: Prisma.TransactionClient,
+    studentId: string,
+  ): Promise<{ id: string }> {
+    const rows = await tx.$queryRaw<
+      Array<{ id: string; role: string; isActive: boolean }>
+    >(Prisma.sql`
+      SELECT "id", "role", "isActive"
+      FROM "User"
+      WHERE "id" = ${studentId}
+      FOR SHARE
+    `);
+    const student = rows[0];
+    if (!student) throw new NotFoundException('Student not found');
+    if (student.role !== 'Student' || !student.isActive) {
+      throw new BadRequestException('Only an active student can be fined');
+    }
+    return { id: student.id };
+  }
+
+  private async notifyFineAdded(params: {
+    fineId: string;
+    writeOffRequestId: string;
+    studentId: string;
+    amount: number;
+  }): Promise<void> {
+    try {
+      await this.notifications.notifyUsers(
+        [params.studentId],
+        NotificationType.InventoryFineAdded,
+        'Inventory fine added',
+        `An inventory fine of ₹${params.amount} was added for a write-off report.`,
+        {
+          inventoryFineId: params.fineId,
+          writeOffRequestId: params.writeOffRequestId,
+        },
+      );
+    } catch (err) {
+      this.logger.warn(
+        `[inventory] fine notification failed fine=${params.fineId}: ${String(err)}`,
+      );
+    }
+  }
+
   private async findWriteOffRequestByRequestId(requestId: string) {
     return this.prisma.inventoryWriteOffRequest.findUnique({
       where: { requestId },
@@ -1449,6 +1661,8 @@ export class InventoryService {
       itemId: string;
       quantity: number;
       reason: string;
+      fineStudentId: string | null;
+      fineAmount: number | null;
     },
   ) {
     const existing = await this.findWriteOffRequestByRequestId(requestId);
@@ -1530,12 +1744,17 @@ export class InventoryService {
   async createWriteOffRequest(userRef: UserRef, dto: CreateWriteOffRequestDto) {
     const actor = await this.resolveActingUser(userRef);
     const reason = this.requiredNote(dto.reason);
+    if (dto.fine) this.assertFineAmount(dto.fine.amount);
+    const fineStudentId = dto.fine?.studentId ?? null;
+    const fineAmount = dto.fine?.amount ?? null;
     const params = {
       actorId: actor.userId,
       locationId: dto.locationId,
       itemId: dto.itemId,
       quantity: dto.quantity,
       reason,
+      fineStudentId,
+      fineAmount,
     };
 
     let created = false;
@@ -1568,6 +1787,10 @@ export class InventoryService {
         });
         if (!item) throw new NotFoundException('Item not found');
 
+        if (fineStudentId) {
+          await this.assertActiveStudent(tx, fineStudentId);
+        }
+
         const held = await this.roomHeldQuantity(
           tx,
           dto.locationId,
@@ -1596,6 +1819,8 @@ export class InventoryService {
             reason,
             requestedById: actor.userId,
             requestId: dto.requestId,
+            fineStudentId,
+            fineAmount,
           },
           include: writeOffRequestInclude,
         });
@@ -1672,81 +1897,369 @@ export class InventoryService {
     },
   ) {
     const actor = await this.resolveActingUser(userRef);
-    const request = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<WriteOffRequestLockRow[]>(Prisma.sql`
-        SELECT
-          "id",
-          "locationId",
-          "itemId",
-          "quantity",
-          "reason",
-          "status",
-          "requestedById",
-          "requestId"
-        FROM "InventoryWriteOffRequest"
-        WHERE "id" = ${requestId}
-        FOR UPDATE
-      `);
-      const row = locked[0];
-      if (!row) throw new NotFoundException('Write-off request not found');
-      if (row.status !== WriteOffRequestStatus.Pending) {
-        throw new ConflictException(
-          'Write-off request has already been decided',
-        );
-      }
-      if (row.requestedById === actor.userId) {
-        throw new ForbiddenException(
-          'You cannot decide your own write-off request',
-        );
-      }
-
-      if (decision.status === WriteOffRequestStatus.Approved) {
-        const locations = await this.lockLocations(tx, [row.locationId]);
-        if (!locations.has(row.locationId)) {
-          throw new NotFoundException('Location not found');
+    let createdFine: { id: string; studentId: string; amount: number } | null;
+    try {
+      createdFine = await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<WriteOffRequestLockRow[]>(Prisma.sql`
+          SELECT
+            "id",
+            "locationId",
+            "itemId",
+            "quantity",
+            "reason",
+            "status",
+            "requestedById",
+            "requestId",
+            "fineStudentId",
+            "fineAmount"
+          FROM "InventoryWriteOffRequest"
+          WHERE "id" = ${requestId}
+          FOR UPDATE
+        `);
+        const row = locked[0];
+        if (!row) throw new NotFoundException('Write-off request not found');
+        if (row.status !== WriteOffRequestStatus.Pending) {
+          throw new ConflictException(
+            'Write-off request has already been decided',
+          );
         }
-        const ledgerRequestId = `writeoff-request-${row.id}`;
-        const fingerprint = this.requestFingerprint({
-          action: 'RoomWriteOffApproval',
-          requestId: row.id,
-          locationId: row.locationId,
-          itemId: row.itemId,
-          quantity: row.quantity,
-        });
-        await this.applyRoomWriteOffLocked(tx, {
-          actor,
-          locationId: row.locationId,
-          itemId: row.itemId,
-          quantity: row.quantity,
-          note: decision.note ?? row.reason,
-          requestId: ledgerRequestId,
-          fingerprint,
-        });
-      }
+        if (row.requestedById === actor.userId) {
+          throw new ForbiddenException(
+            'You cannot decide your own write-off request',
+          );
+        }
 
-      await tx.inventoryWriteOffRequest.update({
-        where: { id: row.id },
-        data: {
-          status: decision.status,
-          decidedById: actor.userId,
-          decidedAt: new Date(),
-          decisionNote: decision.note,
-        },
+        const proposedFine =
+          row.fineStudentId && row.fineAmount
+            ? { studentId: row.fineStudentId, amount: row.fineAmount }
+            : null;
+        if (decision.status === WriteOffRequestStatus.Approved) {
+          if (proposedFine) {
+            this.assertFineAmount(proposedFine.amount);
+            await this.assertActiveStudent(tx, proposedFine.studentId);
+          }
+          const locations = await this.lockLocations(tx, [row.locationId]);
+          if (!locations.has(row.locationId)) {
+            throw new NotFoundException('Location not found');
+          }
+          const ledgerRequestId = `writeoff-request-${row.id}`;
+          const fingerprint = this.requestFingerprint({
+            action: 'RoomWriteOffApproval',
+            requestId: row.id,
+            locationId: row.locationId,
+            itemId: row.itemId,
+            quantity: row.quantity,
+          });
+          await this.applyRoomWriteOffLocked(tx, {
+            actor,
+            locationId: row.locationId,
+            itemId: row.itemId,
+            quantity: row.quantity,
+            note: decision.note ?? row.reason,
+            requestId: ledgerRequestId,
+            fingerprint,
+          });
+        }
+
+        await tx.inventoryWriteOffRequest.update({
+          where: { id: row.id },
+          data: {
+            status: decision.status,
+            decidedById: actor.userId,
+            decidedAt: new Date(),
+            decisionNote: decision.note,
+          },
+        });
+
+        if (
+          decision.status === WriteOffRequestStatus.Approved &&
+          proposedFine
+        ) {
+          return tx.inventoryFine.create({
+            data: {
+              writeOffRequestId: row.id,
+              studentId: proposedFine.studentId,
+              amount: proposedFine.amount,
+              createdById: actor.userId,
+            },
+            select: { id: true, studentId: true, amount: true },
+          });
+        }
+
+        return null;
       });
-      return row;
-    });
+    } catch (err) {
+      if (this.isUniqueError(err)) {
+        throw new ConflictException(
+          'This write-off request already has an active fine',
+        );
+      }
+      throw err;
+    }
 
     const row = await this.getWriteOffRequestRow(requestId);
     await this.notifyWriteOffDecision({
       requestId: row.id,
       requesterId: row.requestedById,
       status: decision.status,
-      quantity: request.quantity,
+      quantity: row.quantity,
       itemName: row.item.name,
       unit: row.item.unit,
       locationName: row.location.name,
     });
+    if (createdFine) {
+      await this.notifyFineAdded({
+        fineId: createdFine.id,
+        writeOffRequestId: row.id,
+        studentId: createdFine.studentId,
+        amount: createdFine.amount,
+      });
+    }
     return this.toApproverRequestView(row);
+  }
+
+  // ───────────────────────────── fines ─────────────────────────────
+
+  async searchStudents(query: InventoryStudentQueryDto) {
+    const search = query.search?.trim();
+    const rows = await this.prisma.user.findMany({
+      where: {
+        role: 'Student',
+        isActive: true,
+        ...(search
+          ? {
+              OR: [
+                {
+                  details: {
+                    name: { contains: search, mode: 'insensitive' },
+                  },
+                },
+                {
+                  auth: {
+                    authId: { contains: search, mode: 'insensitive' },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        details: { select: { name: true } },
+        auth: { select: { authId: true } },
+        section: {
+          select: {
+            id: true,
+            name: true,
+            class: { select: { name: true } },
+            academicYear: { select: { label: true } },
+          },
+        },
+      },
+      orderBy: [
+        { details: { name: 'asc' } },
+        { auth: { authId: 'asc' } },
+        { id: 'asc' },
+      ],
+      take: 20,
+    });
+    return rows.map((row) => ({
+      userId: row.id,
+      authId: row.auth?.authId ?? null,
+      name: row.details?.name ?? null,
+      section: row.section
+        ? {
+            id: row.section.id,
+            name: row.section.name,
+            className: row.section.class.name,
+            academicYearLabel: row.section.academicYear.label,
+          }
+        : null,
+    }));
+  }
+
+  async addFineToWriteOffRequest(
+    requestId: string,
+    dto: CreateInventoryFineDto,
+    userRef: UserRef,
+  ) {
+    const actor = await this.resolveActingUser(userRef);
+    this.assertFineAmount(dto.amount);
+    let fine: StaffFineRow;
+    try {
+      fine = await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<
+          Array<{ id: string; status: WriteOffRequestStatus }>
+        >(Prisma.sql`
+          SELECT "id", "status"
+          FROM "InventoryWriteOffRequest"
+          WHERE "id" = ${requestId}
+          FOR UPDATE
+        `);
+        const row = locked[0];
+        if (!row) throw new NotFoundException('Write-off request not found');
+        if (row.status !== WriteOffRequestStatus.Approved) {
+          throw new ConflictException(
+            'Only approved write-off requests can be fined',
+          );
+        }
+        const existing = await tx.inventoryFine.findFirst({
+          where: {
+            writeOffRequestId: requestId,
+            status: { not: 'Waived' },
+          },
+          select: { id: true },
+        });
+        if (existing) {
+          throw new ConflictException(
+            'This write-off request already has an active fine',
+          );
+        }
+        await this.assertActiveStudent(tx, dto.studentId);
+        return tx.inventoryFine.create({
+          data: {
+            writeOffRequestId: requestId,
+            studentId: dto.studentId,
+            amount: dto.amount,
+            createdById: actor.userId,
+          },
+          include: staffFineInclude,
+        });
+      });
+    } catch (err) {
+      if (this.isUniqueError(err)) {
+        throw new ConflictException(
+          'This write-off request already has an active fine',
+        );
+      }
+      throw err;
+    }
+
+    await this.notifyFineAdded({
+      fineId: fine.id,
+      writeOffRequestId: requestId,
+      studentId: fine.studentId,
+      amount: fine.amount,
+    });
+    return this.toStaffFineView(fine);
+  }
+
+  async listFines(query: InventoryFineQueryDto = {}) {
+    const where: Prisma.InventoryFineWhereInput = {};
+    if (query.status) where.status = query.status;
+    const [rows, due] = await Promise.all([
+      this.prisma.inventoryFine.findMany({
+        where,
+        include: staffFineInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.inventoryFine.aggregate({
+        where: { status: 'Pending' },
+        _sum: { amount: true },
+      }),
+    ]);
+    return {
+      items: rows.map((row) => this.toStaffFineView(row)),
+      totalDue: due._sum.amount ?? 0,
+    };
+  }
+
+  async listMyFines(userRef: UserRef) {
+    const actor = await this.resolveActingUser(userRef);
+    if (actor.role !== 'Student' || !actor.isActive) {
+      throw new ForbiddenException('Student access required');
+    }
+    const [rows, due] = await Promise.all([
+      this.prisma.inventoryFine.findMany({
+        where: { studentId: actor.userId },
+        include: staffFineInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.inventoryFine.aggregate({
+        where: { studentId: actor.userId, status: 'Pending' },
+        _sum: { amount: true },
+      }),
+    ]);
+    return {
+      items: rows.map((row) => this.toMyFineView(row)),
+      totalDue: due._sum.amount ?? 0,
+    };
+  }
+
+  async payFine(fineId: string, dto: PayInventoryFineDto, userRef: UserRef) {
+    const actor = await this.resolveActingUser(userRef);
+    const note = this.optionalText(dto.note);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const fine = await tx.inventoryFine.findUnique({
+        where: { id: fineId },
+        select: { id: true, status: true },
+      });
+      if (!fine) throw new NotFoundException('Fine not found');
+      if (fine.status !== 'Pending') {
+        throw new ConflictException(
+          `Fine is already ${fine.status.toLowerCase()}`,
+        );
+      }
+      const result = await tx.inventoryFine.updateMany({
+        where: { id: fineId, status: 'Pending' },
+        data: {
+          status: 'Paid',
+          settledById: actor.userId,
+          settledAt: new Date(),
+          ...(note ? { note } : {}),
+        },
+      });
+      if (result.count !== 1) {
+        throw new ConflictException('Fine has already been settled');
+      }
+      const settled = await tx.inventoryFine.findUnique({
+        where: { id: fineId },
+        include: staffFineInclude,
+      });
+      if (!settled) throw new NotFoundException('Fine not found');
+      return settled;
+    });
+    return this.toStaffFineView(updated);
+  }
+
+  async waiveFine(
+    fineId: string,
+    dto: WaiveInventoryFineDto,
+    userRef: UserRef,
+  ) {
+    const note = this.requiredNote(dto.note);
+    const actor = await this.resolveActingUser(userRef);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const fine = await tx.inventoryFine.findUnique({
+        where: { id: fineId },
+        select: { id: true, status: true },
+      });
+      if (!fine) throw new NotFoundException('Fine not found');
+      if (fine.status !== 'Pending') {
+        throw new ConflictException(
+          `Fine is already ${fine.status.toLowerCase()}`,
+        );
+      }
+      const result = await tx.inventoryFine.updateMany({
+        where: { id: fineId, status: 'Pending' },
+        data: {
+          status: 'Waived',
+          settledById: actor.userId,
+          settledAt: new Date(),
+          note,
+        },
+      });
+      if (result.count !== 1) {
+        throw new ConflictException('Fine has already been settled');
+      }
+      const settled = await tx.inventoryFine.findUnique({
+        where: { id: fineId },
+        include: staffFineInclude,
+      });
+      if (!settled) throw new NotFoundException('Fine not found');
+      return settled;
+    });
+    return this.toStaffFineView(updated);
   }
 
   // ───────────────────────────── categories ─────────────────────────────

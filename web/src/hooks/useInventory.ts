@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
 import {
   adjustInventory,
+  addInventoryFineToWriteOffRequest,
   approveWriteOffRequest,
   createInventoryCategory,
   createWriteOffRequest,
@@ -15,45 +16,55 @@ import {
   getInventorySummary,
   issueInventory,
   listInventoryCategories,
+  listInventoryFines,
   listInventoryItems,
   listInventoryLocations,
   listInventoryStaff,
+  listMyInventoryFines,
   listMyLabs,
   listMyWriteOffRequests,
   listWriteOffRequests,
   listInventoryTransactions,
   listOutstandingIssues,
   moveInventoryFromLocation,
+  payInventoryFine,
   placeInventoryInLocation,
   purchaseInventory,
   reactivateInventoryItem,
   reactivateInventoryLocation,
   rejectWriteOffRequest,
   returnInventory,
+  searchInventoryStudents,
   sendInventoryBackFromLocation,
   setAccountant,
   setInventoryLocationInCharge,
   updateInventoryCategory,
   updateInventoryItem,
   updateInventoryLocation,
+  waiveInventoryFine,
   writeOffInventory,
   writeOffInventoryFromLocation,
 } from '@/api/inventory';
 import type {
   AdjustInventoryBody,
   ApproveWriteOffRequestBody,
+  CreateInventoryFineBody,
   CreateInventoryItemBody,
   CreateInventoryLocationBody,
   CreateWriteOffRequestBody,
+  InventoryFineQuery,
   InventoryItemQuery,
+  InventoryStudentQuery,
   InventoryTransactionQuery,
   IssueInventoryBody,
   MoveInventoryFromLocationBody,
+  PayInventoryFineBody,
   PurchaseInventoryBody,
   RejectWriteOffRequestBody,
   ReturnInventoryBody,
   RoomItemActionBody,
   UpdateInventoryItemBody,
+  WaiveInventoryFineBody,
   WriteOffFromLocationBody,
   WriteOffInventoryBody,
   WriteOffRequestQuery,
@@ -195,6 +206,39 @@ export const useWriteOffRequests = (
   return useQuery({
     queryKey: ['inventory', 'write-off-requests', params],
     queryFn: () => listWriteOffRequests(params),
+    enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useSearchInventoryStudents = (
+  params: InventoryStudentQuery,
+  enabled = true,
+) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'students', params],
+    queryFn: () => searchInventoryStudents(params),
+    enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useInventoryFines = (
+  params: InventoryFineQuery = {},
+  enabled = true,
+) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'fines', params],
+    queryFn: () => listInventoryFines(params),
+    enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useMyInventoryFines = (enabled = true) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'my-fines'],
+    queryFn: listMyInventoryFines,
     enabled: isAuthenticated && enabled,
   });
 };
@@ -365,4 +409,22 @@ export const useRejectWriteOffRequest = () =>
   useInventoryMutation(
     ({ id, body }: { id: string; body: RejectWriteOffRequestBody }) =>
       rejectWriteOffRequest(id, body),
+  );
+
+export const useAddInventoryFine = () =>
+  useInventoryMutation(
+    ({ id, body }: { id: string; body: CreateInventoryFineBody }) =>
+      addInventoryFineToWriteOffRequest(id, body),
+  );
+
+export const usePayInventoryFine = () =>
+  useInventoryMutation(
+    ({ id, body = {} }: { id: string; body?: PayInventoryFineBody }) =>
+      payInventoryFine(id, body),
+  );
+
+export const useWaiveInventoryFine = () =>
+  useInventoryMutation(
+    ({ id, body }: { id: string; body: WaiveInventoryFineBody }) =>
+      waiveInventoryFine(id, body),
   );
