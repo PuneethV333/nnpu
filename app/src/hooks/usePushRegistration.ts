@@ -16,6 +16,7 @@ const LIBRARY_PUSH_TYPES = [
   'BookOverdue',
   'BookReservationReady',
   'LibraryFineAdded',
+  'InventoryLowStock',
 ] as const;
 
 type LibraryPushType = (typeof LIBRARY_PUSH_TYPES)[number];
@@ -29,6 +30,7 @@ const pickString = (value: unknown): string =>
 type PushPayload = {
   data: Record<string, unknown> | undefined;
   canManageLibrary: boolean;
+  canManageInventory: boolean;
 };
 
 /**
@@ -40,9 +42,14 @@ type PushPayload = {
 export const resolvePushRoute = ({
   data,
   canManageLibrary,
+  canManageInventory,
 }: PushPayload): Href => {
   const type = pickString(data?.type);
   if (!isLibraryPushType(type)) return '/notification';
+
+  if (type === 'InventoryLowStock') {
+    return canManageInventory ? '/inventory' : '/notification';
+  }
 
   if (type === 'BookReservationReady') {
     const reservationId = pickString(data?.reservationId);
@@ -92,6 +99,9 @@ export const usePushRegistration = () => {
 
   const canManageLibrary =
     role === 'Teacher' && user?.isLibrarian === true;
+  const canManageInventory =
+    role === 'Admin' ||
+    (role === 'Teacher' && user?.isAccountant === true);
 
   // Guards against a second in-flight registration while one is still running
   // (React 18 strict mode double-invokes effects in dev).
@@ -168,10 +178,11 @@ export const usePushRegistration = () => {
         resolvePushRoute({
           data: request.content.data,
           canManageLibrary,
+          canManageInventory,
         }),
       );
     },
-    [router, canManageLibrary],
+    [router, canManageLibrary, canManageInventory],
   );
 
   // Tap while the app is running (foreground or backgrounded). Scoped to this

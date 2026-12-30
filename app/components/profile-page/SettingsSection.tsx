@@ -10,6 +10,9 @@ const SettingsSection = () => {
   const isAdmin = role === 'Admin';
   const canManageLibrary =
     role === 'Teacher' && user?.isLibrarian === true;
+  const canManageInventory =
+    role === 'Admin' ||
+    (role === 'Teacher' && user?.isAccountant === true);
   const canBorrow = role === 'Student';
 
   const handleLogout = () => {
@@ -43,7 +46,8 @@ const SettingsSection = () => {
       | "briefcase"
       | "book-open"
       | "bookmark"
-      | "credit-card";
+      | "credit-card"
+      | "package";
     label: string;
     onPress: () => void;
     danger?: boolean;
@@ -86,6 +90,16 @@ const SettingsSection = () => {
             icon: "credit-card" as const,
             label: "Library fines",
             onPress: () => router.push("/library-fines"),
+            showChevron: true,
+          },
+        ]
+      : []),
+    ...(canManageInventory
+      ? [
+          {
+            icon: "package" as const,
+            label: "Inventory",
+            onPress: () => router.push("/inventory"),
             showChevron: true,
           },
         ]

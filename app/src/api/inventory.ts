@@ -1,0 +1,136 @@
+import { api } from './client';
+import {
+  inventoryCategoryArraySchema,
+  inventoryCategorySchema,
+  inventoryItemPageSchema,
+  inventoryItemSchema,
+  inventoryStaffArraySchema,
+  inventorySummarySchema,
+  inventoryTransactionArraySchema,
+  inventoryTransactionPageSchema,
+  inventoryTransactionSchema,
+  setAccountantResponseSchema,
+  type AdjustInventoryBody,
+  type CreateInventoryItemBody,
+  type InventoryItemQuery,
+  type InventorySummary,
+  type InventoryTransactionQuery,
+  type IssueInventoryBody,
+  type PurchaseInventoryBody,
+  type ReturnInventoryBody,
+  type UpdateInventoryItemBody,
+  type WriteOffInventoryBody,
+} from '@/src/types/inventory';
+import { deleteResponseSchema } from '@/src/types/library';
+
+const cleanParams = (params: object): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(params).filter(
+      ([, value]) => value !== undefined && value !== null && value !== '',
+    ),
+  );
+
+export const listInventoryCategories = async () =>
+  inventoryCategoryArraySchema.parse(
+    (await api.get('/inventory/categories')).data,
+  );
+
+export const createInventoryCategory = async (name: string) =>
+  inventoryCategorySchema.parse(
+    (await api.post('/inventory/categories', { name })).data,
+  );
+
+export const updateInventoryCategory = async (id: string, name: string) =>
+  inventoryCategorySchema.parse(
+    (await api.patch(`/inventory/categories/${id}`, { name })).data,
+  );
+
+export const deleteInventoryCategory = async (id: string) =>
+  deleteResponseSchema.parse(
+    (await api.delete(`/inventory/categories/${id}`)).data,
+  );
+
+export const listInventoryItems = async (params: InventoryItemQuery = {}) =>
+  inventoryItemPageSchema.parse(
+    (await api.get('/inventory/items', { params: cleanParams(params) })).data,
+  );
+
+export const getInventoryItem = async (id: string) =>
+  inventoryItemSchema.parse((await api.get(`/inventory/items/${id}`)).data);
+
+export const createInventoryItem = async (body: CreateInventoryItemBody) =>
+  inventoryItemSchema.parse((await api.post('/inventory/items', body)).data);
+
+export const updateInventoryItem = async (
+  id: string,
+  body: UpdateInventoryItemBody,
+) =>
+  inventoryItemSchema.parse(
+    (await api.patch(`/inventory/items/${id}`, body)).data,
+  );
+
+export const deactivateInventoryItem = async (id: string) =>
+  inventoryItemSchema.parse(
+    (await api.patch(`/inventory/items/${id}/deactivate`)).data,
+  );
+
+export const reactivateInventoryItem = async (id: string) =>
+  inventoryItemSchema.parse(
+    (await api.patch(`/inventory/items/${id}/reactivate`)).data,
+  );
+
+export const purchaseInventory = async (body: PurchaseInventoryBody) =>
+  inventoryTransactionSchema.parse(
+    (await api.post('/inventory/transactions/purchase', body)).data,
+  );
+
+export const issueInventory = async (body: IssueInventoryBody) =>
+  inventoryTransactionSchema.parse(
+    (await api.post('/inventory/transactions/issue', body)).data,
+  );
+
+export const returnInventory = async (body: ReturnInventoryBody) =>
+  inventoryTransactionSchema.parse(
+    (await api.post('/inventory/transactions/return', body)).data,
+  );
+
+export const writeOffInventory = async (body: WriteOffInventoryBody) =>
+  inventoryTransactionSchema.parse(
+    (await api.post('/inventory/transactions/write-off', body)).data,
+  );
+
+export const adjustInventory = async (body: AdjustInventoryBody) =>
+  inventoryTransactionSchema.parse(
+    (await api.post('/inventory/transactions/adjust', body)).data,
+  );
+
+export const listInventoryTransactions = async (
+  params: InventoryTransactionQuery = {},
+) =>
+  inventoryTransactionPageSchema.parse(
+    (
+      await api.get('/inventory/transactions', {
+        params: cleanParams(params),
+      })
+    ).data,
+  );
+
+export const listOutstandingIssues = async () =>
+  inventoryTransactionArraySchema.parse(
+    (await api.get('/inventory/outstanding')).data,
+  );
+
+export const getInventorySummary = async (
+  params: { from?: string; to?: string } = {},
+): Promise<InventorySummary> =>
+  inventorySummarySchema.parse(
+    (await api.get('/inventory/summary', { params: cleanParams(params) })).data,
+  );
+
+export const listInventoryStaff = async () =>
+  inventoryStaffArraySchema.parse((await api.get('/inventory/staff')).data);
+
+export const setAccountant = async (userId: string, isAccountant: boolean) =>
+  setAccountantResponseSchema.parse(
+    (await api.patch(`/inventory/accountants/${userId}`, { isAccountant })).data,
+  );
