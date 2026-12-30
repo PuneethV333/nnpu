@@ -1,4 +1,4 @@
-# School Management System for NNPU
+# College Management System for NNPU
 
 This file orients an AI coding agent (or a new contributor) to how this
 codebase is actually built. It reflects real decisions made during
