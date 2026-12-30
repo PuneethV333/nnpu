@@ -17,6 +17,7 @@ import {
   useSetLibrarian,
   useUpdatePolicy,
 } from '@/hooks/useLibrary';
+import { useSetAccountant } from '@/hooks/useInventory';
 import {
   Banner,
   Button,
@@ -299,6 +300,7 @@ export default function LibraryPoliciesPage() {
       </section>
 
       <LibrarianAccessSection />
+      <AccountantAccessSection />
 
       <Modal
         open={!!form}
@@ -640,6 +642,198 @@ function LibrarianAccessSection() {
           own fines — another librarian must do either. Access is derived from
           the teacher’s account, so revoking it takes effect as soon as their
           next request is checked.
+        </p>
+      </Card>
+    </section>
+  );
+}
+
+function AccountantAccessSection() {
+  const teachersQuery = useGetTeachers();
+  const setAccountant = useSetAccountant();
+  const teachers = useMemo(
+    () => teachersQuery.data ?? [],
+    [teachersQuery.data],
+  );
+  const [pendingTeacherId, setPendingTeacherId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{
+    teacherId: string;
+    name: string;
+    grant: boolean;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const submit = () => {
+    if (!confirm) return;
+    setError(null);
+    setPendingTeacherId(confirm.teacherId);
+    setAccountant.mutate(
+      { userId: confirm.teacherId, isAccountant: confirm.grant },
+      {
+        onSuccess: () => {
+          setNotice(
+            confirm.grant
+              ? `${confirm.name} can now manage inventory.`
+              : `Inventory access removed from ${confirm.name}.`,
+          );
+          setConfirm(null);
+        },
+        onError: (err) => {
+          setError(friendlyErrorMessage(err));
+          setConfirm(null);
+        },
+        onSettled: () => setPendingTeacherId(null),
+      },
+    );
+  };
+
+  return (
+    <section className="space-y-3" aria-labelledby="accountant-access-heading">
+      <div>
+        <h2
+          id="accountant-access-heading"
+          className="text-base font-semibold text-primary"
+        >
+          Accountant / inventory access
+        </h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Grant active teachers access to inventory: items, categories,
+          purchases, issues, returns, write-offs and stock adjustments. This
+          does not grant any fee access.
+        </p>
+      </div>
+
+      {notice ? (
+        <Banner tone="success" title="Done">
+          {notice}
+        </Banner>
+      ) : null}
+      {error ? (
+        <Banner tone="danger" title="Couldn't update inventory access">
+          {error}
+        </Banner>
+      ) : null}
+
+      {teachersQuery.isLoading ? (
+        <SkeletonRows count={4} />
+      ) : teachersQuery.isError ? (
+        <Card>
+          <ErrorState
+            title="Couldn't load teachers"
+            subtitle={friendlyErrorMessage(teachersQuery.error)}
+            onRetry={() => void teachersQuery.refetch()}
+          />
+        </Card>
+      ) : teachers.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={UserCog}
+            title="No active teachers"
+            subtitle="Add an active teacher before granting inventory access."
+          />
+        </Card>
+      ) : (
+        <Card className="overflow-hidden p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="border-b border-muted bg-surface text-xs font-semibold tracking-wide text-subtle uppercase">
+                <tr>
+                  <th className="px-4 py-3">Teacher</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teachers.map((teacher) => {
+                  const status = teacher.isAccountant;
+                  return (
+                    <tr
+                      key={teacher.id}
+                      className="border-b border-muted last:border-b-0"
+                    >
+                      <td className="px-4 py-3 font-semibold text-primary">
+                        {teacher.name}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Pill
+                          label={status ? 'Accountant' : 'Not accountant'}
+                          color={status ? '#16A34A' : '#6B7280'}
+                        />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          {status ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon={ShieldOff}
+                              disabled={pendingTeacherId === teacher.id}
+                              onClick={() => {
+                                setError(null);
+                                setConfirm({
+                                  teacherId: teacher.id,
+                                  name: teacher.name,
+                                  grant: false,
+                                });
+                              }}
+                            >
+                              Revoke access
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={ShieldCheck}
+                              disabled={pendingTeacherId === teacher.id}
+                              onClick={() => {
+                                setError(null);
+                                setConfirm({
+                                  teacherId: teacher.id,
+                                  name: teacher.name,
+                                  grant: true,
+                                });
+                              }}
+                            >
+                              Grant access
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <ConfirmDialog
+        open={!!confirm}
+        title={
+          confirm?.grant ? 'Grant inventory access' : 'Revoke inventory access'
+        }
+        message={
+          confirm
+            ? confirm.grant
+              ? `Allow ${confirm.name} to manage inventory? They will be able to add items, record purchases, issues, returns, write-offs and stock adjustments.`
+              : `Remove inventory access from ${confirm.name}? They keep their normal teacher screens and lose access to inventory.`
+            : undefined
+        }
+        confirmLabel={confirm?.grant ? 'Grant access' : 'Revoke access'}
+        danger={!confirm?.grant}
+        loading={setAccountant.isPending}
+        onConfirm={submit}
+        onClose={() => !setAccountant.isPending && setConfirm(null)}
+      />
+
+      <Card>
+        <SectionTitle title="How access works" />
+        <p className="text-xs text-muted-foreground">
+          Inventory access applies to every inventory route and does not change
+          fee permissions. Access is derived from the teacher’s account, so
+          revoking it takes effect on their next request.
         </p>
       </Card>
     </section>
