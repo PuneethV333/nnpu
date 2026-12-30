@@ -14,6 +14,8 @@ model User {
   isActive            Boolean                 @default(true)
   /// A teacher who runs the library. Set by an Admin.
   isLibrarian         Boolean                 @default(false)
+  /// A teacher who handles accounts and inventory. Set by an Admin.
+  isAccountant        Boolean                 @default(false)
   schoolId            String?
   sectionId           String?
   combinationId       String?
@@ -44,6 +46,8 @@ model User {
   bookReservations    BookReservation[]
   libraryFines        LibraryFine[]           @relation("FineOwner")
   finesSettled        LibraryFine[]           @relation("FineSettledBy")
+  inventoryIssuedToMe InventoryTransaction[]  @relation("InventoryIssuedTo")
+  inventoryRecorded   InventoryTransaction[]  @relation("InventoryRecordedBy")
 }
 
 model Auth {
@@ -59,12 +63,12 @@ model Auth {
 }
 
 model PersonalDetails {
-  id         String   @id @default(cuid())
-  userId     String   @unique
-  name       String
-  profilePic String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  name        String
+  profilePic  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
   email       String?  @unique
   /// Parent/guardian phone for VimaSMS absentee alerts (E.164 or 10-digit).
   parentPhone String?
@@ -72,14 +76,14 @@ model PersonalDetails {
 }
 
 model School {
-  id            String          @id @default(cuid())
+  id            String         @id @default(cuid())
   name          String
-  noOfStudents  Int             @default(0)
-  noOfGirls     Int             @default(0)
-  noOfBoys      Int             @default(0)
-  noOfTeacher   Int             @default(0)
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  noOfStudents  Int            @default(0)
+  noOfGirls     Int            @default(0)
+  noOfBoys      Int            @default(0)
+  noOfTeacher   Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
   announcements Announcement[]
   users         User[]
 }
@@ -505,6 +509,7 @@ enum NotificationType {
   BookReservationReady
   LibraryFineAdded
   SmsSenderAlert
+  InventoryLowStock
 }
 
 enum Platform {
@@ -592,25 +597,25 @@ model BookCopy {
 
 /// Active while `returnedAt` is null. Overdue is derived from `dueDate`, not stored.
 model BookLoan {
-  id           String        @id @default(cuid())
-  copyId       String
-  borrowerId   String
-  issuedById   String
-  returnedToId String?
-  issuedAt     DateTime      @default(now())
+  id             String        @id @default(cuid())
+  copyId         String
+  borrowerId     String
+  issuedById     String
+  returnedToId   String?
+  issuedAt       DateTime      @default(now())
   /// Calendar date in Asia/Kolkata.
-  dueDate      DateTime      @db.Date
-  returnedAt   DateTime?
-  renewCount   Int           @default(0)
+  dueDate        DateTime      @db.Date
+  returnedAt     DateTime?
+  renewCount     Int           @default(0)
   /// IST date of the last reminder, so a job rerun does not send it twice.
-  lastReminderOn DateTime?   @db.Date
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  copy         BookCopy      @relation(fields: [copyId], references: [id])
-  borrower     User          @relation("LoanBorrower", fields: [borrowerId], references: [id])
-  issuedBy     User          @relation("LoanIssuedBy", fields: [issuedById], references: [id])
-  returnedTo   User?         @relation("LoanReturnedTo", fields: [returnedToId], references: [id])
-  fines        LibraryFine[]
+  lastReminderOn DateTime?     @db.Date
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  copy           BookCopy      @relation(fields: [copyId], references: [id])
+  borrower       User          @relation("LoanBorrower", fields: [borrowerId], references: [id])
+  issuedBy       User          @relation("LoanIssuedBy", fields: [issuedById], references: [id])
+  returnedTo     User?         @relation("LoanReturnedTo", fields: [returnedToId], references: [id])
+  fines          LibraryFine[]
 
   /// A copy can be out to only one person at a time.
   @@unique([copyId], map: "BookLoan_one_active_per_copy", where: raw("(\"returnedAt\" IS NULL)"))
@@ -704,4 +709,78 @@ enum FineStatus {
   Pending
   Paid
   Waived
+}
+
+// ───────────── Inventory ─────────────
+
+model InventoryCategory {
+  id        String          @id @default(cuid())
+  name      String          @unique
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  items     InventoryItem[]
+}
+
+model InventoryItem {
+  id           String                 @id @default(cuid())
+  categoryId   String?
+  name         String                 @unique
+  /// "piece", "box", "ream", "litre"
+  unit         String
+  /// Current stock. Changed only in the same DB transaction as a ledger row.
+  quantity     Int                    @default(0)
+  reorderLevel Int                    @default(0)
+  /// True for things that come back (projector), false for consumables (chalk).
+  isReturnable Boolean                @default(false)
+  isActive     Boolean                @default(true)
+  location     String?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  category     InventoryCategory?     @relation(fields: [categoryId], references: [id])
+  transactions InventoryTransaction[]
+
+  @@index([categoryId])
+}
+
+/// Stock ledger. Rows are never deleted; mistakes are fixed with an Adjustment.
+model InventoryTransaction {
+  id               String                   @id @default(cuid())
+  itemId           String
+  type             InventoryTransactionType
+  /// Signed effect on stock: Purchase/Return > 0, Issue/WriteOff < 0.
+  delta            Int
+  /// Purchase only, whole rupees.
+  unitCost         Int?
+  vendorName       String?
+  billNumber       String?
+  /// Issue only: a staff member, a place ("Physics lab"), or both.
+  issuedToId       String?
+  issuedToPlace    String?
+  /// Return only: the Issue row being returned against.
+  issueId          String?
+  /// Issue rows only: how much has come back.
+  returnedQuantity Int                      @default(0)
+  note             String?
+  recordedById     String
+  /// Client-generated UUID, so a double tap or retry records once.
+  requestId        String                   @unique
+  createdAt        DateTime                 @default(now())
+  item             InventoryItem            @relation(fields: [itemId], references: [id])
+  issuedTo         User?                    @relation("InventoryIssuedTo", fields: [issuedToId], references: [id])
+  recordedBy       User                     @relation("InventoryRecordedBy", fields: [recordedById], references: [id])
+  issue            InventoryTransaction?    @relation("IssueReturns", fields: [issueId], references: [id])
+  returns          InventoryTransaction[]   @relation("IssueReturns")
+
+  @@index([itemId, createdAt])
+  @@index([issuedToId])
+  @@index([issueId])
+  @@index([type, createdAt])
+}
+
+enum InventoryTransactionType {
+  Purchase
+  Issue
+  Return
+  WriteOff
+  Adjustment
 }
