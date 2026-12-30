@@ -226,10 +226,12 @@ export class InventoryController {
 
   // ───────────────────────────── lookups ─────────────────────────────
 
-  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin', 'Teacher')
   @Get('students')
   @ApiOperation({
-    summary: 'Search active students available to fine',
+    summary:
+      'Search active students available to fine (Admin and Teacher, matching the roster endpoint)',
   })
   searchStudents(@Query() query: InventoryStudentQueryDto) {
     return this.inventoryService.searchStudents(query);

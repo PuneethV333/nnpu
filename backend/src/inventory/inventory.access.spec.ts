@@ -22,7 +22,7 @@ type Actor = {
   role: 'Admin' | 'Teacher' | 'Student';
 };
 
-type Access = 'admin' | 'inventory' | 'in-charge' | 'student';
+type Access = 'admin' | 'inventory' | 'in-charge' | 'teacher-admin' | 'student';
 
 type Endpoint = {
   name: string;
@@ -213,7 +213,7 @@ const ENDPOINTS: Endpoint[] = [
     name: 'search students',
     method: 'get',
     path: '/inventory/students',
-    access: 'inventory',
+    access: 'teacher-admin',
   },
   {
     name: 'list categories',
@@ -536,19 +536,22 @@ describe('Inventory access restrictions', () => {
       { userId: 'admin-1', authId: 'admin-auth', role: 'Admin' },
       { role: 'Admin', isActive: true, isAccountant: false },
       (endpoint) =>
-        endpoint.access === 'admin' || endpoint.access === 'inventory',
+        endpoint.access === 'admin' ||
+        endpoint.access === 'inventory' ||
+        endpoint.access === 'teacher-admin',
     );
   });
 
-  it('accountant teacher: inventory routes only, not Admin-only or in-charge routes', async () => {
+  it('accountant teacher: inventory and teacher-admin lookup routes, not Admin-only or in-charge routes', async () => {
     await assertEndpointAccess(
       { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
       { role: 'Teacher', isActive: true, isAccountant: true },
-      (endpoint) => endpoint.access === 'inventory',
+      (endpoint) =>
+        endpoint.access === 'inventory' || endpoint.access === 'teacher-admin',
     );
   });
 
-  it('in-charge teacher: only the in-charge routes', async () => {
+  it('in-charge teacher: in-charge routes and teacher-admin lookups', async () => {
     await assertEndpointAccess(
       { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
       {
@@ -557,11 +560,12 @@ describe('Inventory access restrictions', () => {
         isAccountant: false,
         inventoryRooms: [{ id: 'location-1' }],
       },
-      (endpoint) => endpoint.access === 'in-charge',
+      (endpoint) =>
+        endpoint.access === 'in-charge' || endpoint.access === 'teacher-admin',
     );
   });
 
-  it('accountant who is also in-charge: inventory and in-charge routes, not Admin-only', async () => {
+  it('accountant who is also in-charge: inventory, in-charge and teacher-admin lookup routes, not Admin-only', async () => {
     await assertEndpointAccess(
       { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
       {
@@ -571,15 +575,17 @@ describe('Inventory access restrictions', () => {
         inventoryRooms: [{ id: 'location-1' }],
       },
       (endpoint) =>
-        endpoint.access === 'inventory' || endpoint.access === 'in-charge',
+        endpoint.access === 'inventory' ||
+        endpoint.access === 'in-charge' ||
+        endpoint.access === 'teacher-admin',
     );
   });
 
-  it('normal teacher: denied on every inventory route', async () => {
+  it('normal teacher: only the teacher-admin student lookup', async () => {
     await assertEndpointAccess(
       { userId: 'teacher-1', authId: 'teacher-auth', role: 'Teacher' },
       { role: 'Teacher', isActive: true, isAccountant: false },
-      () => false,
+      (endpoint) => endpoint.access === 'teacher-admin',
     );
   });
 
