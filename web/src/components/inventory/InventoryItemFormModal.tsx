@@ -40,7 +40,7 @@ export const InventoryItemFormModal = ({
   const [isReturnable, setIsReturnable] = useState(
     item?.isReturnable ? 'true' : 'false',
   );
-  const [location, setLocation] = useState(item?.location ?? '');
+  const [shelf, setShelf] = useState(item?.shelf ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const saving = createItem.isPending || updateItem.isPending;
@@ -68,7 +68,7 @@ export const InventoryItemFormModal = ({
       unit: trimmedUnit,
       reorderLevel: parsedReorder,
       isReturnable: isReturnable === 'true',
-      location: location.trim(),
+      shelf: shelf.trim(),
     };
     const onSuccess = () => {
       onSaved(item ? 'Item updated.' : 'Item created.');
@@ -83,7 +83,7 @@ export const InventoryItemFormModal = ({
           body: {
             ...common,
             categoryId: categoryId || null,
-            location: location.trim() || null,
+            shelf: shelf.trim() || null,
           },
         },
         { onSuccess, onError },
@@ -185,11 +185,11 @@ export const InventoryItemFormModal = ({
           </div>
         </div>
         <div>
-          <FieldLabel htmlFor="inventory-item-location">Location</FieldLabel>
+          <FieldLabel htmlFor="inventory-item-shelf">Shelf / storage spot</FieldLabel>
           <Input
-            id="inventory-item-location"
-            value={location}
-            onChange={(event) => setLocation(event.target.value)}
+            id="inventory-item-shelf"
+            value={shelf}
+            onChange={(event) => setShelf(event.target.value)}
             disabled={saving}
             placeholder="Store room shelf B"
           />

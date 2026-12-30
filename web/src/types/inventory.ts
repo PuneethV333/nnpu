@@ -21,6 +21,49 @@ export type InventoryTransactionType = z.infer<
 
 const timestamp = z.coerce.date();
 
+export const inventoryLocationTypeSchema = z.enum([
+  'Classroom',
+  'Lab',
+  'Office',
+  'Other',
+]);
+export type InventoryLocationType = z.infer<
+  typeof inventoryLocationTypeSchema
+>;
+
+export const inventoryLocationSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: inventoryLocationTypeSchema,
+  isActive: z.boolean(),
+  itemCount: z.number(),
+  totalUnits: z.number(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type InventoryLocation = z.infer<typeof inventoryLocationSchema>;
+export const inventoryLocationArraySchema = z.array(inventoryLocationSchema);
+
+export const inventoryLocationItemSchema = z.object({
+  itemId: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  isReturnable: z.boolean(),
+  quantity: z.number(),
+  category: z
+    .object({ id: z.string(), name: z.string() })
+    .nullable()
+    .optional(),
+});
+export type InventoryLocationItem = z.infer<typeof inventoryLocationItemSchema>;
+
+export const inventoryLocationDetailSchema = inventoryLocationSchema.extend({
+  items: z.array(inventoryLocationItemSchema),
+});
+export type InventoryLocationDetail = z.infer<
+  typeof inventoryLocationDetailSchema
+>;
+
 export const inventoryCategorySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -40,12 +83,23 @@ export const inventoryItemSchema = z.object({
   reorderLevel: z.number(),
   isReturnable: z.boolean(),
   isActive: z.boolean(),
-  location: z.string().nullable(),
+  shelf: z.string().nullable(),
+  totalOwned: z.number(),
   createdAt: timestamp,
   updatedAt: timestamp,
   category: z
     .object({ id: z.string(), name: z.string() })
     .nullable()
+    .optional(),
+  locations: z
+    .array(
+      z.object({
+        locationId: z.string(),
+        locationName: z.string(),
+        locationType: inventoryLocationTypeSchema,
+        quantity: z.number(),
+      }),
+    )
     .optional(),
   isLowStock: z.boolean(),
 });
@@ -79,11 +133,12 @@ export const inventoryTransactionSchema = z.object({
   billNumber: z.string().nullable(),
   note: z.string().nullable(),
   issuedToId: z.string().nullable(),
-  issuedToPlace: z.string().nullable(),
+  locationId: z.string().nullable(),
   issueId: z.string().nullable(),
   returnedQuantity: z.number(),
   recordedById: z.string(),
   requestId: z.string(),
+  actionIndex: z.number(),
   createdAt: timestamp,
   updatedAt: timestamp,
   item: z.object({
@@ -93,6 +148,14 @@ export const inventoryTransactionSchema = z.object({
     isReturnable: z.boolean(),
   }),
   issuedTo: inventoryPersonSchema.nullable().optional(),
+  location: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      type: inventoryLocationTypeSchema,
+    })
+    .nullable()
+    .optional(),
   recordedBy: inventoryPersonSchema,
   issue: z
     .object({ id: z.string(), createdAt: timestamp })
@@ -157,7 +220,7 @@ export type CreateInventoryItemBody = {
   unit: string;
   reorderLevel?: number;
   isReturnable?: boolean;
-  location?: string;
+  shelf?: string;
 };
 
 export type UpdateInventoryItemBody = Partial<{
@@ -166,13 +229,14 @@ export type UpdateInventoryItemBody = Partial<{
   unit: string;
   reorderLevel: number;
   isReturnable: boolean;
-  location: string | null;
+  shelf: string | null;
 }>;
 
 export type InventoryTransactionQuery = {
   itemId?: string;
   type?: InventoryTransactionType;
   personId?: string;
+  locationId?: string;
   from?: string;
   to?: string;
   page?: number;
@@ -193,9 +257,29 @@ export type IssueInventoryBody = {
   itemId: string;
   quantity: number;
   issuedToId?: string;
-  issuedToPlace?: string;
+  locationId?: string;
   note?: string;
   requestId: string;
+};
+
+export type CreateInventoryLocationBody = {
+  name: string;
+  type: InventoryLocationType;
+};
+
+export type RoomItemActionBody = {
+  itemId: string;
+  quantity: number;
+  note?: string;
+  requestId: string;
+};
+
+export type MoveInventoryFromLocationBody = RoomItemActionBody & {
+  toLocationId: string;
+};
+
+export type WriteOffFromLocationBody = RoomItemActionBody & {
+  note: string;
 };
 
 export type ReturnInventoryBody = {

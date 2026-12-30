@@ -4,6 +4,8 @@ import {
   inventoryCategorySchema,
   inventoryItemPageSchema,
   inventoryItemSchema,
+  inventoryLocationArraySchema,
+  inventoryLocationDetailSchema,
   inventoryStaffArraySchema,
   inventorySummarySchema,
   inventoryTransactionArraySchema,
@@ -12,7 +14,11 @@ import {
   setAccountantResponseSchema,
   type AdjustInventoryBody,
   type CreateInventoryItemBody,
+  type CreateInventoryLocationBody,
   type InventoryItemQuery,
+  type MoveInventoryFromLocationBody,
+  type RoomItemActionBody,
+  type WriteOffFromLocationBody,
   type InventorySummary,
   type InventoryTransactionQuery,
   type IssueInventoryBody,
@@ -133,4 +139,74 @@ export const listInventoryStaff = async () =>
 export const setAccountant = async (userId: string, isAccountant: boolean) =>
   setAccountantResponseSchema.parse(
     (await api.patch(`/inventory/accountants/${userId}`, { isAccountant })).data,
+  );
+
+// ───────────────────────────── rooms / locations ─────────────────────────────
+
+export const listInventoryLocations = async () =>
+  inventoryLocationArraySchema.parse(
+    (await api.get('/inventory/locations')).data,
+  );
+
+export const getInventoryLocation = async (id: string) =>
+  inventoryLocationDetailSchema.parse(
+    (await api.get(`/inventory/locations/${id}`)).data,
+  );
+
+export const createInventoryLocation = async (
+  body: CreateInventoryLocationBody,
+) =>
+  inventoryLocationDetailSchema.parse(
+    (await api.post('/inventory/locations', body)).data,
+  );
+
+export const updateInventoryLocation = async (id: string, name: string) =>
+  inventoryLocationDetailSchema.parse(
+    (await api.patch(`/inventory/locations/${id}`, { name })).data,
+  );
+
+export const deactivateInventoryLocation = async (id: string) =>
+  inventoryLocationDetailSchema.parse(
+    (await api.patch(`/inventory/locations/${id}/deactivate`)).data,
+  );
+
+export const reactivateInventoryLocation = async (id: string) =>
+  inventoryLocationDetailSchema.parse(
+    (await api.patch(`/inventory/locations/${id}/reactivate`)).data,
+  );
+
+export const placeInventoryInLocation = async (
+  locationId: string,
+  body: RoomItemActionBody,
+) =>
+  inventoryTransactionArraySchema.parse(
+    (await api.post(`/inventory/locations/${locationId}/place`, body)).data,
+  );
+
+export const sendInventoryBackFromLocation = async (
+  locationId: string,
+  body: RoomItemActionBody,
+) =>
+  inventoryTransactionArraySchema.parse(
+    (
+      await api.post(`/inventory/locations/${locationId}/send-back`, body)
+    ).data,
+  );
+
+export const moveInventoryFromLocation = async (
+  locationId: string,
+  body: MoveInventoryFromLocationBody,
+) =>
+  inventoryTransactionArraySchema.parse(
+    (await api.post(`/inventory/locations/${locationId}/move`, body)).data,
+  );
+
+export const writeOffInventoryFromLocation = async (
+  locationId: string,
+  body: WriteOffFromLocationBody,
+) =>
+  inventoryTransactionArraySchema.parse(
+    (
+      await api.post(`/inventory/locations/${locationId}/write-off`, body)
+    ).data,
   );

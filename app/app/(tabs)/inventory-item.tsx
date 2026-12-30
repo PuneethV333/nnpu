@@ -277,7 +277,7 @@ function InventoryItemContent() {
         {item.isLowStock ? (
           <View className="mx-4 mb-3">
             <Banner tone="warning" title="Low stock">
-              {`${item.quantity} ${item.unit} on hand — at or below reorder level ${item.reorderLevel} ${item.unit}.`}
+              {`${item.quantity} ${item.unit} spare in store — at or below reorder level ${item.reorderLevel} ${item.unit}.`}
             </Banner>
           </View>
         ) : null}
@@ -294,7 +294,7 @@ function InventoryItemContent() {
             <Text className="text-3xl font-bold text-gray-900">
               {item.quantity}{' '}
               <Text className="text-base font-medium text-gray-500">
-                {item.unit} on hand
+                {item.unit} spare in store
               </Text>
             </Text>
           </View>
@@ -311,9 +311,10 @@ function InventoryItemContent() {
               color={item.isReturnable ? '#2563EB' : '#6B7280'}
             />
           </View>
+          <FieldRow label="Total owned" value={`${item.totalOwned} ${item.unit}`} />
           <FieldRow label="Category" value={item.category?.name ?? 'Uncategorised'} />
           <FieldRow label="Reorder level" value={`${item.reorderLevel} ${item.unit}`} />
-          <FieldRow label="Location" value={item.location ?? '—'} />
+          <FieldRow label="Shelf" value={item.shelf ?? '—'} />
         </Card>
 
         <View className="mx-4 mt-3 flex-row flex-wrap" style={{ gap: 8 }}>
@@ -353,6 +354,57 @@ function InventoryItemContent() {
             onPress={confirmToggleActive}
           />
         </View>
+
+        <View className="px-4 mt-5 mb-2 flex-row items-center justify-between">
+          <Text className="text-base font-semibold text-gray-900">In rooms</Text>
+          <Text className="text-xs text-gray-500">
+            {`${item.locations?.length ?? 0} room${(item.locations?.length ?? 0) === 1 ? '' : 's'}`}
+          </Text>
+        </View>
+        {(item.locations?.length ?? 0) === 0 ? (
+          <Card className="mx-4 p-4">
+            <Text className="text-sm text-gray-500">
+              No units of this item are currently placed in a room or lab.
+            </Text>
+          </Card>
+        ) : (
+          <View className="mx-4" style={{ gap: 8 }}>
+            {(item.locations ?? []).map((entry) => (
+              <Pressable
+                key={entry.locationId}
+                onPress={() =>
+                  router.push({
+                    pathname: '/inventory-room',
+                    params: { locationId: entry.locationId },
+                  })
+                }
+                accessibilityRole="button"
+                style={({ pressed }) => ({
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: '#F3F4F6',
+                  backgroundColor: pressed ? '#F9FAFB' : '#FFFFFF',
+                  padding: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                })}
+              >
+                <View className="flex-1 pr-2">
+                  <Text className="text-sm font-semibold text-gray-900">
+                    {entry.locationName}
+                  </Text>
+                  <Text className="text-xs text-gray-500 mt-0.5">
+                    {entry.locationType}
+                  </Text>
+                </View>
+                <Text className="text-sm font-semibold text-gray-900 tabular-nums">
+                  {entry.quantity} {item.unit}
+                </Text>
+                <Feather name="chevron-right" size={16} color="#9CA3AF" />
+              </Pressable>
+            ))}
+          </View>
+        )}
 
         <View className="px-4 mt-5 mb-2 flex-row items-center justify-between">
           <Text className="text-base font-semibold text-gray-900">History</Text>

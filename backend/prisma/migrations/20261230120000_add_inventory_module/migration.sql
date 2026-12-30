@@ -1,11 +1,26 @@
 -- CreateEnum
 CREATE TYPE "InventoryTransactionType" AS ENUM ('Purchase', 'Issue', 'Return', 'WriteOff', 'Adjustment');
 
+-- CreateEnum
+CREATE TYPE "InventoryLocationType" AS ENUM ('Classroom', 'Lab', 'Office', 'Other');
+
 -- AlterEnum
 ALTER TYPE "NotificationType" ADD VALUE 'InventoryLowStock';
 
 -- AlterTable
 ALTER TABLE "User" ADD COLUMN     "isAccountant" BOOLEAN NOT NULL DEFAULT false;
+
+-- CreateTable
+CREATE TABLE "InventoryLocation" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "type" "InventoryLocationType" NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "InventoryLocation_pkey" PRIMARY KEY ("id")
+);
 
 -- CreateTable
 CREATE TABLE "InventoryCategory" (
@@ -27,7 +42,7 @@ CREATE TABLE "InventoryItem" (
     "reorderLevel" INTEGER NOT NULL DEFAULT 0,
     "isReturnable" BOOLEAN NOT NULL DEFAULT false,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
-    "location" TEXT,
+    "shelf" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -44,16 +59,22 @@ CREATE TABLE "InventoryTransaction" (
     "vendorName" TEXT,
     "billNumber" TEXT,
     "issuedToId" TEXT,
-    "issuedToPlace" TEXT,
+    "locationId" TEXT,
     "issueId" TEXT,
     "returnedQuantity" INTEGER NOT NULL DEFAULT 0,
     "note" TEXT,
     "recordedById" TEXT NOT NULL,
     "requestId" TEXT NOT NULL,
+    "actionIndex" INTEGER NOT NULL DEFAULT 0,
+    "requestFingerprint" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "InventoryTransaction_pkey" PRIMARY KEY ("id")
 );
+
+-- CreateIndex
+CREATE UNIQUE INDEX "InventoryLocation_name_key" ON "InventoryLocation"("name");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "InventoryCategory_name_key" ON "InventoryCategory"("name");
@@ -65,13 +86,16 @@ CREATE UNIQUE INDEX "InventoryItem_name_key" ON "InventoryItem"("name");
 CREATE INDEX "InventoryItem_categoryId_idx" ON "InventoryItem"("categoryId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "InventoryTransaction_requestId_key" ON "InventoryTransaction"("requestId");
+CREATE UNIQUE INDEX "InventoryTransaction_requestId_actionIndex_key" ON "InventoryTransaction"("requestId", "actionIndex");
 
 -- CreateIndex
 CREATE INDEX "InventoryTransaction_itemId_createdAt_idx" ON "InventoryTransaction"("itemId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "InventoryTransaction_issuedToId_idx" ON "InventoryTransaction"("issuedToId");
+
+-- CreateIndex
+CREATE INDEX "InventoryTransaction_locationId_idx" ON "InventoryTransaction"("locationId");
 
 -- CreateIndex
 CREATE INDEX "InventoryTransaction_issueId_idx" ON "InventoryTransaction"("issueId");
@@ -87,6 +111,9 @@ ALTER TABLE "InventoryTransaction" ADD CONSTRAINT "InventoryTransaction_itemId_f
 
 -- AddForeignKey
 ALTER TABLE "InventoryTransaction" ADD CONSTRAINT "InventoryTransaction_issuedToId_fkey" FOREIGN KEY ("issuedToId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InventoryTransaction" ADD CONSTRAINT "InventoryTransaction_locationId_fkey" FOREIGN KEY ("locationId") REFERENCES "InventoryLocation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InventoryTransaction" ADD CONSTRAINT "InventoryTransaction_recordedById_fkey" FOREIGN KEY ("recordedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -112,4 +139,17 @@ ADD CONSTRAINT "InventoryTransaction_returnedQuantity_nonnegative" CHECK ("retur
 ADD CONSTRAINT "InventoryTransaction_returnedQuantity_bounds" CHECK (
     ("type" = 'Issue' AND "returnedQuantity" <= -"delta")
     OR ("type" <> 'Issue' AND "returnedQuantity" = 0)
+),
+ADD CONSTRAINT "InventoryTransaction_issue_target" CHECK (
+    "type" <> 'Issue' OR "issuedToId" IS NOT NULL OR "locationId" IS NOT NULL
 );
+
+-- Seed the standard science/computer labs once. Prisma's cuid() and @updatedAt
+-- defaults do not run for raw SQL, so id and updatedAt are supplied explicitly.
+INSERT INTO "InventoryLocation" ("id", "name", "type", "isActive", "createdAt", "updatedAt")
+VALUES
+    ('inv-loc-chemistry-lab', 'Chemistry Lab', 'Lab', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('inv-loc-physics-lab', 'Physics Lab', 'Lab', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('inv-loc-biology-lab', 'Biology Lab', 'Lab', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('inv-loc-computer-lab', 'Computer Lab', 'Lab', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+ON CONFLICT ("name") DO NOTHING;

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  InventoryLocationType,
   InventoryTransactionType,
   NotificationType,
   Prisma,
@@ -21,15 +22,21 @@ import type {
   AdjustInventoryDto,
   CreateInventoryCategoryDto,
   CreateInventoryItemDto,
+  CreateInventoryLocationDto,
   InventoryItemQueryDto,
   InventorySummaryQueryDto,
   InventoryTransactionQueryDto,
   IssueInventoryDto,
+  MoveFromLocationDto,
+  PlaceInLocationInventoryDto,
   PurchaseInventoryDto,
   ReturnInventoryDto,
+  SendBackFromLocationDto,
   SetAccountantDto,
   UpdateInventoryCategoryDto,
   UpdateInventoryItemDto,
+  UpdateInventoryLocationDto,
+  WriteOffFromLocationDto,
   WriteOffInventoryDto,
 } from './dto';
 
@@ -47,6 +54,9 @@ const transactionInclude = {
   },
   issuedTo: {
     select: { id: true, details: { select: { name: true } } },
+  },
+  location: {
+    select: { id: true, name: true, type: true },
   },
   recordedBy: {
     select: { id: true, details: { select: { name: true } } },
@@ -71,6 +81,40 @@ type IssueUpdateRow = {
   itemId: string;
   delta: number;
   returnedQuantity: number;
+  locationId: string | null;
+};
+
+type IssueConsumptionAllocation = {
+  issueId: string;
+  quantity: number;
+};
+
+type LocationLockRow = {
+  id: string;
+  name: string;
+  type: InventoryLocationType;
+  isActive: boolean;
+};
+
+type LocationSummaryRow = {
+  id: string;
+  name: string;
+  type: InventoryLocationType;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  itemCount: number;
+  totalUnits: number;
+};
+
+type LocationHoldingRow = {
+  itemId: string;
+  name: string;
+  unit: string;
+  isReturnable: boolean;
+  quantity: number;
+  categoryId: string | null;
+  categoryName: string | null;
 };
 
 type LowStockCrossing = {
@@ -81,8 +125,8 @@ type LowStockCrossing = {
   reorderLevel: number;
 };
 
-type LedgerResult = {
-  row: TransactionRow;
+type ActionResult = {
+  rows: TransactionRow[];
   lowStock: LowStockCrossing | null;
 };
 
@@ -90,6 +134,11 @@ type ActingUser = {
   userId: string;
   role: string;
 };
+
+type IdClient = Pick<
+  Prisma.TransactionClient,
+  '$queryRaw' | 'inventoryTransaction' | 'inventoryItem'
+>;
 
 @Injectable()
 export class InventoryService {
@@ -146,9 +195,28 @@ export class InventoryService {
     }
   }
 
-  private toItemView(item: ItemRow) {
+  private requestFingerprint(value: Record<string, unknown>): string {
+    return JSON.stringify(value);
+  }
+
+  private assertFingerprintMatches(
+    rows: TransactionRow[],
+    fingerprint: string,
+  ): void {
+    if (
+      rows.length > 0 &&
+      rows.some((row) => row.requestFingerprint !== fingerprint)
+    ) {
+      throw new ConflictException(
+        'requestId has already been used for a different request',
+      );
+    }
+  }
+
+  private toItemView(item: ItemRow, totalOwned = item.quantity) {
     return {
       ...item,
+      totalOwned,
       isLowStock: item.quantity <= item.reorderLevel,
     };
   }
@@ -161,23 +229,26 @@ export class InventoryService {
     };
   }
 
-  private async findDuplicate(
-    tx: Prisma.TransactionClient,
+  private async findRowsByRequestId(
+    client: IdClient,
     requestId: string,
-  ): Promise<TransactionRow | null> {
-    return tx.inventoryTransaction.findUnique({
+  ): Promise<TransactionRow[]> {
+    return client.inventoryTransaction.findMany({
       where: { requestId },
       include: transactionInclude,
+      orderBy: { actionIndex: 'asc' },
     });
   }
 
-  private async findByRequestId(
+  private async duplicateResultIfExists(
+    tx: Prisma.TransactionClient,
     requestId: string,
-  ): Promise<TransactionRow | null> {
-    return this.prisma.inventoryTransaction.findUnique({
-      where: { requestId },
-      include: transactionInclude,
-    });
+    fingerprint: string,
+  ): Promise<ActionResult | null> {
+    const duplicate = await this.findRowsByRequestId(tx, requestId);
+    if (duplicate.length === 0) return null;
+    this.assertFingerprintMatches(duplicate, fingerprint);
+    return { rows: duplicate, lowStock: null };
   }
 
   private async incrementStock(
@@ -285,34 +356,41 @@ export class InventoryService {
   }
 
   /**
-   * Runs one ledger entry with requestId idempotency.
+   * Runs one inventory action with requestId idempotency.
    *
-   * - A duplicate pre-check returns the original row without touching stock.
-   * - Unique violations happen after the stock change inside the same
-   *   transaction, so the whole transaction rolls back before the original row
-   *   is fetched outside it.
-   * - Conditional updates that match zero rows re-check requestId before
-   *   throwing, which is what makes two concurrent identical issues/returns
-   *   return the same row while changing stock once.
+   * A requestId identifies an action that may create several ledger rows (for
+   * example a move creates Returns plus an Issue). Those rows share the id and
+   * are distinct by actionIndex. Reusing an id for another action, item or
+   * quantity is a 409, not an accidental replay.
    */
-  private async executeLedgerTransaction(
+  private async executeLedgerAction(
     requestId: string,
-    work: (tx: Prisma.TransactionClient) => Promise<LedgerResult>,
-  ) {
-    const existing = await this.findByRequestId(requestId);
-    if (existing) return this.toTransactionView(existing);
+    fingerprint: string,
+    work: (tx: Prisma.TransactionClient) => Promise<ActionResult>,
+  ): Promise<TransactionRow[]> {
+    const existing = await this.findRowsByRequestId(this.prisma, requestId);
+    if (existing.length > 0) {
+      this.assertFingerprintMatches(existing, fingerprint);
+      return existing;
+    }
 
-    let result: LedgerResult;
+    let result: ActionResult;
     try {
       result = await this.prisma.$transaction(async (tx) => {
-        const duplicate = await this.findDuplicate(tx, requestId);
-        if (duplicate) return { row: duplicate, lowStock: null };
+        const duplicate = await this.findRowsByRequestId(tx, requestId);
+        if (duplicate.length > 0) {
+          this.assertFingerprintMatches(duplicate, fingerprint);
+          return { rows: duplicate, lowStock: null };
+        }
         return work(tx);
       });
     } catch (err) {
       if (this.isUniqueError(err)) {
-        const original = await this.findByRequestId(requestId);
-        if (original) return this.toTransactionView(original);
+        const original = await this.findRowsByRequestId(this.prisma, requestId);
+        if (original.length > 0) {
+          this.assertFingerprintMatches(original, fingerprint);
+          return original;
+        }
         throw new ConflictException('requestId has already been used');
       }
       throw err;
@@ -321,7 +399,187 @@ export class InventoryService {
     if (result.lowStock) {
       await this.notifyLowStock(result.lowStock);
     }
-    return this.toTransactionView(result.row);
+    return result.rows;
+  }
+
+  /**
+   * Serialises room mutations and deactivation by taking a row lock on every
+   * touched location in deterministic id order.
+   */
+  private async lockLocations(
+    tx: Prisma.TransactionClient,
+    locationIds: string[],
+  ): Promise<Map<string, LocationLockRow>> {
+    const sorted = [...new Set(locationIds)].sort();
+    const locked = new Map<string, LocationLockRow>();
+    for (const id of sorted) {
+      const rows = await tx.$queryRaw<LocationLockRow[]>(Prisma.sql`
+        SELECT "id", "name", "type", "isActive"
+        FROM "InventoryLocation"
+        WHERE "id" = ${id}
+        FOR UPDATE
+      `);
+      if (rows[0]) locked.set(id, rows[0]);
+    }
+    return locked;
+  }
+
+  private async roomHeldQuantity(
+    tx: Prisma.TransactionClient,
+    locationId: string,
+    itemId?: string,
+  ): Promise<number> {
+    const rows = await tx.$queryRaw<Array<{ quantity: number }>>(Prisma.sql`
+      SELECT COALESCE(SUM(-"delta" - "returnedQuantity"), 0)::int AS "quantity"
+      FROM "InventoryTransaction"
+      WHERE "type" = 'Issue'::"InventoryTransactionType"
+        AND "locationId" = ${locationId}
+        ${itemId ? Prisma.sql`AND "itemId" = ${itemId}` : Prisma.empty}
+    `);
+    return rows[0]?.quantity ?? 0;
+  }
+
+  /**
+   * Consumes the oldest outstanding Issue rows for an item in one location.
+   * Callers must already hold that location's row lock. Each Issue row update
+   * is conditional, so a concurrent ordinary return cannot be over-consumed.
+   */
+  private async consumeRoomIssues(
+    tx: Prisma.TransactionClient,
+    locationId: string,
+    itemId: string,
+    quantity: number,
+  ): Promise<{
+    allocations: IssueConsumptionAllocation[];
+    remaining: number;
+  }> {
+    const issues = await tx.$queryRaw<
+      Array<{ id: string; delta: number; returnedQuantity: number }>
+    >(Prisma.sql`
+      SELECT "id", "delta", "returnedQuantity"
+      FROM "InventoryTransaction"
+      WHERE "type" = 'Issue'::"InventoryTransactionType"
+        AND "locationId" = ${locationId}
+        AND "itemId" = ${itemId}
+        AND "returnedQuantity" < -"delta"
+      ORDER BY "createdAt" ASC, "id" ASC
+      FOR UPDATE
+    `);
+
+    const available = issues.reduce(
+      (total, issue) => total + (-issue.delta - issue.returnedQuantity),
+      0,
+    );
+    if (available < quantity) {
+      return { allocations: [], remaining: quantity };
+    }
+
+    let remaining = quantity;
+    const allocations: IssueConsumptionAllocation[] = [];
+    for (const issue of issues) {
+      if (remaining <= 0) break;
+      const issueAvailable = -issue.delta - issue.returnedQuantity;
+      const take = Math.min(issueAvailable, remaining);
+      const updated = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        UPDATE "InventoryTransaction"
+        SET "returnedQuantity" = "returnedQuantity" + ${take},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "id" = ${issue.id}
+          AND "returnedQuantity" + ${take} <= -"delta"
+        RETURNING "id"
+      `);
+      if (updated.length === 0) {
+        // Roll back the whole action rather than partially consume an issue.
+        throw new ConflictException('Room stock changed; retry');
+      }
+      allocations.push({ issueId: issue.id, quantity: take });
+      remaining -= take;
+    }
+
+    return { allocations, remaining };
+  }
+
+  private async recordIssue(
+    tx: Prisma.TransactionClient,
+    params: {
+      actor: ActingUser;
+      itemId: string;
+      quantity: number;
+      issuedToId: string | null;
+      locationId: string | null;
+      note: string | null;
+      requestId: string;
+      fingerprint: string;
+    },
+  ): Promise<ActionResult> {
+    const { issuedToId, locationId, itemId, quantity } = params;
+    if (!issuedToId && !locationId) {
+      throw new BadRequestException('issuedToId or locationId is required');
+    }
+
+    if (issuedToId) {
+      const target = await tx.user.findUnique({
+        where: { id: issuedToId },
+        select: { id: true, role: true, isActive: true },
+      });
+      if (
+        !target ||
+        !target.isActive ||
+        (target.role !== 'Teacher' && target.role !== 'Admin')
+      ) {
+        throw new BadRequestException(
+          'issuedToId must be an active teacher or admin',
+        );
+      }
+    }
+
+    if (locationId) {
+      const locations = await this.lockLocations(tx, [locationId]);
+      const location = locations.get(locationId);
+      if (!location) throw new NotFoundException('Location not found');
+      if (!location.isActive) {
+        throw new BadRequestException('Location is inactive');
+      }
+    }
+
+    const item = await tx.inventoryItem.findUnique({
+      where: { id: itemId },
+      select: { id: true, isReturnable: true },
+    });
+    if (!item) throw new NotFoundException('Item not found');
+    if (locationId && !item.isReturnable) {
+      throw new BadRequestException(
+        'Only returnable items can be issued to a location',
+      );
+    }
+
+    const stock = await this.decrementStock(tx, itemId, quantity, true);
+    if (!stock) {
+      const duplicate = await this.duplicateResultIfExists(
+        tx,
+        params.requestId,
+        params.fingerprint,
+      );
+      if (duplicate) return duplicate;
+      return this.throwDecrementFailure(tx, itemId, quantity, true);
+    }
+
+    const row = await tx.inventoryTransaction.create({
+      data: {
+        itemId,
+        type: InventoryTransactionType.Issue,
+        delta: -quantity,
+        issuedToId,
+        locationId,
+        note: params.note,
+        recordedById: params.actor.userId,
+        requestId: params.requestId,
+        actionIndex: 0,
+        requestFingerprint: params.fingerprint,
+      },
+      include: transactionInclude,
+    });
+    return { rows: [row], lowStock: this.crossingFor(stock, quantity) };
   }
 
   // ───────────────────────── accountants / staff ─────────────────────────
@@ -366,6 +624,500 @@ export class InventoryService {
     return rows
       .map((row) => ({ id: row.id, name: row.details?.name ?? null }))
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
+  }
+
+  // ───────────────────────────── locations ─────────────────────────────
+
+  private async listLocationSummaries(
+    client: IdClient,
+    id?: string,
+  ): Promise<LocationSummaryRow[]> {
+    return client.$queryRaw<LocationSummaryRow[]>(Prisma.sql`
+      SELECT
+        l."id",
+        l."name",
+        l."type",
+        l."isActive",
+        l."createdAt",
+        l."updatedAt",
+        COALESCE(h."itemCount", 0)::int AS "itemCount",
+        COALESCE(h."totalUnits", 0)::int AS "totalUnits"
+      FROM "InventoryLocation" l
+      LEFT JOIN (
+        SELECT
+          "locationId",
+          COUNT(DISTINCT "itemId")::int AS "itemCount",
+          SUM(-"delta" - "returnedQuantity")::int AS "totalUnits"
+        FROM "InventoryTransaction"
+        WHERE "type" = 'Issue'::"InventoryTransactionType"
+          AND "locationId" IS NOT NULL
+        GROUP BY "locationId"
+        HAVING SUM(-"delta" - "returnedQuantity") > 0
+      ) h ON h."locationId" = l."id"
+      ${id ? Prisma.sql`WHERE l."id" = ${id}` : Prisma.empty}
+      ORDER BY l."name" ASC, l."id" ASC
+    `);
+  }
+
+  async listLocations() {
+    return this.listLocationSummaries(this.prisma);
+  }
+
+  async getLocation(id: string) {
+    const summaries = await this.listLocationSummaries(this.prisma, id);
+    const location = summaries[0];
+    if (!location) throw new NotFoundException('Location not found');
+
+    const holdings = await this.prisma.$queryRaw<LocationHoldingRow[]>(
+      Prisma.sql`
+        SELECT
+          t."itemId" AS "itemId",
+          i."name",
+          i."unit",
+          i."isReturnable",
+          (-SUM(t."delta") - SUM(t."returnedQuantity"))::int AS "quantity",
+          c."id" AS "categoryId",
+          c."name" AS "categoryName"
+        FROM "InventoryTransaction" t
+        JOIN "InventoryItem" i ON i."id" = t."itemId"
+        LEFT JOIN "InventoryCategory" c ON c."id" = i."categoryId"
+        WHERE t."type" = 'Issue'::"InventoryTransactionType"
+          AND t."locationId" = ${id}
+        GROUP BY t."itemId", i."name", i."unit", i."isReturnable", c."id", c."name"
+        HAVING (-SUM(t."delta") - SUM(t."returnedQuantity")) > 0
+        ORDER BY i."name" ASC, t."itemId" ASC
+      `,
+    );
+
+    return {
+      ...location,
+      items: holdings.map((row) => ({
+        itemId: row.itemId,
+        name: row.name,
+        unit: row.unit,
+        isReturnable: row.isReturnable,
+        quantity: row.quantity,
+        category:
+          row.categoryId && row.categoryName
+            ? { id: row.categoryId, name: row.categoryName }
+            : null,
+      })),
+    };
+  }
+
+  async createLocation(dto: CreateInventoryLocationDto) {
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('Location name is required');
+    try {
+      const created = await this.prisma.inventoryLocation.create({
+        data: { name, type: dto.type },
+        select: { id: true },
+      });
+      return this.getLocation(created.id);
+    } catch (err) {
+      if (this.isUniqueError(err)) {
+        throw new ConflictException('Location name already exists');
+      }
+      throw err;
+    }
+  }
+
+  async updateLocation(id: string, dto: UpdateInventoryLocationDto) {
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('Location name is required');
+    const existing = await this.prisma.inventoryLocation.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Location not found');
+    try {
+      await this.prisma.inventoryLocation.update({
+        where: { id },
+        data: { name },
+      });
+      return this.getLocation(id);
+    } catch (err) {
+      if (this.isUniqueError(err)) {
+        throw new ConflictException('Location name already exists');
+      }
+      throw err;
+    }
+  }
+
+  async deactivateLocation(id: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockLocations(tx, [id]);
+      const location = locked.get(id);
+      if (!location) throw new NotFoundException('Location not found');
+      const held = await this.roomHeldQuantity(tx, id);
+      if (held > 0) {
+        throw new ConflictException(
+          'Location still holds items; return, move or write them off before deactivating',
+        );
+      }
+      if (location.isActive) {
+        await tx.inventoryLocation.update({
+          where: { id },
+          data: { isActive: false },
+        });
+      }
+    });
+    return this.getLocation(id);
+  }
+
+  async reactivateLocation(id: string) {
+    const existing = await this.prisma.inventoryLocation.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Location not found');
+    await this.prisma.inventoryLocation.update({
+      where: { id },
+      data: { isActive: true },
+    });
+    return this.getLocation(id);
+  }
+
+  async placeInLocation(
+    locationId: string,
+    dto: PlaceInLocationInventoryDto,
+    userRef: UserRef,
+  ) {
+    const actor = await this.resolveActingUser(userRef);
+    const fingerprint = this.requestFingerprint({
+      action: 'Place',
+      locationId,
+      itemId: dto.itemId,
+      quantity: dto.quantity,
+    });
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) =>
+        this.recordIssue(tx, {
+          actor,
+          itemId: dto.itemId,
+          quantity: dto.quantity,
+          issuedToId: null,
+          locationId,
+          note: this.optionalText(dto.note),
+          requestId: dto.requestId,
+          fingerprint,
+        }),
+    );
+    return rows.map((row) => this.toTransactionView(row));
+  }
+
+  async sendBackToStore(
+    locationId: string,
+    dto: SendBackFromLocationDto,
+    userRef: UserRef,
+  ) {
+    const actor = await this.resolveActingUser(userRef);
+    const fingerprint = this.requestFingerprint({
+      action: 'SendBack',
+      locationId,
+      itemId: dto.itemId,
+      quantity: dto.quantity,
+    });
+    const note = this.optionalText(dto.note);
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) => {
+        const locked = await this.lockLocations(tx, [locationId]);
+        if (!locked.has(locationId)) {
+          throw new NotFoundException('Location not found');
+        }
+        const duplicate = await this.duplicateResultIfExists(
+          tx,
+          dto.requestId,
+          fingerprint,
+        );
+        if (duplicate) return duplicate;
+        const item = await tx.inventoryItem.findUnique({
+          where: { id: dto.itemId },
+          select: { id: true },
+        });
+        if (!item) throw new NotFoundException('Item not found');
+
+        const { allocations, remaining } = await this.consumeRoomIssues(
+          tx,
+          locationId,
+          dto.itemId,
+          dto.quantity,
+        );
+        if (remaining > 0) {
+          throw new ConflictException(
+            'Location does not hold enough of this item',
+          );
+        }
+
+        const stock = await this.incrementStock(
+          tx,
+          dto.itemId,
+          dto.quantity,
+          false,
+        );
+        if (!stock) throw new NotFoundException('Item not found');
+
+        const created: TransactionRow[] = [];
+        let actionIndex = 0;
+        for (const allocation of allocations) {
+          created.push(
+            await tx.inventoryTransaction.create({
+              data: {
+                itemId: dto.itemId,
+                type: InventoryTransactionType.Return,
+                delta: allocation.quantity,
+                issueId: allocation.issueId,
+                locationId,
+                note,
+                recordedById: actor.userId,
+                requestId: dto.requestId,
+                actionIndex: actionIndex++,
+                requestFingerprint: fingerprint,
+              },
+              include: transactionInclude,
+            }),
+          );
+        }
+        return { rows: created, lowStock: null };
+      },
+    );
+    return rows.map((row) => this.toTransactionView(row));
+  }
+
+  async moveFromLocation(
+    locationId: string,
+    dto: MoveFromLocationDto,
+    userRef: UserRef,
+  ) {
+    if (locationId === dto.toLocationId) {
+      throw new BadRequestException(
+        'Source and destination locations must be different',
+      );
+    }
+    const actor = await this.resolveActingUser(userRef);
+    const fingerprint = this.requestFingerprint({
+      action: 'Move',
+      locationId,
+      itemId: dto.itemId,
+      quantity: dto.quantity,
+      toLocationId: dto.toLocationId,
+    });
+    const note = this.optionalText(dto.note);
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) => {
+        const locked = await this.lockLocations(tx, [
+          locationId,
+          dto.toLocationId,
+        ]);
+        const source = locked.get(locationId);
+        if (!source) throw new NotFoundException('Location not found');
+        const destination = locked.get(dto.toLocationId);
+        if (!destination) {
+          throw new NotFoundException('Destination location not found');
+        }
+        if (!destination.isActive) {
+          throw new BadRequestException('Destination location is inactive');
+        }
+        const duplicate = await this.duplicateResultIfExists(
+          tx,
+          dto.requestId,
+          fingerprint,
+        );
+        if (duplicate) return duplicate;
+
+        const item = await tx.inventoryItem.findUnique({
+          where: { id: dto.itemId },
+          select: { id: true, isReturnable: true },
+        });
+        if (!item) throw new NotFoundException('Item not found');
+        if (!item.isReturnable) {
+          throw new BadRequestException(
+            'Only returnable items can be moved between locations',
+          );
+        }
+
+        const { allocations, remaining } = await this.consumeRoomIssues(
+          tx,
+          locationId,
+          dto.itemId,
+          dto.quantity,
+        );
+        if (remaining > 0) {
+          throw new ConflictException(
+            'Location does not hold enough of this item',
+          );
+        }
+
+        const added = await this.incrementStock(
+          tx,
+          dto.itemId,
+          dto.quantity,
+          false,
+        );
+        if (!added) throw new NotFoundException('Item not found');
+        const removed = await this.decrementStock(
+          tx,
+          dto.itemId,
+          dto.quantity,
+          false,
+        );
+        if (!removed) {
+          throw new ConflictException('Stock changed while moving this item');
+        }
+
+        const created: TransactionRow[] = [];
+        let actionIndex = 0;
+        for (const allocation of allocations) {
+          created.push(
+            await tx.inventoryTransaction.create({
+              data: {
+                itemId: dto.itemId,
+                type: InventoryTransactionType.Return,
+                delta: allocation.quantity,
+                issueId: allocation.issueId,
+                locationId,
+                recordedById: actor.userId,
+                requestId: dto.requestId,
+                actionIndex: actionIndex++,
+                requestFingerprint: fingerprint,
+              },
+              include: transactionInclude,
+            }),
+          );
+        }
+        created.push(
+          await tx.inventoryTransaction.create({
+            data: {
+              itemId: dto.itemId,
+              type: InventoryTransactionType.Issue,
+              delta: -dto.quantity,
+              locationId: dto.toLocationId,
+              note,
+              recordedById: actor.userId,
+              requestId: dto.requestId,
+              actionIndex: actionIndex,
+              requestFingerprint: fingerprint,
+            },
+            include: transactionInclude,
+          }),
+        );
+        return { rows: created, lowStock: null };
+      },
+    );
+    return rows.map((row) => this.toTransactionView(row));
+  }
+
+  async writeOffFromLocation(
+    locationId: string,
+    dto: WriteOffFromLocationDto,
+    userRef: UserRef,
+  ) {
+    const actor = await this.resolveActingUser(userRef);
+    const note = this.requiredNote(dto.note);
+    const fingerprint = this.requestFingerprint({
+      action: 'RoomWriteOff',
+      locationId,
+      itemId: dto.itemId,
+      quantity: dto.quantity,
+    });
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) => {
+        const locked = await this.lockLocations(tx, [locationId]);
+        if (!locked.has(locationId)) {
+          throw new NotFoundException('Location not found');
+        }
+        const duplicate = await this.duplicateResultIfExists(
+          tx,
+          dto.requestId,
+          fingerprint,
+        );
+        if (duplicate) return duplicate;
+        const item = await tx.inventoryItem.findUnique({
+          where: { id: dto.itemId },
+          select: { id: true },
+        });
+        if (!item) throw new NotFoundException('Item not found');
+
+        const { allocations, remaining } = await this.consumeRoomIssues(
+          tx,
+          locationId,
+          dto.itemId,
+          dto.quantity,
+        );
+        if (remaining > 0) {
+          throw new ConflictException(
+            'Location does not hold enough of this item',
+          );
+        }
+
+        // The paired Return (+n) and WriteOff (-n) leave spare stock unchanged.
+        const added = await this.incrementStock(
+          tx,
+          dto.itemId,
+          dto.quantity,
+          false,
+        );
+        if (!added) throw new NotFoundException('Item not found');
+        const removed = await this.decrementStock(
+          tx,
+          dto.itemId,
+          dto.quantity,
+          false,
+        );
+        if (!removed) {
+          throw new ConflictException(
+            'Stock changed while writing off this item',
+          );
+        }
+
+        const created: TransactionRow[] = [];
+        let actionIndex = 0;
+        for (const allocation of allocations) {
+          created.push(
+            await tx.inventoryTransaction.create({
+              data: {
+                itemId: dto.itemId,
+                type: InventoryTransactionType.Return,
+                delta: allocation.quantity,
+                issueId: allocation.issueId,
+                locationId,
+                recordedById: actor.userId,
+                requestId: dto.requestId,
+                actionIndex: actionIndex++,
+                requestFingerprint: fingerprint,
+              },
+              include: transactionInclude,
+            }),
+          );
+        }
+        created.push(
+          await tx.inventoryTransaction.create({
+            data: {
+              itemId: dto.itemId,
+              type: InventoryTransactionType.WriteOff,
+              delta: -dto.quantity,
+              locationId,
+              note,
+              recordedById: actor.userId,
+              requestId: dto.requestId,
+              actionIndex: actionIndex,
+              requestFingerprint: fingerprint,
+            },
+            include: transactionInclude,
+          }),
+        );
+        return { rows: created, lowStock: null };
+      },
+    );
+    return rows.map((row) => this.toTransactionView(row));
   }
 
   // ───────────────────────────── categories ─────────────────────────────
@@ -440,6 +1192,24 @@ export class InventoryService {
     if (!category) throw new BadRequestException('Category not found');
   }
 
+  private async outstandingByItem(
+    itemIds: string[],
+  ): Promise<Map<string, number>> {
+    if (itemIds.length === 0) return new Map();
+    const rows = await this.prisma.$queryRaw<
+      Array<{ itemId: string; outstanding: number }>
+    >(Prisma.sql`
+      SELECT
+        "itemId",
+        COALESCE(SUM(-"delta" - "returnedQuantity"), 0)::int AS "outstanding"
+      FROM "InventoryTransaction"
+      WHERE "type" = 'Issue'::"InventoryTransactionType"
+        AND "itemId" IN (${Prisma.join(itemIds)})
+      GROUP BY "itemId"
+    `);
+    return new Map(rows.map((row) => [row.itemId, row.outstanding]));
+  }
+
   async listItems(query: InventoryItemQueryDto) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
@@ -449,7 +1219,7 @@ export class InventoryService {
       const like = `%${query.search.trim()}%`;
       conditions.push(Prisma.sql`(
         i."name" ILIKE ${like}
-        OR COALESCE(i."location", '') ILIKE ${like}
+        OR COALESCE(i."shelf", '') ILIKE ${like}
       )`);
     }
     if (query.categoryId) {
@@ -492,16 +1262,21 @@ export class InventoryService {
       return { items: [], total, page, pageSize, totalPages };
     }
 
-    const rows = await this.prisma.inventoryItem.findMany({
-      where: { id: { in: ids } },
-      include: itemInclude,
-    });
+    const [rows, outstanding] = await Promise.all([
+      this.prisma.inventoryItem.findMany({
+        where: { id: { in: ids } },
+        include: itemInclude,
+      }),
+      this.outstandingByItem(ids),
+    ]);
     const byId = new Map(rows.map((row) => [row.id, row]));
     return {
       items: ids
         .map((id) => byId.get(id))
         .filter((row): row is ItemRow => row !== undefined)
-        .map((row) => this.toItemView(row)),
+        .map((row) =>
+          this.toItemView(row, row.quantity + (outstanding.get(row.id) ?? 0)),
+        ),
       total,
       page,
       pageSize,
@@ -515,7 +1290,42 @@ export class InventoryService {
       include: itemInclude,
     });
     if (!item) throw new NotFoundException('Item not found');
-    return this.toItemView(item);
+
+    const [outstanding, locations] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ outstanding: number }>>(Prisma.sql`
+        SELECT COALESCE(SUM(-"delta" - "returnedQuantity"), 0)::int AS "outstanding"
+        FROM "InventoryTransaction"
+        WHERE "type" = 'Issue'::"InventoryTransactionType"
+          AND "itemId" = ${id}
+      `),
+      this.prisma.$queryRaw<
+        Array<{
+          locationId: string;
+          locationName: string;
+          locationType: InventoryLocationType;
+          quantity: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          l."id" AS "locationId",
+          l."name" AS "locationName",
+          l."type" AS "locationType",
+          (-SUM(t."delta") - SUM(t."returnedQuantity"))::int AS "quantity"
+        FROM "InventoryTransaction" t
+        JOIN "InventoryLocation" l ON l."id" = t."locationId"
+        WHERE t."type" = 'Issue'::"InventoryTransactionType"
+          AND t."itemId" = ${id}
+        GROUP BY l."id", l."name", l."type"
+        HAVING (-SUM(t."delta") - SUM(t."returnedQuantity")) > 0
+        ORDER BY l."name" ASC, l."id" ASC
+      `),
+    ]);
+
+    const issuedOut = outstanding[0]?.outstanding ?? 0;
+    return {
+      ...this.toItemView(item, item.quantity + issuedOut),
+      locations,
+    };
   }
 
   async createItem(dto: CreateInventoryItemDto) {
@@ -528,11 +1338,11 @@ export class InventoryService {
           unit: dto.unit.trim(),
           reorderLevel: dto.reorderLevel ?? 0,
           isReturnable: dto.isReturnable ?? false,
-          location: this.optionalText(dto.location),
+          shelf: this.optionalText(dto.shelf),
         },
-        include: itemInclude,
+        select: { id: true },
       });
-      return this.toItemView(item);
+      return this.getItem(item.id);
     } catch (err) {
       if (this.isUniqueError(err)) {
         throw new ConflictException('Item name already exists');
@@ -558,16 +1368,14 @@ export class InventoryService {
     if (dto.unit !== undefined) data.unit = dto.unit.trim();
     if (dto.reorderLevel !== undefined) data.reorderLevel = dto.reorderLevel;
     if (dto.isReturnable !== undefined) data.isReturnable = dto.isReturnable;
-    if (dto.location !== undefined)
-      data.location = this.optionalText(dto.location);
+    if (dto.shelf !== undefined) data.shelf = this.optionalText(dto.shelf);
 
     try {
-      const item = await this.prisma.inventoryItem.update({
+      await this.prisma.inventoryItem.update({
         where: { id },
         data,
-        include: itemInclude,
       });
-      return this.toItemView(item);
+      return this.getItem(id);
     } catch (err) {
       if (this.isUniqueError(err)) {
         throw new ConflictException('Item name already exists');
@@ -606,236 +1414,306 @@ export class InventoryService {
 
   async purchase(dto: PurchaseInventoryDto, userRef: UserRef) {
     const actor = await this.resolveActingUser(userRef);
-    return this.executeLedgerTransaction(dto.requestId, async (tx) => {
-      const item = await tx.inventoryItem.findUnique({
-        where: { id: dto.itemId },
-        select: { id: true, isActive: true },
-      });
-      if (!item) throw new NotFoundException('Item not found');
-      if (!item.isActive) {
-        throw new BadRequestException('Inactive items cannot be purchased');
-      }
-
-      const stock = await this.incrementStock(
-        tx,
-        dto.itemId,
-        dto.quantity,
-        true,
-      );
-      if (!stock) {
-        const duplicate = await this.findDuplicate(tx, dto.requestId);
-        if (duplicate) return { row: duplicate, lowStock: null };
-        const current = await tx.inventoryItem.findUnique({
-          where: { id: dto.itemId },
-          select: { isActive: true },
-        });
-        if (!current) throw new NotFoundException('Item not found');
-        throw new BadRequestException('Inactive items cannot be purchased');
-      }
-
-      const row = await tx.inventoryTransaction.create({
-        data: {
-          itemId: dto.itemId,
-          type: InventoryTransactionType.Purchase,
-          delta: dto.quantity,
-          unitCost: dto.unitCost ?? null,
-          vendorName: this.optionalText(dto.vendorName),
-          billNumber: this.optionalText(dto.billNumber),
-          note: this.optionalText(dto.note),
-          recordedById: actor.userId,
-          requestId: dto.requestId,
-        },
-        include: transactionInclude,
-      });
-      return { row, lowStock: null };
+    const fingerprint = this.requestFingerprint({
+      action: 'Purchase',
+      itemId: dto.itemId,
+      quantity: dto.quantity,
     });
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) => {
+        const item = await tx.inventoryItem.findUnique({
+          where: { id: dto.itemId },
+          select: { id: true, isActive: true },
+        });
+        if (!item) throw new NotFoundException('Item not found');
+        if (!item.isActive) {
+          throw new BadRequestException('Inactive items cannot be purchased');
+        }
+
+        const stock = await this.incrementStock(
+          tx,
+          dto.itemId,
+          dto.quantity,
+          true,
+        );
+        if (!stock) {
+          const duplicate = await this.duplicateResultIfExists(
+            tx,
+            dto.requestId,
+            fingerprint,
+          );
+          if (duplicate) return duplicate;
+          const current = await tx.inventoryItem.findUnique({
+            where: { id: dto.itemId },
+            select: { isActive: true },
+          });
+          if (!current) throw new NotFoundException('Item not found');
+          throw new BadRequestException('Inactive items cannot be purchased');
+        }
+
+        const row = await tx.inventoryTransaction.create({
+          data: {
+            itemId: dto.itemId,
+            type: InventoryTransactionType.Purchase,
+            delta: dto.quantity,
+            unitCost: dto.unitCost ?? null,
+            vendorName: this.optionalText(dto.vendorName),
+            billNumber: this.optionalText(dto.billNumber),
+            note: this.optionalText(dto.note),
+            recordedById: actor.userId,
+            requestId: dto.requestId,
+            actionIndex: 0,
+            requestFingerprint: fingerprint,
+          },
+          include: transactionInclude,
+        });
+        return { rows: [row], lowStock: null };
+      },
+    );
+    return this.toTransactionView(rows[0]);
   }
 
   async issue(dto: IssueInventoryDto, userRef: UserRef) {
     const actor = await this.resolveActingUser(userRef);
-    return this.executeLedgerTransaction(dto.requestId, async (tx) => {
-      const issuedToId = dto.issuedToId ?? null;
-      const issuedToPlace = this.optionalText(dto.issuedToPlace);
-      if (!issuedToId && !issuedToPlace) {
-        throw new BadRequestException(
-          'issuedToId or issuedToPlace is required',
-        );
-      }
-      if (issuedToId) {
-        const target = await tx.user.findUnique({
-          where: { id: issuedToId },
-          select: { id: true, role: true, isActive: true },
-        });
-        if (
-          !target ||
-          !target.isActive ||
-          (target.role !== 'Teacher' && target.role !== 'Admin')
-        ) {
-          throw new BadRequestException(
-            'issuedToId must be an active teacher or admin',
-          );
-        }
-      }
-
-      const stock = await this.decrementStock(
-        tx,
-        dto.itemId,
-        dto.quantity,
-        true,
-      );
-      if (!stock) {
-        const duplicate = await this.findDuplicate(tx, dto.requestId);
-        if (duplicate) return { row: duplicate, lowStock: null };
-        return this.throwDecrementFailure(tx, dto.itemId, dto.quantity, true);
-      }
-
-      const row = await tx.inventoryTransaction.create({
-        data: {
-          itemId: dto.itemId,
-          type: InventoryTransactionType.Issue,
-          delta: -dto.quantity,
-          issuedToId,
-          issuedToPlace,
-          note: this.optionalText(dto.note),
-          recordedById: actor.userId,
-          requestId: dto.requestId,
-        },
-        include: transactionInclude,
-      });
-      return { row, lowStock: this.crossingFor(stock, dto.quantity) };
+    const issuedToId = dto.issuedToId ?? null;
+    const locationId = dto.locationId ?? null;
+    const fingerprint = this.requestFingerprint({
+      action: 'Issue',
+      itemId: dto.itemId,
+      quantity: dto.quantity,
+      issuedToId,
+      locationId,
     });
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) =>
+        this.recordIssue(tx, {
+          actor,
+          itemId: dto.itemId,
+          quantity: dto.quantity,
+          issuedToId,
+          locationId,
+          note: this.optionalText(dto.note),
+          requestId: dto.requestId,
+          fingerprint,
+        }),
+    );
+    return this.toTransactionView(rows[0]);
   }
 
   async returnTransaction(dto: ReturnInventoryDto, userRef: UserRef) {
     const actor = await this.resolveActingUser(userRef);
-    return this.executeLedgerTransaction(dto.requestId, async (tx) => {
-      const updated = await tx.$queryRaw<IssueUpdateRow[]>(Prisma.sql`
-        UPDATE "InventoryTransaction"
-        SET "returnedQuantity" = "returnedQuantity" + ${dto.quantity}
-        WHERE "id" = ${dto.issueId}
-          AND "type" = 'Issue'::"InventoryTransactionType"
-          AND "returnedQuantity" + ${dto.quantity} <= -"delta"
-        RETURNING "id", "itemId", "delta", "returnedQuantity"
-      `);
-      const issue = updated[0];
+    const fingerprint = this.requestFingerprint({
+      action: 'Return',
+      issueId: dto.issueId,
+      quantity: dto.quantity,
+    });
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) => {
+        const updated = await tx.$queryRaw<IssueUpdateRow[]>(Prisma.sql`
+          UPDATE "InventoryTransaction"
+          SET "returnedQuantity" = "returnedQuantity" + ${dto.quantity},
+              "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "id" = ${dto.issueId}
+            AND "type" = 'Issue'::"InventoryTransactionType"
+            AND "returnedQuantity" + ${dto.quantity} <= -"delta"
+          RETURNING "id", "itemId", "delta", "returnedQuantity", "locationId"
+        `);
+        const issue = updated[0];
 
-      if (!issue) {
-        const duplicate = await this.findDuplicate(tx, dto.requestId);
-        if (duplicate) return { row: duplicate, lowStock: null };
+        if (!issue) {
+          const duplicate = await this.duplicateResultIfExists(
+            tx,
+            dto.requestId,
+            fingerprint,
+          );
+          if (duplicate) return duplicate;
 
-        const existingIssue = await tx.inventoryTransaction.findUnique({
-          where: { id: dto.issueId },
-          select: {
-            id: true,
-            type: true,
-            delta: true,
-            returnedQuantity: true,
-            itemId: true,
-            item: { select: { isReturnable: true } },
-          },
-        });
-        if (!existingIssue) throw new NotFoundException('Issue not found');
-        if (existingIssue.type !== InventoryTransactionType.Issue) {
-          throw new BadRequestException('Only an issue can be returned');
+          const existingIssue = await tx.inventoryTransaction.findUnique({
+            where: { id: dto.issueId },
+            select: {
+              id: true,
+              type: true,
+              delta: true,
+              returnedQuantity: true,
+              itemId: true,
+              item: { select: { isReturnable: true } },
+            },
+          });
+          if (!existingIssue) throw new NotFoundException('Issue not found');
+          if (existingIssue.type !== InventoryTransactionType.Issue) {
+            throw new BadRequestException('Only an issue can be returned');
+          }
+          if (!existingIssue.item.isReturnable) {
+            throw new BadRequestException('This item is not returnable');
+          }
+          const remaining =
+            -existingIssue.delta - existingIssue.returnedQuantity;
+          if (remaining <= 0) {
+            throw new ConflictException(
+              'Issue has already been fully returned',
+            );
+          }
+          if (dto.quantity > remaining) {
+            throw new ConflictException(
+              `Only ${remaining} remain to be returned`,
+            );
+          }
+          throw new ConflictException('Return could not be recorded; retry');
         }
-        if (!existingIssue.item.isReturnable) {
+
+        const item = await tx.inventoryItem.findUnique({
+          where: { id: issue.itemId },
+          select: { id: true, isReturnable: true },
+        });
+        if (!item) throw new NotFoundException('Item not found');
+        if (!item.isReturnable) {
           throw new BadRequestException('This item is not returnable');
         }
-        const remaining = -existingIssue.delta - existingIssue.returnedQuantity;
-        if (remaining <= 0) {
-          throw new ConflictException('Issue has already been fully returned');
-        }
-        if (dto.quantity > remaining) {
-          throw new ConflictException(
-            `Only ${remaining} remain to be returned`,
-          );
-        }
-        throw new ConflictException('Return could not be recorded; retry');
-      }
 
-      const item = await tx.inventoryItem.findUnique({
-        where: { id: issue.itemId },
-        select: { id: true, isReturnable: true },
-      });
-      if (!item) throw new NotFoundException('Item not found');
-      if (!item.isReturnable) {
-        throw new BadRequestException('This item is not returnable');
-      }
+        const stock = await this.incrementStock(
+          tx,
+          issue.itemId,
+          dto.quantity,
+          false,
+        );
+        if (!stock) throw new NotFoundException('Item not found');
 
-      const stock = await this.incrementStock(
-        tx,
-        issue.itemId,
-        dto.quantity,
-        false,
-      );
-      if (!stock) throw new NotFoundException('Item not found');
-
-      const row = await tx.inventoryTransaction.create({
-        data: {
-          itemId: issue.itemId,
-          type: InventoryTransactionType.Return,
-          delta: dto.quantity,
-          issueId: dto.issueId,
-          note: this.optionalText(dto.note),
-          recordedById: actor.userId,
-          requestId: dto.requestId,
-        },
-        include: transactionInclude,
-      });
-      return { row, lowStock: null };
-    });
+        const row = await tx.inventoryTransaction.create({
+          data: {
+            itemId: issue.itemId,
+            type: InventoryTransactionType.Return,
+            delta: dto.quantity,
+            issueId: dto.issueId,
+            locationId: issue.locationId,
+            note: this.optionalText(dto.note),
+            recordedById: actor.userId,
+            requestId: dto.requestId,
+            actionIndex: 0,
+            requestFingerprint: fingerprint,
+          },
+          include: transactionInclude,
+        });
+        return { rows: [row], lowStock: null };
+      },
+    );
+    return this.toTransactionView(rows[0]);
   }
 
   async writeOff(dto: WriteOffInventoryDto, userRef: UserRef) {
     const actor = await this.resolveActingUser(userRef);
-    return this.executeLedgerTransaction(dto.requestId, async (tx) => {
-      const note = this.requiredNote(dto.note);
-      const stock = await this.decrementStock(
-        tx,
-        dto.itemId,
-        dto.quantity,
-        false,
-      );
-      if (!stock) {
-        const duplicate = await this.findDuplicate(tx, dto.requestId);
-        if (duplicate) return { row: duplicate, lowStock: null };
-        return this.throwDecrementFailure(tx, dto.itemId, dto.quantity, false);
-      }
-
-      const row = await tx.inventoryTransaction.create({
-        data: {
-          itemId: dto.itemId,
-          type: InventoryTransactionType.WriteOff,
-          delta: -dto.quantity,
-          note,
-          recordedById: actor.userId,
-          requestId: dto.requestId,
-        },
-        include: transactionInclude,
-      });
-      return { row, lowStock: this.crossingFor(stock, dto.quantity) };
+    const note = this.requiredNote(dto.note);
+    const fingerprint = this.requestFingerprint({
+      action: 'WriteOff',
+      itemId: dto.itemId,
+      quantity: dto.quantity,
     });
-  }
-
-  async adjust(dto: AdjustInventoryDto, userRef: UserRef) {
-    const actor = await this.resolveActingUser(userRef);
-    return this.executeLedgerTransaction(dto.requestId, async (tx) => {
-      const note = this.requiredNote(dto.note);
-      if (dto.quantity === 0) {
-        throw new BadRequestException('Adjustment quantity must not be zero');
-      }
-
-      if (dto.quantity > 0) {
-        const stock = await this.incrementStock(
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) => {
+        const stock = await this.decrementStock(
           tx,
           dto.itemId,
           dto.quantity,
           false,
         );
         if (!stock) {
-          const duplicate = await this.findDuplicate(tx, dto.requestId);
-          if (duplicate) return { row: duplicate, lowStock: null };
-          throw new NotFoundException('Item not found');
+          const duplicate = await this.duplicateResultIfExists(
+            tx,
+            dto.requestId,
+            fingerprint,
+          );
+          if (duplicate) return duplicate;
+          return this.throwDecrementFailure(
+            tx,
+            dto.itemId,
+            dto.quantity,
+            false,
+          );
+        }
+
+        const row = await tx.inventoryTransaction.create({
+          data: {
+            itemId: dto.itemId,
+            type: InventoryTransactionType.WriteOff,
+            delta: -dto.quantity,
+            note,
+            recordedById: actor.userId,
+            requestId: dto.requestId,
+            actionIndex: 0,
+            requestFingerprint: fingerprint,
+          },
+          include: transactionInclude,
+        });
+        return { rows: [row], lowStock: this.crossingFor(stock, dto.quantity) };
+      },
+    );
+    return this.toTransactionView(rows[0]);
+  }
+
+  async adjust(dto: AdjustInventoryDto, userRef: UserRef) {
+    const actor = await this.resolveActingUser(userRef);
+    const note = this.requiredNote(dto.note);
+    if (dto.quantity === 0) {
+      throw new BadRequestException('Adjustment quantity must not be zero');
+    }
+    const fingerprint = this.requestFingerprint({
+      action: 'Adjustment',
+      itemId: dto.itemId,
+      quantity: dto.quantity,
+    });
+    const rows = await this.executeLedgerAction(
+      dto.requestId,
+      fingerprint,
+      async (tx) => {
+        if (dto.quantity > 0) {
+          const stock = await this.incrementStock(
+            tx,
+            dto.itemId,
+            dto.quantity,
+            false,
+          );
+          if (!stock) {
+            const duplicate = await this.duplicateResultIfExists(
+              tx,
+              dto.requestId,
+              fingerprint,
+            );
+            if (duplicate) return duplicate;
+            throw new NotFoundException('Item not found');
+          }
+          const row = await tx.inventoryTransaction.create({
+            data: {
+              itemId: dto.itemId,
+              type: InventoryTransactionType.Adjustment,
+              delta: dto.quantity,
+              note,
+              recordedById: actor.userId,
+              requestId: dto.requestId,
+              actionIndex: 0,
+              requestFingerprint: fingerprint,
+            },
+            include: transactionInclude,
+          });
+          return { rows: [row], lowStock: null };
+        }
+
+        const amount = -dto.quantity;
+        const stock = await this.decrementStock(tx, dto.itemId, amount, false);
+        if (!stock) {
+          const duplicate = await this.duplicateResultIfExists(
+            tx,
+            dto.requestId,
+            fingerprint,
+          );
+          if (duplicate) return duplicate;
+          return this.throwDecrementFailure(tx, dto.itemId, amount, false);
         }
         const row = await tx.inventoryTransaction.create({
           data: {
@@ -845,32 +1723,15 @@ export class InventoryService {
             note,
             recordedById: actor.userId,
             requestId: dto.requestId,
+            actionIndex: 0,
+            requestFingerprint: fingerprint,
           },
           include: transactionInclude,
         });
-        return { row, lowStock: null };
-      }
-
-      const amount = -dto.quantity;
-      const stock = await this.decrementStock(tx, dto.itemId, amount, false);
-      if (!stock) {
-        const duplicate = await this.findDuplicate(tx, dto.requestId);
-        if (duplicate) return { row: duplicate, lowStock: null };
-        return this.throwDecrementFailure(tx, dto.itemId, amount, false);
-      }
-      const row = await tx.inventoryTransaction.create({
-        data: {
-          itemId: dto.itemId,
-          type: InventoryTransactionType.Adjustment,
-          delta: dto.quantity,
-          note,
-          recordedById: actor.userId,
-          requestId: dto.requestId,
-        },
-        include: transactionInclude,
-      });
-      return { row, lowStock: this.crossingFor(stock, amount) };
-    });
+        return { rows: [row], lowStock: this.crossingFor(stock, amount) };
+      },
+    );
+    return this.toTransactionView(rows[0]);
   }
 
   async listTransactions(query: InventoryTransactionQueryDto) {
@@ -880,6 +1741,7 @@ export class InventoryService {
     const where: Prisma.InventoryTransactionWhereInput = {};
     if (query.itemId) where.itemId = query.itemId;
     if (query.type) where.type = query.type;
+    if (query.locationId) where.locationId = query.locationId;
     if (query.personId) {
       where.OR = [
         { issuedToId: query.personId },

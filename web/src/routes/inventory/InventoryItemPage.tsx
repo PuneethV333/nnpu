@@ -189,8 +189,8 @@ export default function InventoryItemPage() {
       ) : null}
       {item.isLowStock ? (
         <Banner tone="warning" title="Low stock">
-          {item.quantity} {item.unit} on hand — at or below the reorder level of{' '}
-          {item.reorderLevel} {item.unit}.
+          {item.quantity} {item.unit} spare in store — at or below the reorder
+          level of {item.reorderLevel} {item.unit}.
         </Banner>
       ) : null}
       {!item.isActive ? (
@@ -202,15 +202,20 @@ export default function InventoryItemPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="In stock"
+          label="Spare in store"
           value={`${item.quantity} ${item.unit}`}
           hint={item.isReturnable ? 'Returnable item' : 'Consumable item'}
+        />
+        <StatCard
+          label="Total owned"
+          value={`${item.totalOwned} ${item.unit}`}
+          hint="Spare plus placed in rooms"
         />
         <StatCard
           label="Reorder level"
           value={`${item.reorderLevel} ${item.unit}`}
         />
-        <StatCard label="Location" value={item.location ?? '—'} />
+        <StatCard label="Shelf" value={item.shelf ?? '—'} />
         <StatCard
           label="Status"
           value={
@@ -268,6 +273,41 @@ export default function InventoryItemPage() {
           </Button>
         </div>
       </Card>
+
+      <div>
+        <SectionTitle title="In rooms" />
+        <Card className="overflow-hidden p-0">
+          {(item.locations ?? []).length === 0 ? (
+            <p className="px-4 py-4 text-sm text-muted-foreground">
+              No units of this item are currently placed in a room or lab.
+            </p>
+          ) : (
+            <ul>
+              {(item.locations ?? []).map((entry) => (
+                <li
+                  key={entry.locationId}
+                  className="flex items-center justify-between gap-3 border-b border-muted px-4 py-3 last:border-b-0"
+                >
+                  <Link
+                    to={`/inventory/rooms/${entry.locationId}`}
+                    className="min-w-0"
+                  >
+                    <span className="block truncate text-sm font-semibold text-primary hover:text-accent">
+                      {entry.locationName}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {entry.locationType}
+                    </span>
+                  </Link>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums">
+                    {entry.quantity} {item.unit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
 
       <div>
         <SectionTitle title="History" />

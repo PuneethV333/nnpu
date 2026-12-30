@@ -81,6 +81,12 @@ const InventoryItemsPage = lazy(
 const InventoryItemPage = lazy(
   () => import('@/routes/inventory/InventoryItemPage'),
 );
+const InventoryRoomsPage = lazy(
+  () => import('@/routes/inventory/InventoryRoomsPage'),
+);
+const InventoryRoomPage = lazy(
+  () => import('@/routes/inventory/InventoryRoomPage'),
+);
 const InventoryCategoriesPage = lazy(
   () => import('@/routes/inventory/InventoryCategoriesPage'),
 );
@@ -223,6 +229,14 @@ export default function App() {
                       <Route
                         path="items/:itemId"
                         element={<InventoryItemPage />}
+                      />
+                      <Route
+                        path="rooms"
+                        element={<InventoryRoomsPage />}
+                      />
+                      <Route
+                        path="rooms/:locationId"
+                        element={<InventoryRoomPage />}
                       />
                       <Route
                         path="categories"

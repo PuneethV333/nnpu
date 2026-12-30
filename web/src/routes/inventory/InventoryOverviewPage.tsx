@@ -234,7 +234,7 @@ export default function InventoryOverviewPage() {
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {issue.issuedTo?.details?.name ??
-                        issue.issuedToPlace ??
+                        issue.location?.name ??
                         '—'}
                     </span>
                   </span>

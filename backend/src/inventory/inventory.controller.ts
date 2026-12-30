@@ -21,16 +21,22 @@ import {
   AdjustInventoryDto,
   CreateInventoryCategoryDto,
   CreateInventoryItemDto,
+  CreateInventoryLocationDto,
   InventoryAccountantParamDto,
   InventoryItemQueryDto,
   InventorySummaryQueryDto,
   InventoryTransactionQueryDto,
   IssueInventoryDto,
+  MoveFromLocationDto,
+  PlaceInLocationInventoryDto,
   PurchaseInventoryDto,
   ReturnInventoryDto,
+  SendBackFromLocationDto,
   SetAccountantDto,
   UpdateInventoryCategoryDto,
   UpdateInventoryItemDto,
+  UpdateInventoryLocationDto,
+  WriteOffFromLocationDto,
   WriteOffInventoryDto,
 } from './dto';
 import { InventoryGuard } from './inventory.guard';
@@ -68,6 +74,96 @@ export class InventoryController {
   })
   listStaff() {
     return this.inventoryService.listStaff();
+  }
+
+  // ───────────────────────────── locations ─────────────────────────────
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Get('locations')
+  @ApiOperation({ summary: 'Rooms/areas with held item counts' })
+  listLocations() {
+    return this.inventoryService.listLocations();
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('locations')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  createLocation(@Body() dto: CreateInventoryLocationDto) {
+    return this.inventoryService.createLocation(dto);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Get('locations/:id')
+  getLocation(@Param() params: IdParamDto) {
+    return this.inventoryService.getLocation(params.id);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Patch('locations/:id')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  updateLocation(
+    @Param() params: IdParamDto,
+    @Body() dto: UpdateInventoryLocationDto,
+  ) {
+    return this.inventoryService.updateLocation(params.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Patch('locations/:id/deactivate')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  deactivateLocation(@Param() params: IdParamDto) {
+    return this.inventoryService.deactivateLocation(params.id);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Patch('locations/:id/reactivate')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  reactivateLocation(@Param() params: IdParamDto) {
+    return this.inventoryService.reactivateLocation(params.id);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('locations/:id/place')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  placeInLocation(
+    @Param() params: IdParamDto,
+    @Body() dto: PlaceInLocationInventoryDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.placeInLocation(params.id, dto, user);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('locations/:id/send-back')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  sendBackToStore(
+    @Param() params: IdParamDto,
+    @Body() dto: SendBackFromLocationDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.sendBackToStore(params.id, dto, user);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('locations/:id/move')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  moveFromLocation(
+    @Param() params: IdParamDto,
+    @Body() dto: MoveFromLocationDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.moveFromLocation(params.id, dto, user);
+  }
+
+  @UseGuards(JwtAuthGuard, InventoryGuard)
+  @Post('locations/:id/write-off')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  writeOffFromLocation(
+    @Param() params: IdParamDto,
+    @Body() dto: WriteOffFromLocationDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.inventoryService.writeOffFromLocation(params.id, dto, user);
   }
 
   // ──────────────────────────── categories ────────────────────────────

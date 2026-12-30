@@ -39,6 +39,11 @@ export class InventoryTransactionQueryDto {
   @IsBoundedId()
   personId?: string;
 
+  @ApiPropertyOptional({ description: 'Matches the room/area id' })
+  @IsOptional()
+  @IsBoundedId()
+  locationId?: string;
+
   @ApiPropertyOptional({ example: '2026-12-01' })
   @IsOptional()
   @Matches(DATE_ONLY, {
@@ -155,12 +160,10 @@ export class IssueInventoryDto {
   @IsBoundedId()
   issuedToId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Active room/area holding the units' })
   @IsOptional()
-  @Transform(trimString)
-  @IsString()
-  @MaxLength(200)
-  issuedToPlace?: string;
+  @IsBoundedId()
+  locationId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

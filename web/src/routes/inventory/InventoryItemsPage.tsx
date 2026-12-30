@@ -107,7 +107,7 @@ export default function InventoryItemsPage() {
                 id="inventory-search"
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Name or location"
+                placeholder="Name or shelf"
                 className="pl-9"
               />
             </div>
@@ -194,10 +194,10 @@ export default function InventoryItemsPage() {
                 <tr>
                   <th className="px-4 py-3">Item</th>
                   <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3 text-right">In stock</th>
+                  <th className="px-4 py-3 text-right">Spare in store</th>
                   <th className="px-4 py-3 text-right">Reorder level</th>
                   <th className="px-4 py-3">Flags</th>
-                  <th className="px-4 py-3">Location</th>
+                  <th className="px-4 py-3">Shelf</th>
                 </tr>
               </thead>
               <tbody>
@@ -237,7 +237,7 @@ export default function InventoryItemsPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {item.location ?? '—'}
+                      {item.shelf ?? '—'}
                     </td>
                   </tr>
                 ))}

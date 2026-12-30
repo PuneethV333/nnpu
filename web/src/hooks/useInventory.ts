@@ -4,33 +4,47 @@ import {
   adjustInventory,
   createInventoryCategory,
   createInventoryItem,
+  createInventoryLocation,
   deactivateInventoryItem,
+  deactivateInventoryLocation,
   deleteInventoryCategory,
   getInventoryItem,
+  getInventoryLocation,
   getInventorySummary,
   issueInventory,
   listInventoryCategories,
   listInventoryItems,
+  listInventoryLocations,
   listInventoryStaff,
   listInventoryTransactions,
   listOutstandingIssues,
+  moveInventoryFromLocation,
+  placeInventoryInLocation,
   purchaseInventory,
   reactivateInventoryItem,
+  reactivateInventoryLocation,
   returnInventory,
+  sendInventoryBackFromLocation,
   setAccountant,
   updateInventoryCategory,
   updateInventoryItem,
+  updateInventoryLocation,
   writeOffInventory,
+  writeOffInventoryFromLocation,
 } from '@/api/inventory';
 import type {
   AdjustInventoryBody,
   CreateInventoryItemBody,
+  CreateInventoryLocationBody,
   InventoryItemQuery,
   InventoryTransactionQuery,
   IssueInventoryBody,
+  MoveInventoryFromLocationBody,
   PurchaseInventoryBody,
   ReturnInventoryBody,
+  RoomItemActionBody,
   UpdateInventoryItemBody,
+  WriteOffFromLocationBody,
   WriteOffInventoryBody,
 } from '@/types/inventory';
 
@@ -120,6 +134,24 @@ export const useInventoryStaff = (enabled = true) => {
   });
 };
 
+export const useInventoryLocations = (enabled = true) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'locations'],
+    queryFn: listInventoryLocations,
+    enabled: isAuthenticated && enabled,
+  });
+};
+
+export const useInventoryLocation = (id: string) => {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ['inventory', 'location', id],
+    queryFn: () => getInventoryLocation(id),
+    enabled: isAuthenticated && !!id,
+  });
+};
+
 // ───────────────────────────── mutations ─────────────────────────────
 
 const useInventoryMutation = <TVariables, TResult>(
@@ -198,3 +230,54 @@ export const useSetAccountant = () => {
     },
   });
 };
+
+
+export const useCreateInventoryLocation = () =>
+  useInventoryMutation((body: CreateInventoryLocationBody) =>
+    createInventoryLocation(body),
+  );
+
+export const useUpdateInventoryLocation = () =>
+  useInventoryMutation(({ id, name }: { id: string; name: string }) =>
+    updateInventoryLocation(id, name),
+  );
+
+export const useDeactivateInventoryLocation = () =>
+  useInventoryMutation((id: string) => deactivateInventoryLocation(id));
+
+export const useReactivateInventoryLocation = () =>
+  useInventoryMutation((id: string) => reactivateInventoryLocation(id));
+
+export const usePlaceInventoryInLocation = () =>
+  useInventoryMutation(
+    ({ locationId, body }: { locationId: string; body: RoomItemActionBody }) =>
+      placeInventoryInLocation(locationId, body),
+  );
+
+export const useSendInventoryBackFromLocation = () =>
+  useInventoryMutation(
+    ({ locationId, body }: { locationId: string; body: RoomItemActionBody }) =>
+      sendInventoryBackFromLocation(locationId, body),
+  );
+
+export const useMoveInventoryFromLocation = () =>
+  useInventoryMutation(
+    ({
+      locationId,
+      body,
+    }: {
+      locationId: string;
+      body: MoveInventoryFromLocationBody;
+    }) => moveInventoryFromLocation(locationId, body),
+  );
+
+export const useWriteOffInventoryFromLocation = () =>
+  useInventoryMutation(
+    ({
+      locationId,
+      body,
+    }: {
+      locationId: string;
+      body: WriteOffFromLocationBody;
+    }) => writeOffInventoryFromLocation(locationId, body),
+  );

@@ -150,7 +150,7 @@ function InventoryItemsContent() {
             <TextInput
               value={searchInput}
               onChangeText={setSearchInput}
-              placeholder="Search name or location…"
+              placeholder="Search name or shelf…"
               placeholderTextColor="#9CA3AF"
               autoCapitalize="none"
               autoCorrect={false}
@@ -255,12 +255,19 @@ function InventoryItemsContent() {
                     </Text>
                     <Text className="text-xs text-gray-500 mt-0.5">
                       {item.category?.name ?? 'Uncategorised'}
-                      {item.location ? ` · ${item.location}` : ''}
+                      {item.shelf ? ` · ${item.shelf}` : ''}
                     </Text>
                   </View>
-                  <Text className="text-sm font-semibold text-gray-900 tabular-nums">
-                    {item.quantity} {item.unit}
-                  </Text>
+                  <View className="items-end">
+                    <Text className="text-sm font-semibold text-gray-900 tabular-nums">
+                      {item.quantity} {item.unit}
+                    </Text>
+                    {item.totalOwned > item.quantity ? (
+                      <Text className="text-[11px] text-gray-400">
+                        {item.totalOwned} owned
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
                 <View className="flex-row flex-wrap items-center mt-2" style={{ gap: 6 }}>
                   {item.isLowStock ? (

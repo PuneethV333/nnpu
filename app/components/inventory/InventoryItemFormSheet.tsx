@@ -40,7 +40,7 @@ export const InventoryItemFormSheet = ({
   const [returnable, setReturnable] = useState(
     item?.isReturnable ? 'yes' : 'no',
   );
-  const [location, setLocation] = useState(item?.location ?? '');
+  const [shelf, setShelf] = useState(item?.shelf ?? '');
   const [error, setError] = useState<string | null>(null);
   const saving = createItem.isPending || updateItem.isPending;
 
@@ -66,7 +66,7 @@ export const InventoryItemFormSheet = ({
       unit: trimmedUnit,
       reorderLevel: parsedReorder,
       isReturnable: returnable === 'yes',
-      location: location.trim(),
+      shelf: shelf.trim(),
     };
     const onSuccess = () => {
       onSaved(item ? 'Item updated.' : 'Item created.');
@@ -81,7 +81,7 @@ export const InventoryItemFormSheet = ({
           body: {
             ...common,
             categoryId: categoryId || null,
-            location: location.trim() || null,
+            shelf: shelf.trim() || null,
           },
         },
         { onSuccess, onError },
@@ -134,9 +134,9 @@ export const InventoryItemFormSheet = ({
         keyboardType="number-pad"
       />
       <Field
-        label="Location (optional)"
-        value={location}
-        onChangeText={setLocation}
+        label="Shelf / storage spot (optional)"
+        value={shelf}
+        onChangeText={setShelf}
         editable={!saving}
         placeholder="Store room shelf B"
       />

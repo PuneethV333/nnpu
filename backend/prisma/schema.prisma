@@ -713,6 +713,24 @@ enum FineStatus {
 
 // ───────────── Inventory ─────────────
 
+enum InventoryLocationType {
+  Classroom
+  Lab
+  Office
+  Other
+}
+
+/// A physical room or area that can hold issued returnable items.
+model InventoryLocation {
+  id           String                  @id @default(cuid())
+  name         String                  @unique
+  type         InventoryLocationType
+  isActive     Boolean                 @default(true)
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  transactions InventoryTransaction[]  @relation("InventoryLocationTransactions")
+}
+
 model InventoryCategory {
   id        String          @id @default(cuid())
   name      String          @unique
@@ -727,13 +745,13 @@ model InventoryItem {
   name         String                 @unique
   /// "piece", "box", "ream", "litre"
   unit         String
-  /// Current stock. Changed only in the same DB transaction as a ledger row.
+  /// Spare stock in the store. Changed only in the same DB transaction as a ledger row.
   quantity     Int                    @default(0)
   reorderLevel Int                    @default(0)
   /// True for things that come back (projector), false for consumables (chalk).
   isReturnable Boolean                @default(false)
   isActive     Boolean                @default(true)
-  location     String?
+  shelf        String?
   createdAt    DateTime               @default(now())
   updatedAt    DateTime               @updatedAt
   category     InventoryCategory?     @relation(fields: [categoryId], references: [id])
@@ -743,36 +761,46 @@ model InventoryItem {
 }
 
 /// Stock ledger. Rows are never deleted; mistakes are fixed with an Adjustment.
+/// SUM(delta) for an item always equals InventoryItem.quantity (spare stock).
 model InventoryTransaction {
-  id               String                   @id @default(cuid())
-  itemId           String
-  type             InventoryTransactionType
-  /// Signed effect on stock: Purchase/Return > 0, Issue/WriteOff < 0.
-  delta            Int
+  id                 String                   @id @default(cuid())
+  itemId             String
+  type               InventoryTransactionType
+  /// Signed effect on spare stock: Purchase/Return > 0, Issue/WriteOff < 0.
+  delta              Int
   /// Purchase only, whole rupees.
-  unitCost         Int?
-  vendorName       String?
-  billNumber       String?
-  /// Issue only: a staff member, a place ("Physics lab"), or both.
-  issuedToId       String?
-  issuedToPlace    String?
+  unitCost           Int?
+  vendorName         String?
+  billNumber         String?
+  /// Issue only: a staff member and/or a room.
+  issuedToId         String?
+  /// Issue only: the room/area holding the units (or the room a write-off came from).
+  locationId         String?
   /// Return only: the Issue row being returned against.
-  issueId          String?
+  issueId            String?
   /// Issue rows only: how much has come back.
-  returnedQuantity Int                      @default(0)
-  note             String?
-  recordedById     String
-  /// Client-generated UUID, so a double tap or retry records once.
-  requestId        String                   @unique
-  createdAt        DateTime                 @default(now())
-  item             InventoryItem            @relation(fields: [itemId], references: [id])
-  issuedTo         User?                    @relation("InventoryIssuedTo", fields: [issuedToId], references: [id])
-  recordedBy       User                     @relation("InventoryRecordedBy", fields: [recordedById], references: [id])
-  issue            InventoryTransaction?    @relation("IssueReturns", fields: [issueId], references: [id])
-  returns          InventoryTransaction[]   @relation("IssueReturns")
+  returnedQuantity   Int                      @default(0)
+  note               String?
+  recordedById       String
+  /// Client-generated id shared by every row of one multi-row action.
+  requestId          String
+  /// 0-based position of this row within the requestId action.
+  actionIndex        Int                      @default(0)
+  /// Canonical action fingerprint; reusing a requestId for a different action/item/quantity is rejected.
+  requestFingerprint String
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  item               InventoryItem            @relation(fields: [itemId], references: [id])
+  issuedTo           User?                    @relation("InventoryIssuedTo", fields: [issuedToId], references: [id])
+  location           InventoryLocation?       @relation("InventoryLocationTransactions", fields: [locationId], references: [id])
+  recordedBy         User                     @relation("InventoryRecordedBy", fields: [recordedById], references: [id])
+  issue              InventoryTransaction?    @relation("IssueReturns", fields: [issueId], references: [id])
+  returns            InventoryTransaction[]   @relation("IssueReturns")
 
+  @@unique([requestId, actionIndex])
   @@index([itemId, createdAt])
   @@index([issuedToId])
+  @@index([locationId])
   @@index([issueId])
   @@index([type, createdAt])
 }

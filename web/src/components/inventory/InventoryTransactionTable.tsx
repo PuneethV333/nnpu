@@ -109,9 +109,9 @@ export const InventoryTransactionTable = ({
                         {personName(tx.issuedTo)}
                       </div>
                     ) : null}
-                    {tx.issuedToPlace ? (
+                    {tx.location ? (
                       <div className="font-medium text-label">
-                        {tx.issuedToPlace}
+                        {tx.location.name}
                       </div>
                     ) : null}
                     {tx.type === 'Purchase' && tx.unitCost !== null ? (

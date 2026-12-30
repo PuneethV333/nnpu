@@ -262,6 +262,13 @@ function InventoryScreenContent() {
           onPress={() => router.push('/inventory-items')}
         />
         <ShortcutCard
+          icon="map-pin"
+          color="#0EA5E9"
+          title="Rooms & labs"
+          description="Track items placed in classrooms and labs"
+          onPress={() => router.push('/inventory-rooms')}
+        />
+        <ShortcutCard
           icon="folder"
           color="#16A34A"
           title="Categories"
@@ -365,7 +372,7 @@ function InventoryScreenContent() {
                   </Text>
                   <Text className="text-xs text-gray-500 mt-0.5">
                     {issue.issuedTo?.details?.name ??
-                      issue.issuedToPlace ??
+                      issue.location?.name ??
                       '—'}
                   </Text>
                 </View>

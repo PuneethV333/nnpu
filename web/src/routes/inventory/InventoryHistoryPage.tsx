@@ -3,6 +3,7 @@ import { RotateCcw } from 'lucide-react';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import {
   useInventoryItems,
+  useInventoryLocations,
   useInventoryStaff,
   useInventoryTransactions,
 } from '@/hooks/useInventory';
@@ -33,37 +34,44 @@ export default function InventoryHistoryPage() {
   const [itemId, setItemId] = useState('');
   const [type, setType] = useState<'' | InventoryTransactionType>('');
   const [personId, setPersonId] = useState('');
+  const [locationId, setLocationId] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
 
   const itemsQuery = useInventoryItems({ page: 1, pageSize: 100 });
   const staffQuery = useInventoryStaff(true);
+  const locationsQuery = useInventoryLocations(true);
   const items = itemsQuery.data?.items ?? [];
   const staff = staffQuery.data ?? [];
+  const locations = locationsQuery.data ?? [];
 
   const params = useMemo(
     () => ({
       ...(itemId ? { itemId } : {}),
       ...(type ? { type } : {}),
       ...(personId ? { personId } : {}),
+      ...(locationId ? { locationId } : {}),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
       page,
       pageSize: PAGE_SIZE,
     }),
-    [itemId, type, personId, from, to, page],
+    [itemId, type, personId, locationId, from, to, page],
   );
   const query = useInventoryTransactions(params);
   const transactions = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
   const totalPages = query.data?.totalPages ?? 0;
-  const hasFilters = Boolean(itemId || type || personId || from || to);
+  const hasFilters = Boolean(
+    itemId || type || personId || locationId || from || to,
+  );
 
   const clearFilters = () => {
     setItemId('');
     setType('');
     setPersonId('');
+    setLocationId('');
     setFrom('');
     setTo('');
     setPage(1);
@@ -77,7 +85,7 @@ export default function InventoryHistoryPage() {
       />
 
       <Card>
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
           <div>
             <FieldLabel htmlFor="history-item">Item</FieldLabel>
             <Select
@@ -134,6 +142,24 @@ export default function InventoryHistoryPage() {
             <p className="mt-1 text-[11px] text-muted-foreground">
               Matches issued-to or recorded-by.
             </p>
+          </div>
+          <div>
+            <FieldLabel htmlFor="history-room">Room</FieldLabel>
+            <Select
+              id="history-room"
+              value={locationId}
+              onChange={(event) => {
+                setLocationId(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All rooms</option>
+              {locations.map((location) => (
+                <option key={location.id} value={location.id}>
+                  {location.name}
+                </option>
+              ))}
+            </Select>
           </div>
           <div>
             <FieldLabel htmlFor="history-from">From</FieldLabel>

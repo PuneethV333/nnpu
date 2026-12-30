@@ -22,7 +22,7 @@ const parseBoolean = ({ value }: { value: unknown }): unknown => {
 };
 
 export class InventoryItemQueryDto {
-  @ApiPropertyOptional({ description: 'Matches item name or location' })
+  @ApiPropertyOptional({ description: 'Matches item name or shelf' })
   @IsOptional()
   @Transform(trimString)
   @IsString()
@@ -99,7 +99,7 @@ export class CreateInventoryItemDto {
   @Transform(trimString)
   @IsString()
   @MaxLength(150)
-  location?: string;
+  shelf?: string;
 }
 
 export class UpdateInventoryItemDto {
@@ -141,5 +141,5 @@ export class UpdateInventoryItemDto {
   @Transform(trimString)
   @IsString()
   @MaxLength(150)
-  location?: string | null;
+  shelf?: string | null;
 }

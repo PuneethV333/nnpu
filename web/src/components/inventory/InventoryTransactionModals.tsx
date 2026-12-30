@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/Primitives';
 import {
   useAdjustInventory,
+  useInventoryLocations,
   useInventoryStaff,
   useIssueInventory,
   usePurchaseInventory,
@@ -198,12 +199,16 @@ export const IssueModal = ({
   const [requestId] = useState(newRequestId);
   const [quantity, setQuantity] = useState('');
   const [issuedToId, setIssuedToId] = useState('');
-  const [issuedToPlace, setIssuedToPlace] = useState('');
+  const [locationId, setLocationId] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const mutation = useIssueInventory();
   const staffQuery = useInventoryStaff();
   const staff = staffQuery.data ?? [];
+  const locationsQuery = useInventoryLocations();
+  const locations = (locationsQuery.data ?? []).filter(
+    (location) => location.isActive,
+  );
 
   const submit = () => {
     setError(null);
@@ -212,8 +217,8 @@ export const IssueModal = ({
       setError('Quantity must be a whole number, at least 1.');
       return;
     }
-    if (!issuedToId && !issuedToPlace.trim()) {
-      setError('Choose an active teacher/admin or enter a place/department.');
+    if (!issuedToId && !locationId) {
+      setError('Choose an active teacher/admin or a room/lab.');
       return;
     }
     mutation.mutate(
@@ -221,9 +226,7 @@ export const IssueModal = ({
         itemId: item.id,
         quantity: parsedQuantity,
         ...(issuedToId ? { issuedToId } : {}),
-        ...(issuedToPlace.trim()
-          ? { issuedToPlace: issuedToPlace.trim() }
-          : {}),
+        ...(locationId ? { locationId } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
         requestId,
       },
@@ -287,22 +290,44 @@ export const IssueModal = ({
           </Select>
           {staffQuery.isError ? (
             <p className="mt-1 text-xs text-destructive">
-              Couldn&apos;t load staff; you can still enter a place below.
+              Couldn&apos;t load staff; you can still choose a room below.
             </p>
           ) : null}
         </div>
-        <div>
-          <FieldLabel htmlFor="issue-place">
-            Or issued to place / department
-          </FieldLabel>
-          <Input
-            id="issue-place"
-            value={issuedToPlace}
-            onChange={(event) => setIssuedToPlace(event.target.value)}
-            disabled={mutation.isPending}
-            placeholder="Physics lab"
-          />
-        </div>
+        {item.isReturnable ? (
+          <div>
+            <FieldLabel htmlFor="issue-room">
+              Or place in a room / lab
+            </FieldLabel>
+            <Select
+              id="issue-room"
+              value={locationId}
+              onChange={(event) => setLocationId(event.target.value)}
+              disabled={mutation.isPending || locationsQuery.isLoading}
+            >
+              <option value="">No room</option>
+              {locations.map((location) => (
+                <option key={location.id} value={location.id}>
+                  {location.name} ({location.type})
+                </option>
+              ))}
+            </Select>
+            {locationsQuery.isError ? (
+              <p className="mt-1 text-xs text-destructive">
+                Couldn&apos;t load rooms.
+              </p>
+            ) : null}
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Issuing to a room tracks it there until returned, moved or written
+              off. Only returnable items can be placed in rooms.
+            </p>
+          </div>
+        ) : (
+          <p className="text-[11px] text-muted-foreground">
+            This is a consumable item, so it can only be issued to a staff
+            member.
+          </p>
+        )}
         <div>
           <FieldLabel htmlFor="issue-note">Note</FieldLabel>
           <Textarea

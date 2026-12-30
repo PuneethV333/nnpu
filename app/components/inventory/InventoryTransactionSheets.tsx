@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/Primitives';
 import {
   useAdjustInventory,
+  useInventoryLocations,
   useInventoryStaff,
   useIssueInventory,
   usePurchaseInventory,
@@ -160,12 +161,16 @@ export const IssueSheet = ({
   const [requestId] = useState(() => newRequestId());
   const [quantity, setQuantity] = useState('');
   const [issuedToId, setIssuedToId] = useState('');
-  const [issuedToPlace, setIssuedToPlace] = useState('');
+  const [locationId, setLocationId] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const mutation = useIssueInventory();
   const staffQuery = useInventoryStaff();
   const staff = staffQuery.data ?? [];
+  const locationsQuery = useInventoryLocations();
+  const locations = (locationsQuery.data ?? []).filter(
+    (location) => location.isActive,
+  );
 
   const submit = () => {
     setError(null);
@@ -174,8 +179,8 @@ export const IssueSheet = ({
       setError('Quantity must be a whole number, at least 1.');
       return;
     }
-    if (!issuedToId && !issuedToPlace.trim()) {
-      setError('Choose an active teacher/admin or enter a place/department.');
+    if (!issuedToId && !locationId) {
+      setError('Choose an active teacher/admin or a room/lab.');
       return;
     }
     mutation.mutate(
@@ -183,7 +188,7 @@ export const IssueSheet = ({
         itemId: item.id,
         quantity: parsedQuantity,
         ...(issuedToId ? { issuedToId } : {}),
-        ...(issuedToPlace.trim() ? { issuedToPlace: issuedToPlace.trim() } : {}),
+        ...(locationId ? { locationId } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
         requestId,
       },
@@ -225,7 +230,7 @@ export const IssueSheet = ({
         <Text className="text-xs text-gray-400 mb-3">Loading staff…</Text>
       ) : staffQuery.isError ? (
         <Text className="text-xs text-red-600 mb-3">
-          Couldn&apos;t load staff; enter a place below instead.
+          Couldn&apos;t load staff; you can still choose a room below.
         </Text>
       ) : (
         <ScrollView
@@ -265,13 +270,64 @@ export const IssueSheet = ({
         </ScrollView>
       )}
 
-      <Field
-        label="Or issued to place / department"
-        value={issuedToPlace}
-        onChangeText={setIssuedToPlace}
-        editable={!mutation.isPending}
-        placeholder="Physics lab"
-      />
+      {item.isReturnable ? (
+        <>
+          <FieldLabel>Or place in a room / lab</FieldLabel>
+          {locationsQuery.isLoading ? (
+            <Text className="text-xs text-gray-400 mb-3">
+              Loading rooms…
+            </Text>
+          ) : locationsQuery.isError ? (
+            <Text className="text-xs text-red-600 mb-3">
+              Couldn&apos;t load rooms.
+            </Text>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
+            >
+              {[{ id: '', name: 'No room' }, ...locations].map((room) => {
+                const active = locationId === room.id;
+                return (
+                  <Pressable
+                    key={room.id || 'none'}
+                    disabled={mutation.isPending}
+                    onPress={() => setLocationId(room.id)}
+                    style={({ pressed }) => ({
+                      borderRadius: 9999,
+                      borderWidth: 1,
+                      borderColor: active ? '#2563EB' : '#E5E7EB',
+                      backgroundColor: active
+                        ? '#2563EB'
+                        : pressed
+                          ? '#E5E7EB'
+                          : '#FFFFFF',
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                    })}
+                  >
+                    <Text
+                      className="text-xs font-semibold"
+                      style={{ color: active ? '#FFFFFF' : '#374151' }}
+                    >
+                      {room.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+          <Text className="text-[11px] text-gray-400 mb-3">
+            Issuing to a room tracks it there until returned, moved or written
+            off.
+          </Text>
+        </>
+      ) : (
+        <Text className="text-[11px] text-gray-400 mb-3">
+          Consumable items can only be issued to a staff member.
+        </Text>
+      )}
       <Field
         label="Note (optional)"
         value={note}

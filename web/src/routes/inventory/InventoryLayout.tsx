@@ -13,6 +13,7 @@ const LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
 const LINKS = [
   { to: '/inventory', label: 'Overview', end: true },
   { to: '/inventory/items', label: 'Items' },
+  { to: '/inventory/rooms', label: 'Rooms' },
   { to: '/inventory/categories', label: 'Categories' },
   { to: '/inventory/history', label: 'History' },
   { to: '/inventory/outstanding', label: 'Outstanding' },

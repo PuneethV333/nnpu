@@ -298,6 +298,22 @@ export default function TabsLayout() {
       />
 
       <Tabs.Screen
+        name="inventory-rooms"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Inventory rooms",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-room"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Room details",
+        }}
+      />
+
+      <Tabs.Screen
         name="inventory-categories"
         options={{
           tabBarItemStyle: { display: "none" },

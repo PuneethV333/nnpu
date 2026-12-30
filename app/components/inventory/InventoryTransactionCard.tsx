@@ -22,7 +22,7 @@ export const InventoryTransactionCard = ({
 }) => {
   const remaining = tx.remainingQuantity;
   const issuedTo =
-    tx.issuedTo?.details?.name ?? tx.issuedToPlace ?? null;
+    tx.issuedTo?.details?.name ?? tx.location?.name ?? null;
   return (
     <View
       style={{
