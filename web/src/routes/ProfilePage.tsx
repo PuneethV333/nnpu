@@ -6,8 +6,10 @@ import {
   Library,
   Lock,
   LogOut,
+  Package,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useCanAccessInventory } from '@/hooks/useInventory';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { ProfilePicModal } from '@/components/profile/ProfilePicModal';
 import {
@@ -22,6 +24,7 @@ import { ConfirmDialog } from '@/components/ui/Modal';
 export default function ProfilePage() {
   usePageTitle('Profile');
   const { user, isLoading, refreshUser, logout } = useAuth();
+  const canOpenInventory = useCanAccessInventory();
   const [picking, setPicking] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -169,6 +172,21 @@ export default function ProfilePage() {
             <Library className="size-[18px] text-accent" aria-hidden="true" />
             <span className="flex-1 text-[15px] font-semibold text-accent">
               {isAdmin ? 'Library policies & access' : 'Manage Library'}
+            </span>
+            <ChevronRight
+              className="size-[18px] text-subtle"
+              aria-hidden="true"
+            />
+          </Link>
+        ) : null}
+        {canOpenInventory ? (
+          <Link
+            to="/inventory"
+            className="flex items-center gap-3 border-b border-muted px-4 py-4 transition hover:bg-muted"
+          >
+            <Package className="size-[18px] text-accent" aria-hidden="true" />
+            <span className="flex-1 text-[15px] font-semibold text-accent">
+              Inventory
             </span>
             <ChevronRight
               className="size-[18px] text-subtle"

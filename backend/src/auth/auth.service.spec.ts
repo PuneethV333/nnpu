@@ -361,6 +361,7 @@ describe('AuthService', () => {
         role: 'Student',
         isActive: true,
         isLibrarian: false,
+        isAccountant: true,
         details: { name: 'Test', profilePic: null, email: 'test@test.com' },
         section: {
           name: 'A',
@@ -383,6 +384,7 @@ describe('AuthService', () => {
         role: 'Student',
         isActive: true,
         isLibrarian: false,
+        isAccountant: true,
         details: { name: 'Test', profilePic: null, email: 'test@test.com' },
         school: { id: 'school-1', name: 'School' },
         section: {

@@ -272,6 +272,70 @@ export default function TabsLayout() {
           title: "Library policies & access",
         }}
       />
+
+      <Tabs.Screen
+        name="inventory"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Inventory",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-items"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Inventory items",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-item"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Item details",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-rooms"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Inventory rooms",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-room"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Room details",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-categories"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Inventory categories",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-history"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Inventory history",
+        }}
+      />
+
+      <Tabs.Screen
+        name="inventory-outstanding"
+        options={{
+          tabBarItemStyle: { display: "none" },
+          title: "Outstanding issues",
+        }}
+      />
     </Tabs>
   );
 }

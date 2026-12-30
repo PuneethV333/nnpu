@@ -395,6 +395,7 @@ export class AuthService {
       role: user.role,
       isActive: user.isActive,
       isLibrarian: user.isLibrarian,
+      isAccountant: user.isAccountant,
       details: user.details
         ? {
             name: user.details.name,

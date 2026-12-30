@@ -98,9 +98,10 @@ export const AppShell = () => {
           ? STUDENT_NAV
           : null;
   const navItems =
-    baseNavItems?.filter(
-      (item) => item.to !== '/library' || canOpenLibrary,
-    ) ?? null;
+    baseNavItems?.filter((item) => {
+      if (item.to === '/library') return canOpenLibrary;
+      return true;
+    }) ?? null;
 
   const unread = (notifications.data ?? []).filter((n) => !n.isRead).length;
   const name = user?.details?.name ?? '';

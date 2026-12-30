@@ -6,6 +6,7 @@ import {
   Clock,
   CreditCard,
   Library,
+  PackageOpen,
   Volume2,
   type LucideIcon,
 } from 'lucide-react';
@@ -58,5 +59,10 @@ export const NOTIFICATION_META: Record<
     label: 'Library fine added',
     icon: CreditCard,
     color: '#D97706',
+  },
+  InventoryLowStock: {
+    label: 'Inventory low stock',
+    icon: PackageOpen,
+    color: '#DC2626',
   },
 };

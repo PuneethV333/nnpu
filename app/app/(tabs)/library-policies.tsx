@@ -17,6 +17,7 @@ import {
   useSetLibrarian,
   useUpdatePolicy,
 } from '@/src/hooks/useLibrary';
+import { useSetAccountant } from '@/src/hooks/useInventory';
 import { useTabBarClearance } from '@/src/hooks/useTabBarClearance';
 import { friendlyErrorMessage } from '@/src/libs/errorMessage';
 import { formatRupees, parseWholeRupees } from '@/src/libs/library';
@@ -394,6 +395,7 @@ export default function LibraryPoliciesScreen() {
           )}
 
           <LibrarianAccessSection />
+          <AccountantAccessSection />
         </ScrollView>
 
         {form ? (
@@ -641,6 +643,159 @@ function LibrarianAccessSection() {
           own fines — another librarian must do either. Access is derived from
           the teacher&apos;s account, so revoking it takes effect as soon as
           their next request is checked.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function AccountantAccessSection() {
+  const teachersQuery = useGetTeachers();
+  const setAccountant = useSetAccountant();
+  const teachers = useMemo(
+    () => teachersQuery.data ?? [],
+    [teachersQuery.data],
+  );
+  const [pendingTeacherId, setPendingTeacherId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirmChange = (teacherId: string, name: string, grant: boolean) => {
+    setError(null);
+    Alert.alert(
+      grant ? 'Grant inventory access' : 'Revoke inventory access',
+      grant
+        ? `Allow ${name} to manage inventory? They will be able to add items, record purchases, issues, returns, write-offs and stock adjustments.`
+        : `Remove inventory access from ${name}? They keep their normal teacher screens and lose access to inventory.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: grant ? 'Grant access' : 'Revoke access',
+          style: grant ? 'default' : 'destructive',
+          onPress: () => {
+            setPendingTeacherId(teacherId);
+            setAccountant.mutate(
+              { userId: teacherId, isAccountant: grant },
+              {
+                onSuccess: () => {
+                  setNotice(
+                    grant
+                      ? `${name} can now manage inventory.`
+                      : `Inventory access removed from ${name}.`,
+                  );
+                },
+                onError: (err) => setError(friendlyErrorMessage(err)),
+                onSettled: () => setPendingTeacherId(null),
+              },
+            );
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <View className="mt-6">
+      <View className="px-4 mb-2">
+        <Text className="text-base font-semibold text-gray-900">
+          Accountant / inventory access
+        </Text>
+        <Text className="text-xs text-gray-500 mt-1 leading-5">
+          Grant active teachers access to the inventory module. This does not
+          grant fee access. Only an Admin can change this.
+        </Text>
+      </View>
+
+      {notice ? (
+        <View className="mx-4 mb-3">
+          <Banner tone="success" title="Done">
+            {notice}
+          </Banner>
+        </View>
+      ) : null}
+      {error ? (
+        <View className="mx-4 mb-3">
+          <Banner tone="danger" title="Couldn't update inventory access">
+            {error}
+          </Banner>
+        </View>
+      ) : null}
+
+      {teachersQuery.isLoading ? (
+        <CenteredLoader label="Loading teachers…" />
+      ) : teachersQuery.isError ? (
+        <ErrorState
+          title="Couldn't load teachers"
+          subtitle={friendlyErrorMessage(teachersQuery.error)}
+          onRetry={() => void teachersQuery.refetch()}
+        />
+      ) : teachers.length === 0 ? (
+        <EmptyState
+          icon="users"
+          title="No active teachers"
+          subtitle="Add an active teacher before granting inventory access."
+        />
+      ) : (
+        <View style={{ gap: 10 }}>
+          {teachers.map((teacher) => {
+            const status = teacher.isAccountant;
+            const pending = pendingTeacherId === teacher.id;
+            return (
+              <View
+                key={teacher.id}
+                style={{
+                  marginHorizontal: 16,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: '#F3F4F6',
+                  backgroundColor: '#FFFFFF',
+                  padding: 14,
+                }}
+              >
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-[15px] font-semibold text-gray-900 flex-1 pr-2">
+                    {teacher.name}
+                  </Text>
+                  <Pill
+                    label={status ? 'Accountant' : 'Not accountant'}
+                    color={status ? '#16A34A' : '#6B7280'}
+                  />
+                </View>
+                <View className="flex-row flex-wrap mt-3" style={{ gap: 8 }}>
+                  {status ? (
+                    <SmallButton
+                      label="Revoke access"
+                      tone="danger"
+                      disabled={pending}
+                      onPress={() =>
+                        confirmChange(teacher.id, teacher.name, false)
+                      }
+                    />
+                  ) : (
+                    <SmallButton
+                      label="Grant access"
+                      tone="green"
+                      disabled={pending}
+                      onPress={() =>
+                        confirmChange(teacher.id, teacher.name, true)
+                      }
+                    />
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      <View className="mx-4 mt-4 rounded-2xl border border-gray-100 bg-white p-4">
+        <Text className="text-sm font-semibold text-gray-900">
+          How access works
+        </Text>
+        <Text className="text-xs text-gray-500 mt-1 leading-5">
+          Inventory access applies to every inventory route and does not change
+          fee permissions. Access is derived from the teacher&apos;s account, so
+          revoking it takes effect on their next request.
         </Text>
       </View>
     </View>

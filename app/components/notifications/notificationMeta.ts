@@ -17,4 +17,5 @@ export const NOTIFICATION_TYPE_META: Record<
   BookOverdue: { label: 'Book overdue', icon: 'alert-circle', color: '#DC2626' },
   BookReservationReady: { label: 'Book ready for pickup', icon: 'bookmark', color: '#16A34A' },
   LibraryFineAdded: { label: 'Library fine added', icon: 'credit-card', color: '#D97706' },
+  InventoryLowStock: { label: 'Inventory low stock', icon: 'package', color: '#DC2626' },
 };

@@ -13,6 +13,7 @@ export const notificationTypeSchema = z.enum([
   'BookOverdue',
   'BookReservationReady',
   'LibraryFineAdded',
+  'InventoryLowStock',
 ]);
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 

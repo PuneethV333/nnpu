@@ -43,6 +43,7 @@ export const teacherRefSchema = z.object({
   name: z.string().nullable(),
   subjectIds: z.array(z.string()),
   isLibrarian: z.boolean(),
+  isAccountant: z.boolean(),
 });
 export const teacherListSchema = z.array(teacherRefSchema);
 export type TeacherRef = z.infer<typeof teacherRefSchema>;
@@ -52,6 +53,7 @@ export type TeacherOption = {
   name: string;
   subjectIds: string[];
   isLibrarian: boolean;
+  isAccountant: boolean;
 };
 
 export const passOutSectionResultSchema = z.object({
